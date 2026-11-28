@@ -2,6 +2,12 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.7.1] — 2026-11-28
+
+### Changed
+- **Complete 10-Language Dynamic Localization (310 keys × 10 locales):** Eliminated all remaining hardcoded Turkish UI strings across GNOME Shell theme status (`status:*` codes with zero Shell file I/O), `palette-prefs.js` errors, `gallery-wallpaper.js` toasts, all 12 source capability summaries (`describeSource`), compatibility notes (`compatibilityNotes`), Filters orientation/tag inputs, Lightbox metadata labels, and all 20 topic groups + topic labels.
+- **Zero External Shell Subprocess in Wallpaper Picker:** Replaced `realpath` subprocess in `extension/gallery-wallpaper.js` with native `GLib.canonicalize_filename` and wired wallpaper selection directly to the pure-GJS `applyWallpaper()` helper.
+
 ## [0.7.0] — 2026-11-28
 
 ### Added

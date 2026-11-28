@@ -6,7 +6,7 @@ import {allTopics, topicSearchKey} from './catalog.js';
 import {describeSource, sourceLabel, SOURCES} from './model.js';
 import {loadWallhavenKey, saveWallhavenKey} from './store.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.7.1';
 
 export function openTopicsDialog(parent, state) {
     const {t, config} = state;

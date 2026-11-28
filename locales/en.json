@@ -195,7 +195,7 @@
     "credits_title": "Inspiration and Ecosystem",
     "ack_title": "Build Note",
     "ack_body": "Designed and verified through an AI-assisted development (vibe coding) workflow",
-    "whats_new_intro": "Duvar 0.7.0 unifies all 5 tabs, 12 wallpaper sources, Pro Lightbox, and the OKLab floating glass panel engine into a single zero-binary pure-GJS package ready for extensions.gnome.org.",
+    "whats_new_intro": "Duvar 0.7.1 unifies all 5 tabs, 12 wallpaper sources, Pro Lightbox, and the OKLab floating glass panel engine into a single zero-binary pure-GJS package ready for extensions.gnome.org.",
     "whats_new_1": "Ambient-tinted floating glass top-panel capsules in both light and dark modes with live style and density controls",
     "whats_new_2": "OKLab dominant color engine, 16-slice top-bar contrast profiling, and direct Shell stylesheet loading without requiring User Themes",
     "whats_new_3": "Pure-GJS async Soup 3 engine with an 8-slot LIFO thumbnail pool, 180-item LRU texture cache, and zero-splice smooth scrolling",

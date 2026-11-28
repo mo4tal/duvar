@@ -195,7 +195,7 @@
     "credits_title": "Inspiración y ecosistema",
     "ack_title": "Nota de desarrollo",
     "ack_body": "Diseñado y verificado con un flujo de desarrollo asistido por IA (vibe coding)",
-    "whats_new_intro": "Duvar 0.7.0 unifica las 5 pestañas, 12 fuentes de fondos, Pro Lightbox y el motor OKLab en un solo paquete puro GJS sin binarios listo para extensions.gnome.org.",
+    "whats_new_intro": "Duvar 0.7.1 unifica las 5 pestañas, 12 fuentes de fondos, Pro Lightbox y el motor OKLab en un solo paquete puro GJS sin binarios listo para extensions.gnome.org.",
     "whats_new_1": "Cápsulas de vidrio flotantes con tinte ambiental en modo claro y oscuro con controles en vivo de estilo y densidad",
     "whats_new_2": "Motor de color dominante OKLab, perfil de contraste en 16 segmentos y carga directa de estilos de Shell sin requerir User Themes",
     "whats_new_3": "Motor asíncrono puro GJS con Soup 3, cola LIFO de 8 miniaturas, caché LRU de 180 elementos y desplazamiento suave sin saltos",

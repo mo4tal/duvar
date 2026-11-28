@@ -293,7 +293,7 @@ export class GalleryEngine {
             max_conns: 32,
             max_conns_per_host: 8,
             timeout: 22,
-            user_agent: 'Duvar/0.7.0 (GNOME Shell Extension; +https://github.com/mo4tal/duvar)',
+            user_agent: 'Duvar/0.7.1 (GNOME Shell Extension; +https://github.com/mo4tal/duvar)',
         });
         this._wallhavenNextMs = 0;
         this._lru = new Map();

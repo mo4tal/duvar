@@ -195,7 +195,7 @@
     "credits_title": "Esinlenme ve ekosistem",
     "ack_title": "Üretim notu",
     "ack_body": "Yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlandı ve doğrulandı",
-    "whats_new_intro": "Duvar 0.7.0; tüm 5 sekmeyi, 12 duvar kâğıdı kaynağını, Pro Lightbox’ı ve OKLab cam üst çubuk motorunu sıfır ikili dosya içeren tek bir saf GJS paketinde birleştirir.",
+    "whats_new_intro": "Duvar 0.7.1; tüm 5 sekmeyi, 12 duvar kâğıdı kaynağını, Pro Lightbox’ı ve OKLab cam üst çubuk motorunu sıfır ikili dosya içeren tek bir saf GJS paketinde birleştirir.",
     "whats_new_1": "Hem açık hem koyu temada canlı stil ve yoğunluk ayarlı, tema tonlu yüzen cam üst çubuk kapsülleri",
     "whats_new_2": "OKLab baskın renk motoru, 16 dilimli üst çubuk kontrast analizi ve User Themes olmadan doğrudan Shell stil yükleme",
     "whats_new_3": "Soup 3 asenkron ağ, 8 yuvalı LIFO küçük resim havuzu, 180 ögelik bellek LRU önbelleği ve kaydırma sıçramasız saf GJS motoru",

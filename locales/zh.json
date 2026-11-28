@@ -195,7 +195,7 @@
     "credits_title": "灵感与生态",
     "ack_title": "开发说明",
     "ack_body": "通过 AI 辅助开发（vibe coding）工作流设计与验证",
-    "whats_new_intro": "Duvar 0.7.0 将全部 5 个标签页、12 个壁纸源、Pro Lightbox 与 OKLab 引擎整合为单个零二进制纯 GJS 包，可直接上架 extensions.gnome.org。",
+    "whats_new_intro": "Duvar 0.7.1 将全部 5 个标签页、12 个壁纸源、Pro Lightbox 与 OKLab 引擎整合为单个零二进制纯 GJS 包，可直接上架 extensions.gnome.org。",
     "whats_new_1": "浅色和深色模式下均支持带环境色调的顶部栏悬浮玻璃胶囊，可实时调节风格与透明度",
     "whats_new_2": "OKLab 主色聚类、16 分区顶部栏对比度分析，无需 User Themes 即可直接加载 Shell 样式表",
     "whats_new_3": "基于 Soup 3 的纯 GJS 异步引擎，具备 8 槽 LIFO 缩略图池、180 项 LRU 缓存和无跳动平滑滚动",

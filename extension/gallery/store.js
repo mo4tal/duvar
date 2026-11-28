@@ -328,7 +328,7 @@ export function logDiag(scope, event, detail = '') {
 export function exportDiagnostics(destPath) {
     const payload = {
         app: 'Duvar',
-        version: '0.7.0',
+        version: '0.7.1',
         exported_at: new Date().toISOString(),
         cache: cacheStats(),
         events: diagEvents.slice(),

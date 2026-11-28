@@ -195,7 +195,7 @@
     "credits_title": "インスピレーションとエコシステム",
     "ack_title": "開発ノート",
     "ack_body": "AI支援開発（vibe coding）ワークフローで設計・検証されました",
-    "whats_new_intro": "Duvar 0.7.0 は5つのタブ、12ソース、Pro Lightbox、OKLab エンジンをバイナリ不要の単一 Pure-GJS パッケージに統合し、extensions.gnome.org に完全対応しました。",
+    "whats_new_intro": "Duvar 0.7.1 は5つのタブ、12ソース、Pro Lightbox、OKLab エンジンをバイナリ不要の単一 Pure-GJS パッケージに統合し、extensions.gnome.org に完全対応しました。",
     "whats_new_1": "ライト・ダーク両モードでスタイルと透過度をリアルタイム調整できる環境色フローティンググラスカプセル",
     "whats_new_2": "OKLab 主色抽出、16分割トップバーコントラスト解析、User Themes 不要の直接 Shell スタイル読み込み",
     "whats_new_3": "Soup 3 非同期通信、8スロット LIFO サムネイルプール、180件 LRU キャッシュ、滑らかなスクロールを備えた Pure-GJS エンジン",
