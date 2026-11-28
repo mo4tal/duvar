@@ -178,7 +178,7 @@ export default class Duvar extends Extension {
                 if (!s.set_string('palette-colors', JSON.stringify(payload)))
                     throw new Error('Palette settings are locked');
             } catch (error) {
-                logError(error, 'Duvar wallpaper palette');
+                console.error('Duvar wallpaper palette:', error);
                 s.set_string('palette-status', 'Görsel analiz edilemedi; önceki palet korundu.');
             }
         });
@@ -334,7 +334,7 @@ export default class Duvar extends Extension {
                 });
                 this._themeMonitors.push([monitor, id]);
             } catch (error) {
-                logError(error, `Duvar theme monitor (${spec.path})`);
+                console.error(`Duvar theme monitor (${spec.path}):`, error);
             }
         }
         this._monitoredKey = this._themeMonitors.length === specs.length ? key : null;
@@ -547,7 +547,7 @@ export default class Duvar extends Extension {
             this._setString(s, 'palette-status', status);
             this._followWallpaper();
         } catch (e) {
-            logError(e, 'Duvar palette');
+            console.error('Duvar palette:', e);
             this._setString(this._settings, 'palette-status', 'Tema uygulanamadı; GNOME günlüğünü kontrol et.');
         }
     }
@@ -939,6 +939,11 @@ export default class Duvar extends Extension {
         this._repairAttempts = 0;
         this._repairWindowStart = 0;
         this._repairExhausted = false;
-        this._settings = this._iface = this._bg = this._a11y = this._pair = this._appliedPair = null;
+        this._settings = null;
+        this._iface = null;
+        this._bg = null;
+        this._a11y = null;
+        this._pair = null;
+        this._appliedPair = null;
     }
 }

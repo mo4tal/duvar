@@ -297,6 +297,41 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     for (const row of [follow, gtkTheme, adwaita, refresh]) options.add(row);
     page.add(options);
 
+    // 7. Language selector for standalone (pure-JS / EGO store) preferences window
+    if (!addWallpaperAction && settings.settings_schema?.has_key('ui-language')) {
+        const languages = [
+            ['tr', `Türkçe (${t('settings.lang_default')})`],
+            ['en', 'English'],
+            ['es', 'Español'],
+            ['de', 'Deutsch'],
+            ['fr', 'Français'],
+            ['pt', 'Português'],
+            ['ru', 'Русский'],
+            ['ja', '日本語'],
+            ['zh', '中文'],
+            ['ar', 'العربية'],
+        ];
+        const langModel = Gtk.StringList.new(languages.map(([, label]) => label));
+        const currentLang = settings.get_string('ui-language');
+        const currentIdx = Math.max(0, languages.findIndex(([code]) => code === currentLang));
+        const langRow = new Adw.ComboRow({
+            title: t('settings.language_title'),
+            subtitle: t('settings.language_desc'),
+            model: langModel,
+            selected: currentIdx,
+        });
+        langRow.add_prefix(new Gtk.Image({icon_name: 'preferences-desktop-locale-symbolic'}));
+        langRow.connect('notify::selected', () => {
+            const picked = languages[langRow.selected];
+            if (!picked || settings.get_string('ui-language') === picked[0]) return;
+            settings.set_string('ui-language', picked[0]);
+            window.add_toast(new Adw.Toast({title: t('settings.language_changed_toast')}));
+        });
+        const langGroup = new Adw.PreferencesGroup();
+        langGroup.add(langRow);
+        page.add(langGroup);
+    }
+
     // Live CSS provider for preview cards
     const provider = new Gtk.CssProvider();
     const display = window.get_display() ?? Gdk.Display.get_default();

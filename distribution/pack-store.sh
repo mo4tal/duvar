@@ -20,11 +20,12 @@ from pathlib import Path
 
 metadata = json.loads(Path(sys.argv[1]).read_text())
 metadata.pop('version', None)
-metadata.pop('version-name', None)
 metadata['description'] = (
-    'Açık ve koyu duvar kâğıtlarından dinamik kontrastlı GNOME Shell, GTK ve libadwaita renk paletleri üretir.\n'
-    'User Themes olmadan da doğrudan Shell stilini uygular; User Themes açıksa onunla uyumlu çalışır. '
-    'Duvar galerisi bu pakete dahil değildir.'
+    'Generates dynamic, high-contrast GNOME Shell, GTK, and Libadwaita color palettes '
+    'from your light and dark wallpapers, with floating glass top-panel capsules and 10 built-in languages.\n'
+    'Works out of the box without requiring User Themes and stays compatible when User Themes is enabled.\n'
+    'Note: This extensions.gnome.org package provides the pure-JS adaptive palette engine; '
+    'the optional Rust wallpaper gallery is available on GitHub.'
 )
 Path(sys.argv[2]).write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
 PY
