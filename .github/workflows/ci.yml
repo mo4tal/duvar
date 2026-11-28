@@ -17,7 +17,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed \
             git rust pkgconf python gtk4 libadwaita glib2 gobject-introspection \
-            gjs gdk-pixbuf2 librsvg gnome-shell unzip tar
+            gjs gdk-pixbuf2 librsvg libsoup3 libsecret gnome-shell unzip tar
 
       - uses: actions/checkout@v4
 
@@ -33,12 +33,14 @@ jobs:
           XDG_DATA_HOME="$TMPXDG" cargo test --locked --lib
           rm -rf "$TMPXDG"
 
-      - name: Palette contrast, Shell CSS & worker tests
+      - name: Pure-GJS gallery, palette & worker tests
         run: |
+          gjs -m tests/gallery-unit.js
           gjs -m tests/palette-roles.js
           bash tests/palette-worker.sh
 
-      - name: Validate GSettings schema & store ZIP
+      - name: Validate GSettings schema & unified EGO ZIP (zero binaries)
         run: |
           glib-compile-schemas --strict --dry-run extension/schemas
           bash distribution/pack-store.sh
+          python3 -c "import zipfile; names=zipfile.ZipFile('dist/duvar@mo4tal.github.io.shell-extension.zip').namelist(); assert not any(n.endswith(('.so','.typelib','.gir')) for n in names), names; print('PASS: zero binaries in unified EGO ZIP', len(names), 'entries')"

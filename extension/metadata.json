@@ -1,12 +1,11 @@
 {
   "uuid": "duvar@mo4tal.github.io",
   "name": "Duvar",
-  "description": "GNOME için çok kaynaklı duvar kâğıdı galerisi ve duvar kâğıdına uyarlanan dinamik renk motoru.",
+  "description": "Multi-source wallpaper gallery (12 sources, Pro Lightbox, 200 topics) and adaptive OKLab color engine with floating glass top-panel capsules for GNOME Shell. Pure GJS, zero binaries, 10 built-in languages.",
   "url": "https://github.com/mo4tal/duvar",
   "shell-version": [
     "51"
   ],
-  "version": 19,
-  "version-name": "0.6.0",
+  "version-name": "0.7.0",
   "settings-schema": "org.gnome.shell.extensions.duvar"
 }

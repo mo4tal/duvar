@@ -4,18 +4,17 @@ Guide for AI coding assistants and human contributors working on **Duvar** (`duv
 
 ## 1. What Duvar Is
 
-Duvar is a **GNOME Shell 51** extension with two cleanly separated layers:
+Duvar (`0.7.0+`) is a **100% pure-GJS GNOME Shell 51** extension with zero compiled binaries, packaged as a single universal ZIP (`distribution/pack-store.sh`) ready for **extensions.gnome.org (EGO)** and GitHub Releases:
 
-1. **Pure-GJS GNOME Shell & Palette Layer (`extension/`)**
+1. **GNOME Shell & OKLab Palette Layer (`extension/extension.js`, `palette.js`, `palette-worker.js`, `palette-prefs.js`)**
    - Extracts dominant OKLab colors and a 16-slice top-bar luminance profile from light/dark wallpapers in an isolated subprocess (`palette-worker.js`).
    - Synthesizes 10 perceptually balanced light/dark theme profiles (`palette.js`) and applies them to GNOME Shell (directly via `St.Theme.load_stylesheet`, or via User Themes when enabled), GTK 3/4, and optional Libadwaita user CSS.
    - Renders ambient-tinted floating glass top-panel capsules (`capsule` / `smart` / `scrim` / `plain`) that keep top-bar text and icons legible over arbitrary dark/light wallpapers.
-2. **Native Rust + GTK 4 + Libadwaita Gallery Layer (`src/` → `libduvar_native.so`)**
-   - Loaded inside GNOME's own `AdwPreferencesWindow` via GObject Introspection (`extension/native/Duvar-1.0.gir` + `.typelib`).
-   - Provides multi-source wallpaper discovery (`Keşfet`), local library + persistent download queue (`İndirilenler`), 200-topic & safety filtering (`Filtreler`), settings & About dialog (`Ayarlar`), and a Loupe-style Pro Lightbox.
-   - No background daemon, no panel indicator, no separate desktop launcher.
-
-A gallery-free pure-JS variant for **GNOME Extensions (EGO)** is packaged separately via `distribution/pack-store.sh`.
+2. **Pure-GJS Gallery & Pro Lightbox Layer (`extension/gallery/*.js` + `extension/prefs.js`)**
+   - Runs natively inside GNOME's `AdwPreferencesWindow` using GTK 4, Libadwaita, Soup 3 (`libsoup`), GdkPixbuf/Gdk.Texture, Gio, and optional GNOME Keyring (`libsecret`).
+   - Provides multi-source wallpaper discovery (`Explore`, 12 official sources), local library + persistent download queue (`Downloads`), 200-topic & fail-closed safety filtering (`Filters`), settings & localized About dialog (`Settings`), and a Loupe-style Pro Lightbox.
+   - No compiled `.so` binaries, no background daemon, no panel indicator, no separate desktop launcher.
+   - *(Legacy Rust reference implementation remains in `src/` for historical continuity and unit-test parity.)*
 
 ---
 

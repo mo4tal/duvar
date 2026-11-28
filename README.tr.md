@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/mo4tal/duvar/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/mo4tal/duvar/actions/workflows/ci.yml)
 [![Sürüm](https://img.shields.io/github/v/release/mo4tal/duvar?style=for-the-badge&color=3584e4&label=S%C3%BCr%C3%BCm)](https://github.com/mo4tal/duvar/releases)
 [![GNOME Shell 51](https://img.shields.io/badge/GNOME%20Shell-51-4a86cf?style=for-the-badge&logo=gnome&logoColor=white)](https://extensions.gnome.org/)
-[![Rust + GTK 4](https://img.shields.io/badge/Rust%20%2B%20GTK%204-Libadwaita%201.6%2B-2ec27e?style=for-the-badge&logo=rust&logoColor=white)](Cargo.toml)
+[![Saf GJS + GTK 4](https://img.shields.io/badge/Saf%20GJS%20%2B%20GTK%204-S%C4%B1f%C4%B1r%20Binary-2ec27e?style=for-the-badge&logo=javascript&logoColor=white)](extension/prefs.js)
 [![10 Dil](https://img.shields.io/badge/Dil%20Deste%C4%9Fi-10%20Dil-a855f7?style=for-the-badge)](locales/README.md)
 [![GPL-3.0-or-later](https://img.shields.io/badge/Lisans-GPL--3.0--or--later-f97316?style=for-the-badge)](LICENSE)
 
@@ -25,7 +25,7 @@
 
 <br />
 
-> **Duvar**, GNOME’un kendi uzantı ayarları penceresi içine doğrudan gerçek bir **Rust + GTK 4 + Libadwaita** çok kaynaklı duvar kâğıdı galerisi ve **OKLab dinamik renk motoru** getirir. **Arka plan servisi yok**, **panel simgesi yok** ve hangi duvar kâğıdını seçersen seç üst paneli okunaklı tutan **yüzen cam kapsüller** var.
+> **Duvar**, GNOME’un kendi uzantı ayarları penceresi içine doğrudan hızlı bir **saf GJS (GTK 4 + Libadwaita + Soup 3)** çok kaynaklı duvar kâğıdı galerisi ve **OKLab dinamik renk motoru** getirir. **Sıfır derlenmiş ikili dosya**, **arka plan servisi yok**, **panel simgesi yok** ve hangi duvar kâğıdını seçersen seç üst paneli okunaklı tutan **yüzen cam kapsüller** var. Tek paketle **extensions.gnome.org** uyumlu.
 
 <br />
 
@@ -71,8 +71,8 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h4>🚀 6 Hatlı Paralel Rust Motoru</h4>
-      8 LIFO küçük resim işçisi (görünür kartlara öncelik ve kaydırınca iptal), 2 bağımsız önizleme işçisi, 2 indirme işçisi, 180 öğelik bellek içi LRU önbelleği ve kaydırma konumunu hiç sıçratmayan yerinde boyama.
+      <h4>🚀 Asenkron Saf GJS + Soup 3 Motoru</h4>
+      8 yuvalı LIFO küçük resim havuzu (görünür kartlara öncelik ve kaydırınca iptal), asenkron <code>GdkPixbuf</code>/<code>Gdk.Texture</code> çözümleme, 180 öğelik bellek içi LRU önbelleği ve kaydırma konumunu hiç sıçratmayan yerinde boyama.
     </td>
     <td width="50%" valign="top">
       <h4>🔒 Kapalı Başlayan Güvenlik & Temiz Disk</h4>
@@ -85,8 +85,8 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
       100 genel + 100 hassas konu, Türkçe büyük/küçük harf uyumlu anlık arama, destekleyen kaynaklarda gerçek sunucu taraflı sıralama ve şeffaf kaynak-filtre uyum bildirimi.
     </td>
     <td width="50%" valign="top">
-      <h4>🛡️ Ön Denetim ve Atomik Geri Dönüş</h4>
-      <code>duvar-install</code> kurmadan önce SHA-256, mimari, GNOME 51, GTK/Adwaita ve <code>dlopen</code> denetimi yapar; her güncellemede tek komutla geri dönüş noktası bırakır.
+      <h4>🛡️ Tek Evrensel EGO Paketi</h4>
+      Yaklaşık 160 KB’lık sıfır ikili dosyalı tek <code>duvar@mo4tal.github.io.shell-extension.zip</code> paketi <code>x86_64</code>, <code>aarch64</code> ve tüm GNOME 51 dağıtımlarında doğrudan çalışır.
     </td>
   </tr>
 </table>
@@ -105,23 +105,24 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
 
 ## 🚀 Hızlı Kurulum
 
-### Seçenek 1 — Hazır Sürüm Paketi *(Önerilen · Linux x86_64 · GNOME 51)*
+### Seçenek 1 — Tek Birleşik ZIP *(Tüm 5 Sekme · Sıfır Binary · EGO Uyumlu)*
 
-[**GitHub Releases**](https://github.com/mo4tal/duvar/releases) sayfasından `duvar-0.6.0-linux-x86_64.tar.gz` arşivini indir, aç ve çalıştır:
+[**GitHub Releases**](https://github.com/mo4tal/duvar/releases/latest) sayfasından `duvar@mo4tal.github.io.shell-extension.zip` (~160 KB) dosyasını indir ve kur:
 
 ```sh
-sha256sum -c SHA256SUMS   # isteğe bağlı bütünlük kontrolü
-./duvar-install --check    # kurmadan önce uyumluluk testi
-./duvar-install            # sudo gerekmez, atomik kurulum + geri dönüş noktası
-./duvar-doctor             # çevrimdışı sağlık denetimi
+curl -fsSL https://github.com/mo4tal/duvar/releases/latest/download/duvar@mo4tal.github.io.shell-extension.zip -o duvar@mo4tal.github.io.shell-extension.zip
+gnome-extensions install --force duvar@mo4tal.github.io.shell-extension.zip
 ```
 
 Ardından **GNOME Uzantılar → Duvar** uzantısını etkinleştir ve dişli simgesine tıkla.
 
-### Seçenek 2 — Yalnızca Renk Motoru *(Derlenmiş Kitaplıksız Saf-JS)*
+### Seçenek 2 — Kaynaktan Tek Komutla Paketle
 
 ```sh
-gnome-extensions install --force duvar-0.6.0-pure-js-store.shell-extension.zip
+git clone https://github.com/mo4tal/duvar.git
+cd duvar
+bash distribution/pack-store.sh
+gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 ```
 
 <br />

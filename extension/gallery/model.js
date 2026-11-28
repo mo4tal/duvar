@@ -1,0 +1,364 @@
+// Core data model, fail-closed content policy, 12-source registry, and sorting.
+import {catalogAccepts, isValidTopicId} from './catalog.js';
+
+export const Rating = Object.freeze({
+    SAFE: 'safe',
+    SKETCHY: 'sketchy',
+    ADULT: 'adult',
+    UNKNOWN: 'unknown',
+});
+
+export function ratingLabel(rating, t = null) {
+    switch (rating) {
+    case Rating.SAFE: return t ? t('filters.sfw_title') : 'SFW';
+    case Rating.SKETCHY: return t ? t('filters.questionable_title') : 'Şüpheli';
+    case Rating.ADULT: return t ? t('filters.explicit_title') : 'Yetişkin';
+    default: return t ? t('filters.unknown_title') : 'Etiketsiz';
+    }
+}
+
+export function normalizeTag(s) {
+    return String(s ?? '').trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ');
+}
+
+export function parseTerms(s) {
+    const out = new Set();
+    for (const part of String(s ?? '').split(',')) {
+        const clean = normalizeTag(part);
+        if (clean) {
+            out.add(clean);
+            if (out.size >= 64) break;
+        }
+    }
+    return out;
+}
+
+export function parseDimension(value) {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+        return Math.min(32768, Math.trunc(value));
+    if (typeof value === 'string') {
+        const n = parseInt(value.trim(), 10);
+        if (Number.isFinite(n) && n >= 0)
+            return Math.min(32768, n);
+    }
+    return 0;
+}
+
+export function defaultPolicy() {
+    return {
+        safe: true,
+        sketchy: false,
+        adult: false,
+        unknown: false,
+        include_enabled: false,
+        exclude_enabled: true,
+        include_tags: '',
+        exclude_tags: '',
+        all_included: true,
+        minimum_width: 0,
+        minimum_height: 0,
+        general_topics: [],
+        sensitive_topics: [],
+        orientation: 'any',
+        formats: [],
+        allow_missing_dimensions: false,
+    };
+}
+
+export function defaultBehavior() {
+    return {
+        history_enabled: false,
+        search_history: [],
+        library_query: '',
+        library_source: '',
+        library_format: '',
+        library_orientation: 'any',
+        library_sort: 'downloaded',
+        library_missing: false,
+        checkerboard: false,
+        queue_query: '',
+        queue_filter: 'all',
+    };
+}
+
+export function defaultConfig() {
+    return {
+        schema_version: 2,
+        behavior: defaultBehavior(),
+        policy: defaultPolicy(),
+        remember_sensitive: false,
+        wallhaven: true,
+        openverse: true,
+        nasa: false,
+        bing: false,
+        commons: false,
+        yandere: false,
+        aibooru: false,
+        nekos: false,
+        vam: false,
+        cleveland: false,
+        met: false,
+        local: false,
+        gallery_order: 'source',
+        local_directory: '',
+        download_directory: '',
+        query: '',
+        sort: 'toplist',
+        categories: [true, true, true],
+        favorites: [],
+        cache_mib: 256,
+    };
+}
+
+export function ratingAllowed(policy, rating) {
+    switch (rating) {
+    case Rating.SAFE: return Boolean(policy.safe);
+    case Rating.SKETCHY: return Boolean(policy.sketchy);
+    case Rating.ADULT: return Boolean(policy.adult);
+    default: return Boolean(policy.unknown);
+    }
+}
+
+export function policyNeedsTags(policy) {
+    return (policy.include_enabled && parseTerms(policy.include_tags).size > 0) ||
+        (policy.exclude_enabled && parseTerms(policy.exclude_tags).size > 0) ||
+        (policy.general_topics?.length ?? 0) > 0 ||
+        (policy.sensitive_topics?.length ?? 0) > 0;
+}
+
+export function wallhavenPurity(policy) {
+    return `${policy.safe ? '1' : '0'}${policy.sketchy ? '1' : '0'}${policy.adult ? '1' : '0'}`;
+}
+
+export function urlExtension(urlStr) {
+    const raw = String(urlStr ?? '').split('?')[0].split('#')[0];
+    const dot = raw.lastIndexOf('.');
+    if (dot < 0) return '';
+    const ext = raw.slice(dot + 1).toLowerCase();
+    return ext === 'jpeg' ? 'jpg' : ext;
+}
+
+export function policyAccepts(policy, item) {
+    if (!ratingAllowed(policy, item.rating))
+        return false;
+    const w = item.width | 0;
+    const h = item.height | 0;
+    const missingDims = w === 0 || h === 0;
+    if (!(policy.allow_missing_dimensions && missingDims)) {
+        if ((policy.minimum_width | 0) > 0 && w < (policy.minimum_width | 0))
+            return false;
+        if ((policy.minimum_height | 0) > 0 && h < (policy.minimum_height | 0))
+            return false;
+    }
+    if (policy.orientation && policy.orientation !== 'any') {
+        if (missingDims) {
+            if (!policy.allow_missing_dimensions) return false;
+        } else if (
+            (policy.orientation === 'landscape' && w <= h) ||
+            (policy.orientation === 'portrait' && w >= h) ||
+            (policy.orientation === 'square' && w !== h)
+        ) {
+            return false;
+        }
+    }
+    if (Array.isArray(policy.formats) && policy.formats.length > 0) {
+        const ext = urlExtension(item.image);
+        if (!policy.formats.includes(ext))
+            return false;
+    }
+    const inc = parseTerms(policy.include_tags);
+    const exc = parseTerms(policy.exclude_tags);
+    if (((policy.include_enabled && inc.size > 0) || (policy.exclude_enabled && exc.size > 0)) &&
+        !Array.isArray(item.tags))
+        return false;
+    if (!catalogAccepts(policy.general_topics ?? [], policy.sensitive_topics ?? [], item))
+        return false;
+    const tagSet = new Set((item.tags ?? []).map(normalizeTag));
+    if (policy.exclude_enabled) {
+        for (const term of exc) {
+            if (tagSet.has(term)) return false;
+        }
+    }
+    if (policy.include_enabled && inc.size > 0) {
+        if (policy.all_included) {
+            for (const term of inc) {
+                if (!tagSet.has(term)) return false;
+            }
+            return true;
+        }
+        for (const term of inc) {
+            if (tagSet.has(term)) return true;
+        }
+        return false;
+    }
+    return true;
+}
+
+export function validateConfig(raw) {
+    const def = defaultConfig();
+    const cfg = {
+        ...def,
+        ...(raw && typeof raw === 'object' ? raw : {}),
+        policy: {
+            ...def.policy,
+            ...(raw?.policy && typeof raw.policy === 'object' ? raw.policy : {}),
+        },
+        behavior: {
+            ...def.behavior,
+            ...(raw?.behavior && typeof raw.behavior === 'object' ? raw.behavior : {}),
+        },
+    };
+    for (const key of ['local_directory', 'download_directory']) {
+        const val = typeof cfg[key] === 'string' ? cfg[key] : '';
+        cfg[key] = val.startsWith('/') && !val.includes('\0') ? val : '';
+    }
+    const seenFavs = new Set();
+    cfg.favorites = (Array.isArray(cfg.favorites) ? cfg.favorites : [])
+        .filter(f => f && typeof f.id === 'string' && f.id.length > 0 && !seenFavs.has(f.id) && seenFavs.add(f.id))
+        .slice(0, 128);
+    cfg.query = String(cfg.query ?? '').trim().slice(0, 256);
+    cfg.policy.formats = [...new Set((Array.isArray(cfg.policy.formats) ? cfg.policy.formats : [])
+        .filter(f => ['jpg', 'png', 'webp'].includes(f)))].sort();
+    if (!['any', 'landscape', 'portrait', 'square'].includes(cfg.policy.orientation))
+        cfg.policy.orientation = 'any';
+    cfg.policy.include_tags = String(cfg.policy.include_tags ?? '').slice(0, 512);
+    cfg.policy.exclude_tags = String(cfg.policy.exclude_tags ?? '').slice(0, 512);
+    cfg.policy.minimum_width = Math.max(0, Math.min(16384, Number(cfg.policy.minimum_width) || 0));
+    cfg.policy.minimum_height = Math.max(0, Math.min(16384, Number(cfg.policy.minimum_height) || 0));
+    cfg.policy.general_topics = [...new Set((Array.isArray(cfg.policy.general_topics) ? cfg.policy.general_topics : [])
+        .filter(id => isValidTopicId(id, false)))].sort();
+    cfg.policy.sensitive_topics = [...new Set((Array.isArray(cfg.policy.sensitive_topics) ? cfg.policy.sensitive_topics : [])
+        .filter(id => isValidTopicId(id, true)))].sort();
+    cfg.cache_mib = Math.max(32, Math.min(1024, Number(cfg.cache_mib) || 256));
+    if (!['source', 'newest', 'resolution', 'wide', 'random'].includes(cfg.gallery_order))
+        cfg.gallery_order = 'source';
+    if (!['latest', 'toplist', 'random'].includes(cfg.sort))
+        cfg.sort = 'toplist';
+    if (!Array.isArray(cfg.categories) || cfg.categories.length !== 3)
+        cfg.categories = [true, true, true];
+    else
+        cfg.categories = cfg.categories.map(Boolean);
+    if (!cfg.behavior.history_enabled)
+        cfg.behavior.search_history = [];
+    else
+        cfg.behavior.search_history = (Array.isArray(cfg.behavior.search_history) ? cfg.behavior.search_history : [])
+            .filter(s => typeof s === 'string' && s.trim().length > 0)
+            .slice(0, 20);
+    return cfg;
+}
+
+export function persistentConfig(cfg) {
+    const copy = JSON.parse(JSON.stringify(cfg));
+    if (!copy.remember_sensitive) {
+        copy.policy.safe = true;
+        copy.policy.sketchy = false;
+        copy.policy.adult = false;
+        copy.policy.unknown = false;
+    }
+    return copy;
+}
+
+// 12-source capability registry
+export const SOURCES = Object.freeze([
+    {id: 'Wallhaven', label: 'Wallhaven', key: 'wallhaven', search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'Openverse', label: 'Openverse', key: 'openverse', search: true, dates: false, dimensions: true, tags: true, ratings: true, license: true, anonymous: true, unknownPermission: false},
+    {id: 'NASA', label: 'NASA', key: 'nasa', search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
+    {id: 'Bing', label: 'Bing', key: 'bing', search: false, dates: true, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
+    {id: 'Commons', label: 'Wikimedia Commons', key: 'commons', search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'Yande.re', label: 'Yande.re', key: 'yandere', search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'AIBooru', label: 'AIBooru', key: 'aibooru', search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'NekosAPI', label: 'NekosAPI', key: 'nekos', search: true, dates: false, dimensions: false, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'V&A', label: 'Victoria and Albert Museum', key: 'vam', search: true, dates: false, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'Cleveland', label: 'Cleveland Museum of Art', key: 'cleveland', search: true, dates: false, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'The Met', label: 'The Met', key: 'met', search: true, dates: true, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'Yerel', label: 'Yerel klasör', key: 'local', search: true, dates: true, dimensions: true, tags: false, ratings: false, license: false, anonymous: true, unknownPermission: true},
+]);
+
+export function enabledSources(config) {
+    return SOURCES.filter(s => Boolean(config[s.key]));
+}
+
+export function compatibilityNotes(config) {
+    const active = enabledSources(config);
+    if (active.length === 0)
+        return ['Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.'];
+    const notes = [];
+    const unknownBlocked = active.filter(s => s.unknownPermission && !config.policy.unknown).map(s => s.label);
+    if (unknownBlocked.length > 0)
+        notes.push(`Etiketsiz içerik izni kapalı olduğu için ${unknownBlocked.join(', ')} gizlenir.`);
+    if (config.gallery_order === 'newest') {
+        const noDates = active.filter(s => !s.dates).map(s => s.label);
+        if (noDates.length > 0)
+            notes.push(`Tarih bilgisi sunmayan kaynaklar (${noDates.join(', ')}) listenin sonunda gruplanır.`);
+    }
+    if (['resolution', 'wide'].includes(config.gallery_order) ||
+        config.policy.minimum_width > 0 || config.policy.minimum_height > 0 ||
+        config.policy.orientation !== 'any') {
+        const noDims = active.filter(s => !s.dimensions).map(s => s.label);
+        if (noDims.length > 0) {
+            const how = config.policy.allow_missing_dimensions ? 'sondan listelenerek' : 'boyut filtresinde gizlenerek';
+            notes.push(`Ön boyut verisi sunmayan kaynaklar (${noDims.join(', ')}) ${how} davranır.`);
+        }
+    }
+    if (policyNeedsTags(config.policy)) {
+        const noTags = active.filter(s => !s.tags).map(s => s.label);
+        if (noTags.length > 0)
+            notes.push(`Etiket verisi olmayan kaynaklar (${noTags.join(', ')}) konu/etiket kuralında elenir.`);
+    }
+    return notes;
+}
+
+export function describeSource(source) {
+    const yn = b => (b ? 'Var' : 'Yok');
+    const extra = source.id === 'Wallhaven' ? ' (yetişkin sınıfı anahtar ister)' : '';
+    return `Arama: ${yn(source.search)} · Tarih: ${yn(source.dates)} · Boyut: ${yn(source.dimensions)}\n` +
+        `Etiket: ${yn(source.tags)} · Güvenlik derecesi: ${yn(source.ratings)} · Lisans: ${yn(source.license)}\n` +
+        `Erişim: ${source.anonymous ? 'Anahtarsız' : 'Anahtarlı'}${extra}`;
+}
+
+export function sortWallpapers(items, order, seed = 1) {
+    const list = items.slice();
+    if (order === 'source') return list;
+    if (order === 'newest') {
+        return list.sort((a, b) => {
+            const ta = a.created_at || 0;
+            const tb = b.created_at || 0;
+            if (ta === 0 && tb === 0) return 0;
+            if (ta === 0) return 1;
+            if (tb === 0) return -1;
+            return tb - ta;
+        });
+    }
+    if (order === 'resolution') {
+        return list.sort((a, b) => {
+            const pa = (a.width || 0) * (a.height || 0);
+            const pb = (b.width || 0) * (b.height || 0);
+            if (pa === 0 && pb === 0) return 0;
+            if (pa === 0) return 1;
+            if (pb === 0) return -1;
+            return pb - pa;
+        });
+    }
+    if (order === 'wide') {
+        return list.sort((a, b) => {
+            const ra = a.width > 0 && a.height > 0 ? a.width / a.height : 0;
+            const rb = b.width > 0 && b.height > 0 ? b.width / b.height : 0;
+            if (ra === 0 && rb === 0) return 0;
+            if (ra === 0) return 1;
+            if (rb === 0) return -1;
+            return rb - ra;
+        });
+    }
+    if (order === 'random') {
+        const hash = str => {
+            let h = (seed ^ 0x811c9dc5) >>> 0;
+            for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 0x01000193) >>> 0;
+            }
+            return h;
+        };
+        return list.sort((a, b) => hash(a.id) - hash(b.id));
+    }
+    return list;
+}

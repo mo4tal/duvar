@@ -168,10 +168,10 @@ if [[ -n ${DUVAR_STORE_ZIP:-} ]]; then
     WAYLAND_DISPLAY="$socket" GDK_BACKEND=wayland GTK_A11Y=none \
         dbus-update-activation-environment WAYLAND_DISPLAY GDK_BACKEND GTK_A11Y
     gnome-extensions prefs "$uuid"
-    wait_for 'Renkler' cat "$XDG_CACHE_HOME/prefs-page"
+    wait_for 'Keşfet' cat "$XDG_CACHE_HOME/prefs-page"
     set_duvar palette-enabled false
     wait_for "$old_theme" theme
-    echo 'PASS: store ZIP uses manual User Themes, clean defaults, wallpaper following and native-free preferences'
+    echo 'PASS: unified pure-GJS ZIP uses manual User Themes, clean defaults, wallpaper following and full 5-tab native-free preferences'
     exit 0
 fi
 set_duvar palette-gtk true

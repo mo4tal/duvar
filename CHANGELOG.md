@@ -2,6 +2,16 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.7.0] — 2026-11-28
+
+### Added
+- **Unified Pure-GJS Architecture (Zero Binaries, EGO-Ready):** Rebuilt the entire wallpaper gallery, 12-source async provider engine (`libsoup 3`), 200-topic catalog, Pro Lightbox, persistent download queue, trash/restore, wallpaper undo, diagnostics, and GNOME Keyring (`libsecret`) integration in pure GJS (`extension/gallery/*.js`).
+- **Single Universal Package:** One ~160 KB `duvar@mo4tal.github.io.shell-extension.zip` now delivers all 5 tabs (`Explore`, `Downloads`, `Filters`, `Settings`, `Colors`) across all CPU architectures (`x86_64`, `aarch64`, etc.) with zero compiled `.so` binaries — ready for direct upload to **extensions.gnome.org (EGO)** and one-command `gnome-extensions install`.
+- **Pure-GJS Automated Verification:** Added `tests/gallery-unit.js` (200 topics, 12 sources, fail-closed policy, URL validation, parsers, sorting, trash/restore, 10 locales × 234 keys) and `tests/run-gjs-smoke.py` + `tests/gjs-prefs-smoke.js` (Wayland/GTK4/Libadwaita 5-tab E2E smoke test).
+
+### Changed
+- **EGO Review Guidelines Compliance:** Replaced deprecated `logError()` calls with `console.error()`, split `disable()` reference cleanup onto explicit `= null` lines (`shexli` `EGO-L-005` resolved), adopted non-intrusive `user-theme-policy.js` (`return false`), and localized **What's New** across all 10 languages for `0.7.0`.
+
 ## [0.6.0] — 2026-11-23
 
 ### Added

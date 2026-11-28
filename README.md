@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/mo4tal/duvar/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/mo4tal/duvar/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mo4tal/duvar?style=for-the-badge&color=3584e4&label=Release)](https://github.com/mo4tal/duvar/releases)
 [![GNOME Shell 51](https://img.shields.io/badge/GNOME%20Shell-51-4a86cf?style=for-the-badge&logo=gnome&logoColor=white)](https://extensions.gnome.org/)
-[![Rust + GTK 4](https://img.shields.io/badge/Rust%20%2B%20GTK%204-Libadwaita%201.6%2B-2ec27e?style=for-the-badge&logo=rust&logoColor=white)](Cargo.toml)
+[![Pure GJS + GTK 4](https://img.shields.io/badge/Pure%20GJS%20%2B%20GTK%204-Zero%20Binaries-2ec27e?style=for-the-badge&logo=javascript&logoColor=white)](extension/prefs.js)
 [![10 Languages](https://img.shields.io/badge/Languages-10%20Built--in-a855f7?style=for-the-badge)](locales/README.md)
 [![GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-f97316?style=for-the-badge)](LICENSE)
 
@@ -25,7 +25,7 @@
 
 <br />
 
-> **Duvar** brings a fast, native **Rust + GTK 4 + Libadwaita** multi-source wallpaper gallery and an **OKLab adaptive color engine** directly into GNOME’s own extension preferences window — with **zero background daemons**, **zero tray icons**, and **crystal-clear floating glass top-bar capsules** that stay legible on any wallpaper.
+> **Duvar** brings a fast, **pure-GJS (GTK 4 + Libadwaita + Soup 3)** multi-source wallpaper gallery and an **OKLab adaptive color engine** directly into GNOME’s own extension preferences window — with **zero compiled binaries**, **zero background daemons**, **zero tray icons**, and **crystal-clear floating glass top-bar capsules** that stay legible on any wallpaper. Ready for **extensions.gnome.org** across every CPU architecture.
 
 <br />
 
@@ -71,8 +71,8 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h4>🚀 6-Lane Parallel Rust Engine</h4>
-      8 LIFO thumbnail workers (visible cards first, off-screen loads canceled on scroll), 2 dedicated preview/metadata workers, 2 download workers, 180-item in-memory LRU cache, and zero-splice card updates that never jump your scroll position.
+      <h4>🚀 Async Pure-GJS + Soup 3 Engine</h4>
+      8-slot LIFO thumbnail pool (visible cards first, off-screen loads canceled on scroll), async <code>GdkPixbuf</code>/<code>Gdk.Texture</code> decoding, 180-item in-memory LRU cache, and zero-splice card painting that never jumps your scroll position.
     </td>
     <td width="50%" valign="top">
       <h4>🔒 Fail-Closed Safety & Clean Disk</h4>
@@ -85,8 +85,8 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
       100 general + 100 sensitive topics with instant filtering, real server-side sorting/filtering where supported, and transparent source-compatibility hints when a filter isn’t supported by a provider.
     </td>
     <td width="50%" valign="top">
-      <h4>🛡️ Preflight & Atomic Rollback</h4>
-      <code>duvar-install</code> verifies SHA-256 hashes, CPU architecture, GNOME 51, GTK/Adwaita runtime versions, and <code>dlopen</code> loading before replacing anything — creating an automatic rollback checkpoint on every upgrade.
+      <h4>🛡️ Single Universal EGO Package</h4>
+      One ~160 KB zero-binary <code>duvar@mo4tal.github.io.shell-extension.zip</code> works identically on <code>x86_64</code>, <code>aarch64</code>, and every GNOME 51 distribution — installable directly from <b>extensions.gnome.org</b> or GitHub Releases.
     </td>
   </tr>
 </table>
@@ -105,26 +105,25 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
 
 ## 🚀 Quick Install
 
-### Option 1 — Prebuilt Release Bundle *(Recommended · Linux x86_64 · GNOME 51)*
+### Option 1 — Single Unified ZIP *(All 5 Tabs · Zero Binaries · EGO-Ready)*
 
-Download `duvar-0.6.0-linux-x86_64.tar.gz` from [**GitHub Releases**](https://github.com/mo4tal/duvar/releases), extract it, and run:
+Download `duvar@mo4tal.github.io.shell-extension.zip` (~160 KB) from [**GitHub Releases**](https://github.com/mo4tal/duvar/releases/latest) (or install directly from **extensions.gnome.org** once approved):
 
 ```sh
-sha256sum -c SHA256SUMS   # optional integrity verification
-./duvar-install --check    # dry-run compatibility check
-./duvar-install            # no sudo, atomic install + rollback checkpoint
-./duvar-doctor             # offline installation health check
+curl -fsSL https://github.com/mo4tal/duvar/releases/latest/download/duvar@mo4tal.github.io.shell-extension.zip -o duvar@mo4tal.github.io.shell-extension.zip
+gnome-extensions install --force duvar@mo4tal.github.io.shell-extension.zip
 ```
 
 Then enable **Duvar** in GNOME Extensions and click its settings gear.
 *(A one-time logout/login may be required for GNOME Shell to load newly installed extension code.)*
 
-### Option 2 — Pure-JS Color Engine Only *(No Native Binary)*
-
-Want only the adaptive OKLab color engine and floating glass top-bar capsules without the Rust gallery? Install `duvar-0.6.0-pure-js-store.shell-extension.zip` from Releases (or build it via `bash distribution/pack-store.sh`):
+### Option 2 — Pack Locally from Source
 
 ```sh
-gnome-extensions install --force duvar-0.6.0-pure-js-store.shell-extension.zip
+git clone https://github.com/mo4tal/duvar.git
+cd duvar
+bash distribution/pack-store.sh
+gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 ```
 
 <br />
