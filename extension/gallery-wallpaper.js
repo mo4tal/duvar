@@ -4,17 +4,10 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 function canonical(path) {
-    return new Promise((resolve, reject) => {
-        const child = Gio.Subprocess.new(['realpath', '-ez', '--', path],
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
-        child.communicate_async(null, null, (self, result) => {
-            try {
-                const [, bytes] = self.communicate_finish(result);
-                if (!self.get_successful()) throw new Error('Path could not be resolved');
-                resolve(new TextDecoder().decode(bytes.get_data()).replace(/\0$/, ''));
-            } catch (error) { reject(error); }
-        });
-    });
+    const resolved = GLib.canonicalize_filename(path, null);
+    if (!resolved || !GLib.file_test(resolved, GLib.FileTest.IS_REGULAR))
+        return Promise.reject(new Error('Path could not be resolved'));
+    return Promise.resolve(resolved);
 }
 
 export function addWallpaperAction(group, window, settings, mode, title, isClosed, t = null) {

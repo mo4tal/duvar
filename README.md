@@ -182,21 +182,19 @@ All UI strings live in a single clean directory — [**`locales/`**](locales/REA
 
 ## 🛠️ Build from Source
 
-**Requirements:** Rust ≥ 1.88, `pkg-config`, GTK 4 (≥ 4.12) & Libadwaita (≥ 1.6) dev headers, `g-ir-compiler`, `glib-compile-schemas`, `gnome-extensions`, `tar`, `unzip`.
+**Requirements:** `gjs`, GTK 4, Libadwaita, `libsoup3`, `gdk-pixbuf2`, `glib-compile-schemas`, `gnome-extensions` (zero Rust compilation required).
 
 ```sh
 git clone https://github.com/mo4tal/duvar.git
 cd duvar
-cargo build --release --locked
-./target/release/duvar-package
-./target/release/duvar-install --install dist/duvar@mo4tal.github.io.shell-extension.zip
+bash distribution/pack-store.sh
+gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 ```
 
 ```sh
 # Full verification suite:
-cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked --lib && gjs -m tests/palette-roles.js && bash tests/palette-worker.sh
-python3 tests/run-preferences-smoke.py && bash tests/palette-shell-smoke.sh
+gjs -m tests/gallery-unit.js && gjs -m tests/palette-roles.js && bash tests/palette-worker.sh
+python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.shell-extension.zip bash tests/palette-shell-smoke.sh
 ```
 
 ---

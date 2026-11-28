@@ -177,16 +177,15 @@ Tüm metinler tek bir düzenli klasörde — [**`locales/`**](locales/README.md)
 
 ---
 
-## 🛠️ Kaynaktan Derleme
+## 🛠️ Kaynaktan Paketleme
 
-**Gereksinimler:** Rust ≥ 1.88, `pkg-config`, GTK 4 (≥ 4.12) ve Libadwaita (≥ 1.6) geliştirme paketleri, `g-ir-compiler`, `glib-compile-schemas`, `gnome-extensions`, `tar`, `unzip`.
+**Gereksinimler:** `gjs`, GTK 4, Libadwaita, `libsoup3`, `gdk-pixbuf2`, `glib-compile-schemas`, `gnome-extensions` (derleme gerekmez).
 
 ```sh
 git clone https://github.com/mo4tal/duvar.git
 cd duvar
-cargo build --release --locked
-./target/release/duvar-package
-./target/release/duvar-install --install dist/duvar@mo4tal.github.io.shell-extension.zip
+bash distribution/pack-store.sh
+gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 ```
 
 ---
@@ -206,7 +205,7 @@ cargo build --release --locked
 
 <div align="center">
 <sub>
-<code>extension.js</code> ve <code>prefs.js</code> GNOME’un zorunlu GJS katmanıdır; galeri arayüzü, kaynak bağdaştırıcıları, filtreleme, önbellek ve aktarım motoru Rust’tadır.<br />
+Duvar 0.7.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>
