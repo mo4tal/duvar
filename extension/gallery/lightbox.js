@@ -400,10 +400,10 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         };
         addMeta(t('common.source'), item.provider);
         if (item.width > 0 && item.height > 0)
-            addMeta('Çözünürlük', `${item.width} × ${item.height}`);
-        addMeta('Sınıf', ratingLabel(item.rating, t));
-        addMeta('Sanatçı', item.author);
-        addMeta('Lisans', item.license);
+            addMeta(t('lightbox.meta_resolution'), `${item.width} × ${item.height}`);
+        addMeta(t('lightbox.meta_rating'), ratingLabel(item.rating, t));
+        addMeta(t('lightbox.meta_author'), item.author);
+        addMeta(t('lightbox.meta_license'), item.license);
         drawerBox.append(infoGroup);
 
         const topics = matchedTopics(item);

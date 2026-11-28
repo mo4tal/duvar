@@ -2,8 +2,8 @@
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
-import {allTopics, GENERAL_GROUPS, SENSITIVE_GROUPS, topicSearchKey} from './catalog.js';
-import {describeSource, SOURCES} from './model.js';
+import {allTopics, topicSearchKey} from './catalog.js';
+import {describeSource, sourceLabel, SOURCES} from './model.js';
 import {loadWallhavenKey, saveWallhavenKey} from './store.js';
 
 export const APP_VERSION = '0.7.0';
@@ -24,7 +24,14 @@ export function openTopicsDialog(parent, state) {
 
     const buildPane = sensitive => {
         const topics = allTopics(sensitive);
-        const groups = sensitive ? SENSITIVE_GROUPS : GENERAL_GROUPS;
+        const groupPrefix = sensitive ? 'topics.sens_group_' : 'topics.gen_group_';
+        const groups = Array.from({length: 10}, (_, i) => t(`${groupPrefix}${i}`));
+        const isTurkish = state.i18n.lang() === 'tr';
+        const topicLabel = tp => {
+            if (isTurkish) return tp.title;
+            const raw = tp.aliases?.[0] || tp.title;
+            return raw.charAt(0).toUpperCase() + raw.slice(1);
+        };
         const field = sensitive ? 'sensitive_topics' : 'general_topics';
 
         const box = new Gtk.Box({
@@ -72,7 +79,7 @@ export function openTopicsDialog(parent, state) {
         const buttons = new Map();
         for (const topic of topics) {
             const btn = new Gtk.ToggleButton({
-                label: topic.title,
+                label: topicLabel(topic),
                 active: config.policy[field].includes(topic.id),
                 css_classes: ['pill'],
             });
@@ -165,8 +172,8 @@ export function openSourcesDialog(parent, state) {
     const srcGroup = new Adw.PreferencesGroup({title: t('settings.sources_row')});
     for (const src of SOURCES) {
         const row = new Adw.SwitchRow({
-            title: GLib.markup_escape_text(src.label, -1),
-            subtitle: GLib.markup_escape_text(describeSource(src), -1),
+            title: GLib.markup_escape_text(sourceLabel(src, t), -1),
+            subtitle: GLib.markup_escape_text(describeSource(src, t), -1),
             active: Boolean(config[src.key]),
         });
         row.connect('notify::active', () => {
@@ -180,9 +187,9 @@ export function openSourcesDialog(parent, state) {
     // 2. Wallhaven Options & Keyring API Key
     const whGroup = new Adw.PreferencesGroup({
         title: 'Wallhaven',
-        description: 'Kategori, sıralama ve isteğe bağlı GNOME Anahtarlık API anahtarı.',
+        description: t('sources.wh_desc'),
     });
-    const catLabels = ['Genel (General)', 'Anime', 'İnsan (People)'];
+    const catLabels = [t('sources.wh_cat_general'), t('sources.wh_cat_anime'), t('sources.wh_cat_people')];
     catLabels.forEach((label, idx) => {
         const row = new Adw.SwitchRow({title: label, active: Boolean(config.categories[idx])});
         row.connect('notify::active', () => {
@@ -194,11 +201,11 @@ export function openSourcesDialog(parent, state) {
 
     const whSorts = [
         ['toplist', 'Toplist'],
-        ['latest', 'En yeni (date_added)'],
-        ['random', 'Rastgele (random)'],
+        ['latest', t('sources.wh_sort_latest')],
+        ['random', t('sources.wh_sort_random')],
     ];
     const sortRow = new Adw.ComboRow({
-        title: 'Wallhaven sıralaması',
+        title: t('sources.wh_sort_title'),
         model: Gtk.StringList.new(whSorts.map(([, l]) => l)),
         selected: Math.max(0, whSorts.findIndex(([k]) => k === config.sort)),
     });
@@ -212,7 +219,7 @@ export function openSourcesDialog(parent, state) {
     whGroup.add(sortRow);
 
     const keyRow = new Adw.PasswordEntryRow({
-        title: 'Wallhaven API Anahtarı',
+        title: t('sources.wh_key_title'),
         show_apply_button: true,
     });
     loadWallhavenKey().then(k => {
@@ -222,7 +229,7 @@ export function openSourcesDialog(parent, state) {
         const val = keyRow.text.trim();
         saveWallhavenKey(val).then(ok => {
             state.wallhavenKey = val;
-            state.toast(ok ? 'Wallhaven API anahtarı anahtarlığa kaydedildi.' : 'Anahtarlık kullanılamıyor.');
+            state.toast(t(ok ? 'sources.wh_key_saved' : 'sources.wh_key_unavailable'));
             state.onConfigChanged(true);
         });
     });

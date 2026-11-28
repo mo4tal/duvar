@@ -84,7 +84,11 @@
     "toast_fav_added": "Добавлено в избранное.",
     "toast_fav_removed": "Удалено из избранного.",
     "toast_trashed": "Изображение перемещено в корзину.",
-    "toast_restored": "Изображение восстановлено."
+    "toast_restored": "Изображение восстановлено.",
+    "meta_resolution": "Разрешение",
+    "meta_rating": "Рейтинг",
+    "meta_author": "Автор",
+    "meta_license": "Лицензия"
   },
   "downloads": {
     "title": "Загруженные обои",
@@ -119,7 +123,12 @@
     "formats": "Форматы файлов",
     "tag_rules": "Правила тегов",
     "reset_safe": "Сбросить фильтры к безопасным",
-    "source_compat": "Совместимость источников"
+    "source_compat": "Совместимость источников",
+    "orient_landscape": "Альбомная",
+    "orient_portrait": "Портретная",
+    "orient_square": "Квадрат",
+    "include_tags_label": "Включить теги (через запятую)",
+    "exclude_tags_label": "Исключить теги (через запятую)"
   },
   "topics": {
     "general_tab": "Общие · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Снять выбор группы",
     "invert_group": "Инвертировать выбор",
     "only_selected": "Только выбранные",
-    "all_groups": "Все группы"
+    "all_groups": "Все группы",
+    "gen_group_0": "Природа",
+    "gen_group_1": "Ландшафт",
+    "gen_group_2": "Сезоны и небо",
+    "gen_group_3": "Космос",
+    "gen_group_4": "Флора и фауна",
+    "gen_group_5": "Город и архитектура",
+    "gen_group_6": "Транспорт и техника",
+    "gen_group_7": "Абстракция и дизайн",
+    "gen_group_8": "Искусство",
+    "gen_group_9": "Культура и жизнь",
+    "sens_group_0": "Портрет и композиция",
+    "sens_group_1": "Бельё",
+    "sens_group_2": "Одежда",
+    "sens_group_3": "Цвет и материал",
+    "sens_group_4": "Поза",
+    "sens_group_5": "Кадр",
+    "sens_group_6": "Обстановка",
+    "sens_group_7": "Свет",
+    "sens_group_8": "Стиль",
+    "sens_group_9": "Волосы"
   },
   "settings": {
     "group_collections": "Коллекции",
@@ -253,6 +282,59 @@
     "profile_8_name": "Приглушённый",
     "profile_8_desc": "Спокойные каменные оттенки и мягкие переходы.",
     "profile_9_name": "Монохром",
-    "profile_9_desc": "Нейтральные поверхности и элементы с разделением только по яркости."
+    "profile_9_desc": "Нейтральные поверхности и элементы с разделением только по яркости.",
+    "err_worker_start": "Не удалось запустить анализатор цветов.",
+    "err_analyze_failed": "Ошибка чтения или таймаут. Выберите локальное изображение и повторите.",
+    "err_wallpaper_changed": "Обои изменились. Сначала создайте палитры заново.",
+    "err_save_readonly": "Не удалось сохранить; настройки только для чтения.",
+    "err_pick_folder": "Выберите изображение из папки обоев.",
+    "err_pick_failed": "Не удалось выбрать изображение."
+  },
+  "status": {
+    "off": "Выкл",
+    "enabling_user_theme": "Включение User Themes…",
+    "high_contrast": "Включён высокий контраст; цвета Duvar приостановлены.",
+    "prepare_first": "Сначала создайте и сохраните палитру.",
+    "external_change": "Тема изменена извне; Duvar приостановил управление.",
+    "readonly": "Настройки темы только для чтения.",
+    "rewaita": "Палитра сохранена; пауза при активной теме Rewaita.",
+    "adw_preserved": "Shell активен · Существующий GTK CSS сохранён; Libadwaita пропущен.",
+    "active_shell_adw_gtk": "Активно · Shell, Libadwaita и GTK",
+    "active_shell_adw": "Активно · Shell и Libadwaita",
+    "active_shell_gtk": "Активно · Shell и тема GTK",
+    "active_shell": "Активно · Акцент GNOME и тема Shell Duvar",
+    "no_local": "Локальное изображение не выбрано; сохранена прежняя палитра.",
+    "analyze_failed": "Не удалось проанализировать изображение; сохранена прежняя палитра.",
+    "repair_stopped": "Файлы темы удалялись повторно; автовосстановление остановлено.",
+    "apply_failed": "Не удалось применить тему; проверьте журнал GNOME."
+  },
+  "sources": {
+    "local_folder": "Локальная папка",
+    "wh_desc": "Категории, сортировка и опциональный ключ API в связке ключей GNOME.",
+    "wh_cat_general": "Общие",
+    "wh_cat_anime": "Аниме",
+    "wh_cat_people": "Люди",
+    "wh_sort_title": "Сортировка Wallhaven",
+    "wh_sort_latest": "Новые",
+    "wh_sort_random": "Случайно",
+    "wh_key_title": "Ключ API Wallhaven",
+    "wh_key_saved": "Ключ API сохранён в связке ключей.",
+    "wh_key_unavailable": "Связка ключей недоступна.",
+    "cap_line1": "Поиск: {search} · Даты: {dates} · Размеры: {dimensions}",
+    "cap_line2": "Теги: {tags} · Рейтинги: {ratings} · Лицензия: {license}",
+    "cap_line3": "Доступ: {access}{extra}",
+    "cap_yes": "Да",
+    "cap_no": "Нет",
+    "cap_keyless": "Без ключа",
+    "cap_keyed": "Нужен ключ",
+    "cap_wh_adult_key": " (для 18+ требуется ключ API)"
+  },
+  "compat": {
+    "no_sources": "Нет активных источников; включите хотя бы один.",
+    "unknown_blocked": "{sources} скрыты, так как контент без рейтинга отключён.",
+    "no_dates": "Источники без дат ({sources}) сгруппированы в конце.",
+    "no_dims_tail": "Источники без размеров ({sources}) показаны в конце.",
+    "no_dims_hidden": "Источники без размеров ({sources}) скрыты фильтром разрешения.",
+    "no_tags": "Источники без тегов ({sources}) исключены правилами тем или тегов."
   }
 }

@@ -84,7 +84,11 @@
     "toast_fav_added": "Favorilere eklendi.",
     "toast_fav_removed": "Favorilerden çıkarıldı.",
     "toast_trashed": "Görsel çöp kutusuna taşındı.",
-    "toast_restored": "Görsel geri yüklendi."
+    "toast_restored": "Görsel geri yüklendi.",
+    "meta_resolution": "Çözünürlük",
+    "meta_rating": "Sınıf",
+    "meta_author": "Sanatçı",
+    "meta_license": "Lisans"
   },
   "downloads": {
     "title": "İndirilen görseller",
@@ -119,7 +123,12 @@
     "formats": "Dosya biçimleri",
     "tag_rules": "Etiket kuralları",
     "reset_safe": "Filtreleri güvenli varsayılana döndür",
-    "source_compat": "Etkin kaynak uyumu"
+    "source_compat": "Etkin kaynak uyumu",
+    "orient_landscape": "Yatay",
+    "orient_portrait": "Dikey",
+    "orient_square": "Kare",
+    "include_tags_label": "Dahil edilecek etiketler (virgülle)",
+    "exclude_tags_label": "Hariç tutulacak etiketler (virgülle)"
   },
   "topics": {
     "general_tab": "Genel · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Gruptakileri kaldır",
     "invert_group": "Seçimi tersine çevir",
     "only_selected": "Yalnızca seçili",
-    "all_groups": "Tüm gruplar"
+    "all_groups": "Tüm gruplar",
+    "gen_group_0": "Doğa",
+    "gen_group_1": "Yeryüzü",
+    "gen_group_2": "Mevsimler ve gökyüzü",
+    "gen_group_3": "Uzay",
+    "gen_group_4": "Canlılar",
+    "gen_group_5": "Şehir ve mimari",
+    "gen_group_6": "Ulaşım ve teknoloji",
+    "gen_group_7": "Soyut ve tasarım",
+    "gen_group_8": "Sanat",
+    "gen_group_9": "Kültür ve yaşam",
+    "sens_group_0": "Portre ve kompozisyon",
+    "sens_group_1": "İç giyim",
+    "sens_group_2": "Kıyafet",
+    "sens_group_3": "Renk ve malzeme",
+    "sens_group_4": "Poz",
+    "sens_group_5": "Kadraj",
+    "sens_group_6": "Mekân",
+    "sens_group_7": "Işık",
+    "sens_group_8": "Sanat biçimi",
+    "sens_group_9": "Saç"
   },
   "settings": {
     "group_collections": "Koleksiyonlar",
@@ -253,6 +282,59 @@
     "profile_8_name": "Yumuşak",
     "profile_8_desc": "Soluk taş tonları ve daha sakin geçişler.",
     "profile_9_name": "Mono",
-    "profile_9_desc": "Renksiz yüzey ve kontroller; ayrımı ton farkı sağlar."
+    "profile_9_desc": "Renksiz yüzey ve kontroller; ayrımı ton farkı sağlar.",
+    "err_worker_start": "Renk analiz aracı başlatılamadı.",
+    "err_analyze_failed": "Görsel okunamadı veya analiz zaman aşımına uğradı. Yerel bir görsel seçip tekrar dene.",
+    "err_wallpaper_changed": "Duvar kâğıdı değişti. Önce paletleri yeniden hazırla.",
+    "err_save_readonly": "Palet kaydedilemedi; ayar yazmaya kapalı.",
+    "err_pick_folder": "Duvar klasörünün içinden bir görsel seç.",
+    "err_pick_failed": "Görsel seçilemedi."
+  },
+  "status": {
+    "off": "Kapalı",
+    "enabling_user_theme": "User Themes etkinleştiriliyor…",
+    "high_contrast": "Yüksek kontrast açık; Duvar renkleri uygulanmadı.",
+    "prepare_first": "Önce bir palet hazırla ve kaydet.",
+    "external_change": "Tema dışarıdan değiştirildi; Duvar kontrolü bıraktı.",
+    "readonly": "Tema ayarları yazmaya kapalı.",
+    "rewaita": "Palet kaydedildi; Rewaita teması seçili olduğu için uygulanmadı.",
+    "adw_preserved": "Shell etkin · Mevcut GTK CSS korunuyor; Libadwaita uygulanmadı.",
+    "active_shell_adw_gtk": "Etkin · Shell, Libadwaita ve GTK",
+    "active_shell_adw": "Etkin · Shell ve Libadwaita",
+    "active_shell_gtk": "Etkin · Shell ve deneysel GTK teması",
+    "active_shell": "Etkin · GNOME vurgusu ve Duvar Shell teması",
+    "no_local": "Yerel görsel seçilmedi; önceki palet korundu.",
+    "analyze_failed": "Görsel analiz edilemedi; önceki palet korundu.",
+    "repair_stopped": "Tema dosyaları art arda silindi; otomatik onarım durduruldu.",
+    "apply_failed": "Tema uygulanamadı; GNOME günlüğünü kontrol et."
+  },
+  "sources": {
+    "local_folder": "Yerel klasör",
+    "wh_desc": "Kategori, sıralama ve isteğe bağlı GNOME Anahtarlık API anahtarı.",
+    "wh_cat_general": "Genel",
+    "wh_cat_anime": "Anime",
+    "wh_cat_people": "İnsan",
+    "wh_sort_title": "Wallhaven sıralaması",
+    "wh_sort_latest": "En yeni",
+    "wh_sort_random": "Rastgele",
+    "wh_key_title": "Wallhaven API Anahtarı",
+    "wh_key_saved": "Wallhaven API anahtarı anahtarlığa kaydedildi.",
+    "wh_key_unavailable": "Anahtarlık kullanılamıyor.",
+    "cap_line1": "Arama: {search} · Tarih: {dates} · Boyut: {dimensions}",
+    "cap_line2": "Etiket: {tags} · Güvenlik derecesi: {ratings} · Lisans: {license}",
+    "cap_line3": "Erişim: {access}{extra}",
+    "cap_yes": "Var",
+    "cap_no": "Yok",
+    "cap_keyless": "Anahtarsız",
+    "cap_keyed": "Anahtarlı",
+    "cap_wh_adult_key": " (yetişkin sınıfı anahtar ister)"
+  },
+  "compat": {
+    "no_sources": "Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.",
+    "unknown_blocked": "Etiketsiz içerik izni kapalı olduğu için {sources} gizlenir.",
+    "no_dates": "Tarih bilgisi sunmayan kaynaklar ({sources}) listenin sonunda gruplanır.",
+    "no_dims_tail": "Ön boyut verisi sunmayan kaynaklar ({sources}) sondan listelenir.",
+    "no_dims_hidden": "Ön boyut verisi sunmayan kaynaklar ({sources}) boyut filtresinde gizlenir.",
+    "no_tags": "Etiket verisi olmayan kaynaklar ({sources}) konu ve etiket kuralında elenir."
   }
 }

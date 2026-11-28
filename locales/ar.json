@@ -84,7 +84,11 @@
     "toast_fav_added": "تمت الإضافة إلى المفضلة.",
     "toast_fav_removed": "تمت الإزالة من المفضلة.",
     "toast_trashed": "تم نقل الصورة إلى سلة المهملات.",
-    "toast_restored": "تمت استعادة الصورة."
+    "toast_restored": "تمت استعادة الصورة.",
+    "meta_resolution": "الدقة",
+    "meta_rating": "التصنيف",
+    "meta_author": "الفنان",
+    "meta_license": "الترخيص"
   },
   "downloads": {
     "title": "الخلفيات المنزّلة",
@@ -119,7 +123,12 @@
     "formats": "صيغ الملفات",
     "tag_rules": "قواعد الوسوم",
     "reset_safe": "إعادة التصفية للافتراضي الآمن",
-    "source_compat": "توافق المصادر النشطة"
+    "source_compat": "توافق المصادر النشطة",
+    "orient_landscape": "أفقي",
+    "orient_portrait": "عمودي",
+    "orient_square": "مربع",
+    "include_tags_label": "وسوم مضمّنة (مفصولة بفواصل)",
+    "exclude_tags_label": "وسوم مستبعدة (مفصولة بفواصل)"
   },
   "topics": {
     "general_tab": "عام · 100",
@@ -129,7 +138,27 @@
     "clear_group": "إلغاء تحديد المجموعة",
     "invert_group": "عكس التحديد",
     "only_selected": "المحدد فقط",
-    "all_groups": "جميع المجموعات"
+    "all_groups": "جميع المجموعات",
+    "gen_group_0": "الطبيعة",
+    "gen_group_1": "التضاريس",
+    "gen_group_2": "الفصول والسماء",
+    "gen_group_3": "الفضاء",
+    "gen_group_4": "الحيوانات والنباتات",
+    "gen_group_5": "المدن والعمارة",
+    "gen_group_6": "النقل والتقنية",
+    "gen_group_7": "التجريد والتصميم",
+    "gen_group_8": "الفن",
+    "gen_group_9": "الثقافة والحياة",
+    "sens_group_0": "بورتريه وتكوين",
+    "sens_group_1": "ملابس داخلية",
+    "sens_group_2": "أزياء",
+    "sens_group_3": "الألوان والخامات",
+    "sens_group_4": "الوضعية",
+    "sens_group_5": "الإطار",
+    "sens_group_6": "المكان",
+    "sens_group_7": "الإضاءة",
+    "sens_group_8": "أسلوب فني",
+    "sens_group_9": "الشعر"
   },
   "settings": {
     "group_collections": "المجموعات",
@@ -253,6 +282,59 @@
     "profile_8_name": "هادئ",
     "profile_8_desc": "درجات حجرية هادئة وانتقالات مريحة للعين.",
     "profile_9_name": "أحادي",
-    "profile_9_desc": "أسطح وعناصر محايدة يفصل بينها تدرج الإضاءة فقط."
+    "profile_9_desc": "أسطح وعناصر محايدة يفصل بينها تدرج الإضاءة فقط.",
+    "err_worker_start": "تعذر تشغيل محلل الألوان.",
+    "err_analyze_failed": "تعذرت قراءة الصورة أو انتهت المهلة. اختر صورة محلية وأعد المحاولة.",
+    "err_wallpaper_changed": "تغيرت الخلفية. أعد إنشاء اللوحات أولاً.",
+    "err_save_readonly": "تعذر الحفظ؛ الإعدادات للقراءة فقط.",
+    "err_pick_folder": "اختر صورة من داخل مجلد الخلفيات.",
+    "err_pick_failed": "تعذر اختيار الصورة."
+  },
+  "status": {
+    "off": "متوقف",
+    "enabling_user_theme": "جارٍ تفعيل User Themes…",
+    "high_contrast": "التباين العالي مفعّل؛ ألوان Duvar متوقفة مؤقتاً.",
+    "prepare_first": "أنشئ لوحة ألوان واحفظها أولاً.",
+    "external_change": "تم تغيير السمة خارجياً؛ أوقف Duvar التحكم.",
+    "readonly": "إعدادات السمة للقراءة فقط.",
+    "rewaita": "تم حفظ اللوحة؛ متوقفة مؤقتاً أثناء تفعيل Rewaita.",
+    "adw_preserved": "Shell مفعّل · تم حفظ GTK CSS الحالي وتخطي Libadwaita.",
+    "active_shell_adw_gtk": "مفعّل · Shell وLibadwaita وGTK",
+    "active_shell_adw": "مفعّل · Shell وLibadwaita",
+    "active_shell_gtk": "مفعّل · Shell وسمة GTK",
+    "active_shell": "مفعّل · لون GNOME وسمة Shell من Duvar",
+    "no_local": "لم يتم اختيار صورة محلية؛ تم الاحتفاظ باللوحة السابقة.",
+    "analyze_failed": "تعذر تحليل الصورة؛ تم الاحتفاظ باللوحة السابقة.",
+    "repair_stopped": "تم حذف ملفات السمة بشكل متكرر؛ أوقف الإصلاح التلقائي.",
+    "apply_failed": "تعذر تطبيق السمة؛ راجع سجل GNOME."
+  },
+  "sources": {
+    "local_folder": "مجلد محلي",
+    "wh_desc": "الفئات والفرز ومفتاح API اختياري في سلسلة مفاتيح GNOME.",
+    "wh_cat_general": "عام",
+    "wh_cat_anime": "أنمي",
+    "wh_cat_people": "أشخاص",
+    "wh_sort_title": "فرز Wallhaven",
+    "wh_sort_latest": "الأحدث",
+    "wh_sort_random": "عشوائي",
+    "wh_key_title": "مفتاح API لـ Wallhaven",
+    "wh_key_saved": "تم حفظ مفتاح API في سلسلة المفاتيح.",
+    "wh_key_unavailable": "سلسلة المفاتيح غير متاحة.",
+    "cap_line1": "البحث: {search} · التاريخ: {dates} · الأبعاد: {dimensions}",
+    "cap_line2": "الوسوم: {tags} · التصنيف: {ratings} · الترخيص: {license}",
+    "cap_line3": "الوصول: {access}{extra}",
+    "cap_yes": "نعم",
+    "cap_no": "لا",
+    "cap_keyless": "بلا مفتاح",
+    "cap_keyed": "يتطلب مفتاحاً",
+    "cap_wh_adult_key": " (المحتوى للبالغين يتطلب مفتاح API)"
+  },
+  "compat": {
+    "no_sources": "لا توجد مصادر مفعّلة؛ فعّل مصدراً واحداً على الأقل.",
+    "unknown_blocked": "تم إخفاء {sources} لأن إذن المحتوى غير المصنف متوقف.",
+    "no_dates": "المصادر دون تاريخ ({sources}) تُجمع في النهاية.",
+    "no_dims_tail": "المصادر دون أبعاد مسبقة ({sources}) تُعرض في النهاية.",
+    "no_dims_hidden": "المصادر دون أبعاد مسبقة ({sources}) تُخفى عند تصفية الحجم.",
+    "no_tags": "المصادر دون وسوم ({sources}) تُستبعد بقواعد المواضيع أو الوسوم."
   }
 }

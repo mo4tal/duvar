@@ -136,7 +136,7 @@ export default class Duvar extends Extension {
         this._wallpaperJob = job;
         if (saved?.revision === paletteRevision && uris.every((uri, i) => uri === saved.wallpapers?.[i])) return;
         if (uris.some(uri => !uri || (!uri.startsWith('file:') && !uri.startsWith('color:')))) {
-            s.set_string('palette-status', 'Yerel görsel seçilmedi; önceki palet korundu.');
+            s.set_string('palette-status', 'status:no_local');
             return;
         }
         const worker = this._worker = Gio.Subprocess.new(
@@ -179,7 +179,7 @@ export default class Duvar extends Extension {
                     throw new Error('Palette settings are locked');
             } catch (error) {
                 console.error('Duvar wallpaper palette:', error);
-                s.set_string('palette-status', 'Görsel analiz edilemedi; önceki palet korundu.');
+                s.set_string('palette-status', 'status:analyze_failed');
             }
         });
     }
@@ -271,8 +271,7 @@ export default class Duvar extends Extension {
             }
             if (this._repairAttempts >= REPAIR_MAX_ATTEMPTS) {
                 this._repairExhausted = true;
-                this._setString(this._settings, 'palette-status',
-                    'Tema dosyaları art arda silindi; otomatik onarım durduruldu.');
+                this._setString(this._settings, 'palette-status', 'status:repair_stopped');
                 return GLib.SOURCE_REMOVE;
             }
             this._repairAttempts++;
@@ -540,7 +539,7 @@ export default class Duvar extends Extension {
             if (!s.get_boolean('palette-enabled')) {
                 this._requestedUserTheme = false;
                 this._restore();
-                status = 'Kapalı';
+                status = 'status:off';
             } else {
                 status = this._apply(theme);
             }
@@ -548,7 +547,7 @@ export default class Duvar extends Extension {
             this._followWallpaper();
         } catch (e) {
             console.error('Duvar palette:', e);
-            this._setString(this._settings, 'palette-status', 'Tema uygulanamadı; GNOME günlüğünü kontrol et.');
+            this._setString(this._settings, 'palette-status', 'status:apply_failed');
         }
     }
 
@@ -567,17 +566,17 @@ export default class Duvar extends Extension {
         if (!userThemeActive && theme && !this._requestedUserTheme) {
             this._requestedUserTheme = true;
             if (requestUserTheme(Main.extensionManager, USER_THEME))
-                return 'User Themes etkinleştiriliyor…';
+                return 'status:enabling_user_theme';
         }
         if (userThemeActive) this._requestedUserTheme = true;
         if (St.Settings.get().high_contrast) {
             this._restore();
-            return 'Yüksek kontrast açık; Duvar renkleri uygulanmadı.';
+            return 'status:high_contrast';
         }
         let pair;
         try { pair = JSON.parse(s.get_string('palette-colors')); } catch {}
         if (!validColors(pair?.light) || !validColors(pair?.dark))
-            return 'Önce bir palet hazırla ve kaydet.';
+            return 'status:prepare_first';
         const iface = this._iface;
         const currentTheme = userThemeActive ? theme.get_string('name') : '';
         const currentAccent = this._hasAccent ? iface.get_string('accent-color') : '';
@@ -593,10 +592,10 @@ export default class Duvar extends Extension {
         )) {
             this._restore();
             s.set_boolean('palette-enabled', false);
-            return 'Tema dışarıdan değiştirildi; Duvar kontrolü bıraktı.';
+            return 'status:external_change';
         }
         if (userThemeActive && !theme.is_writable('name'))
-            return 'Tema ayarları yazmaya kapalı.';
+            return 'status:readonly';
         record ??= {theme: currentTheme, accent: currentAccent};
         const panelOpts = this._panelOptions();
         const rendered = JSON.stringify([pair.light, pair.dark, panelOpts]);
@@ -625,7 +624,7 @@ export default class Duvar extends Extension {
         }
         if (rewaita) {
             this._restore();
-            return 'Palet kaydedildi; Rewaita teması seçili olduğu için uygulanmadı.';
+            return 'status:rewaita';
         }
         // GNOME's Shell may prefer dark chrome even when the desktop scheme is
         // “Default”. Follow the desktop wallpaper and application mode instead.
@@ -747,13 +746,12 @@ export default class Duvar extends Extension {
             const refreshDelay = reload ? (this._accentTimer ? 280 : 140) : 0;
             const synced = this._syncAdwaita(pair, mode, true, refreshDelay);
             this._syncThemeMonitors(themesMissing || gtk4Missing);
-            if (!synced) return 'Shell etkin · Mevcut GTK CSS’si korunuyor; libadwaita uygulanmadı.';
-            return 'Etkin · Shell ve libadwaita' + (useGtk ? ' ve GTK' : '');
+            if (!synced) return 'status:adw_preserved';
+            return useGtk ? 'status:active_shell_adw_gtk' : 'status:active_shell_adw';
         }
         this._syncAdwaita(null, mode);
         this._syncThemeMonitors(themesMissing);
-        return useGtk ? 'Etkin · Shell ve deneysel GTK teması' :
-            'Etkin · GNOME vurgusu ve Duvar Shell teması';
+        return useGtk ? 'status:active_shell_gtk' : 'status:active_shell';
     }
 
     _hasBlurAccent() {

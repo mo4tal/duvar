@@ -2,6 +2,7 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
+import {applyWallpaper} from './gallery/store.js';
 
 function canonical(path) {
     const resolved = GLib.canonicalize_filename(path, null);
@@ -34,14 +35,16 @@ export function addWallpaperAction(group, window, settings, mode, title, isClose
                     ? await Promise.all([canonical(folder.get_path()), canonical(file.get_path())]) : [];
                 if (isClosed()) return;
                 if (!root || !target.startsWith(`${root.replace(/\/$/, '')}/`)) {
-                    window.add_toast(new Adw.Toast({title: 'Duvar klasörünün içinden bir görsel seç.'}));
+                    window.add_toast(new Adw.Toast({title: t ? t('colors.err_pick_folder') : 'Choose an image inside your wallpaper folder.'}));
                     return;
                 }
-                if (!window.activate_action('wallpaper.apply-file', new GLib.Variant('(ss)', [mode, target])))
-                    throw new Error('Wallpaper action unavailable');
+                const uri = Gio.File.new_for_path(target).get_uri();
+                applyWallpaper(uri, mode === 'dark' ? 'dark' : 'light');
+                const toastKey = mode === 'dark' ? 'lightbox.toast_dark_set' : 'lightbox.toast_light_set';
+                window.add_toast(new Adw.Toast({title: t ? t(toastKey) : 'Wallpaper updated.'}));
             } catch (e) {
                 if (!isClosed() && !e.matches?.(Gtk.DialogError, Gtk.DialogError.DISMISSED))
-                    window.add_toast(new Adw.Toast({title: 'Görsel seçilemedi.'}));
+                    window.add_toast(new Adw.Toast({title: t ? t('colors.err_pick_failed') : 'Could not select image.'}));
             }
         });
     });

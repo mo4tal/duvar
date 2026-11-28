@@ -84,7 +84,11 @@
     "toast_fav_added": "Adicionado aos favoritos.",
     "toast_fav_removed": "Removido dos favoritos.",
     "toast_trashed": "Imagem movida para a lixeira.",
-    "toast_restored": "Imagem restaurada."
+    "toast_restored": "Imagem restaurada.",
+    "meta_resolution": "Resolução",
+    "meta_rating": "Classificação",
+    "meta_author": "Artista",
+    "meta_license": "Licença"
   },
   "downloads": {
     "title": "Papéis de parede baixados",
@@ -119,7 +123,12 @@
     "formats": "Formatos de arquivo",
     "tag_rules": "Regras de tags",
     "reset_safe": "Redefinir filtros para padrão seguro",
-    "source_compat": "Compatibilidade das fontes"
+    "source_compat": "Compatibilidade das fontes",
+    "orient_landscape": "Paisagem",
+    "orient_portrait": "Retrato",
+    "orient_square": "Quadrado",
+    "include_tags_label": "Incluir tags (separadas por vírgula)",
+    "exclude_tags_label": "Excluir tags (separadas por vírgula)"
   },
   "topics": {
     "general_tab": "Geral · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Limpar grupo",
     "invert_group": "Inverter seleção",
     "only_selected": "Apenas selecionados",
-    "all_groups": "Todos os grupos"
+    "all_groups": "Todos os grupos",
+    "gen_group_0": "Natureza",
+    "gen_group_1": "Relevo",
+    "gen_group_2": "Estações e céu",
+    "gen_group_3": "Espaço",
+    "gen_group_4": "Fauna e flora",
+    "gen_group_5": "Cidade e arquitetura",
+    "gen_group_6": "Transporte e tecnologia",
+    "gen_group_7": "Abstrato e design",
+    "gen_group_8": "Arte",
+    "gen_group_9": "Cultura e vida",
+    "sens_group_0": "Retrato e composição",
+    "sens_group_1": "Lingerie",
+    "sens_group_2": "Vestuário",
+    "sens_group_3": "Cor e material",
+    "sens_group_4": "Pose",
+    "sens_group_5": "Enquadramento",
+    "sens_group_6": "Ambiente",
+    "sens_group_7": "Iluminação",
+    "sens_group_8": "Estilo artístico",
+    "sens_group_9": "Cabelo"
   },
   "settings": {
     "group_collections": "Coleções",
@@ -253,6 +282,59 @@
     "profile_8_name": "Suave",
     "profile_8_desc": "Tons de pedra suaves e transições mais calmas.",
     "profile_9_name": "Monocromático",
-    "profile_9_desc": "Superfícies e controles neutros separados apenas por contraste."
+    "profile_9_desc": "Superfícies e controles neutros separados apenas por contraste.",
+    "err_worker_start": "Não foi possível iniciar o analisador de cores.",
+    "err_analyze_failed": "Falha ao ler a imagem ou tempo esgotado. Escolha uma imagem local.",
+    "err_wallpaper_changed": "O papel de parede mudou. Gere as paletas novamente primeiro.",
+    "err_save_readonly": "Não foi possível salvar; configurações somente leitura.",
+    "err_pick_folder": "Escolha uma imagem dentro da sua pasta de papéis de parede.",
+    "err_pick_failed": "Não foi possível selecionar a imagem."
+  },
+  "status": {
+    "off": "Desativado",
+    "enabling_user_theme": "Ativando User Themes…",
+    "high_contrast": "Alto contraste ativo; cores do Duvar em pausa.",
+    "prepare_first": "Gere e salve uma paleta primeiro.",
+    "external_change": "Tema alterado externamente; Duvar pausou.",
+    "readonly": "Configurações de tema somente leitura.",
+    "rewaita": "Paleta salva; pausada enquanto Rewaita estiver ativo.",
+    "adw_preserved": "Shell ativo · CSS GTK existente preservado; Libadwaita ignorado.",
+    "active_shell_adw_gtk": "Ativo · Shell, Libadwaita e GTK",
+    "active_shell_adw": "Ativo · Shell e Libadwaita",
+    "active_shell_gtk": "Ativo · Shell e tema GTK",
+    "active_shell": "Ativo · Destaque do GNOME e tema Shell do Duvar",
+    "no_local": "Nenhuma imagem local selecionada; paleta anterior mantida.",
+    "analyze_failed": "Não foi possível analisar a imagem; paleta anterior mantida.",
+    "repair_stopped": "Arquivos removidos repetidamente; reparo automático parado.",
+    "apply_failed": "Não foi possível aplicar o tema; verifique o log do GNOME."
+  },
+  "sources": {
+    "local_folder": "Pasta local",
+    "wh_desc": "Categorias, ordenação e chave API opcional no chaveiro do GNOME.",
+    "wh_cat_general": "Geral",
+    "wh_cat_anime": "Anime",
+    "wh_cat_people": "Pessoas",
+    "wh_sort_title": "Ordenação Wallhaven",
+    "wh_sort_latest": "Mais recentes",
+    "wh_sort_random": "Aleatório",
+    "wh_key_title": "Chave API Wallhaven",
+    "wh_key_saved": "Chave API salva no chaveiro.",
+    "wh_key_unavailable": "Chaveiro indisponível.",
+    "cap_line1": "Busca: {search} · Datas: {dates} · Dimensões: {dimensions}",
+    "cap_line2": "Tags: {tags} · Classificação: {ratings} · Licença: {license}",
+    "cap_line3": "Acesso: {access}{extra}",
+    "cap_yes": "Sim",
+    "cap_no": "Não",
+    "cap_keyless": "Sem chave",
+    "cap_keyed": "Com chave",
+    "cap_wh_adult_key": " (conteúdo explícito exige chave API)"
+  },
+  "compat": {
+    "no_sources": "Nenhuma fonte ativa; ative pelo menos uma fonte.",
+    "unknown_blocked": "{sources} ocultas porque Conteúdo sem classificação está desativado.",
+    "no_dates": "Fontes sem data ({sources}) ficam no final.",
+    "no_dims_tail": "Fontes sem dimensões ({sources}) ficam no final.",
+    "no_dims_hidden": "Fontes sem dimensões ({sources}) são ocultadas pelos filtros de tamanho.",
+    "no_tags": "Fontes sem tags ({sources}) são excluídas por regras de tópico ou tag."
   }
 }

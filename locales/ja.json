@@ -84,7 +84,11 @@
     "toast_fav_added": "お気に入りに追加しました。",
     "toast_fav_removed": "お気に入りから削除しました。",
     "toast_trashed": "画像をゴミ箱へ移動しました。",
-    "toast_restored": "画像を復元しました。"
+    "toast_restored": "画像を復元しました。",
+    "meta_resolution": "解像度",
+    "meta_rating": "レーティング",
+    "meta_author": "作者",
+    "meta_license": "ライセンス"
   },
   "downloads": {
     "title": "ダウンロード済みの壁紙",
@@ -119,7 +123,12 @@
     "formats": "ファイル形式",
     "tag_rules": "タグルール",
     "reset_safe": "フィルターを安全な既定値に戻す",
-    "source_compat": "有効ソースの互換性"
+    "source_compat": "有効ソースの互換性",
+    "orient_landscape": "横向き",
+    "orient_portrait": "縦向き",
+    "orient_square": "正方形",
+    "include_tags_label": "含めるタグ（カンマ区切り）",
+    "exclude_tags_label": "除外するタグ（カンマ区切り）"
   },
   "topics": {
     "general_tab": "一般 · 100",
@@ -129,7 +138,27 @@
     "clear_group": "グループを解除",
     "invert_group": "選択を反転",
     "only_selected": "選択済みのみ",
-    "all_groups": "すべてのグループ"
+    "all_groups": "すべてのグループ",
+    "gen_group_0": "自然",
+    "gen_group_1": "地形",
+    "gen_group_2": "季節と空",
+    "gen_group_3": "宇宙",
+    "gen_group_4": "動植物",
+    "gen_group_5": "都市と建築",
+    "gen_group_6": "交通と技術",
+    "gen_group_7": "抽象とデザイン",
+    "gen_group_8": "アート",
+    "gen_group_9": "文化と生活",
+    "sens_group_0": "ポートレートと構図",
+    "sens_group_1": "ランジェリー",
+    "sens_group_2": "衣装",
+    "sens_group_3": "色と素材",
+    "sens_group_4": "ポーズ",
+    "sens_group_5": "フレーミング",
+    "sens_group_6": "ロケーション",
+    "sens_group_7": "ライティング",
+    "sens_group_8": "画風",
+    "sens_group_9": "髪型"
   },
   "settings": {
     "group_collections": "コレクション",
@@ -253,6 +282,59 @@
     "profile_8_name": "ミュート",
     "profile_8_desc": "落ち着いた石色トーンと穏やかな変化。",
     "profile_9_name": "モノクロ",
-    "profile_9_desc": "無彩色の面とコントロール、明度差のみで階層を表現。"
+    "profile_9_desc": "無彩色の面とコントロール、明度差のみで階層を表現。",
+    "err_worker_start": "カラー解析ツールを起動できませんでした。",
+    "err_analyze_failed": "画像を読み込めないかタイムアウトしました。ローカル画像を選択して再試行してください。",
+    "err_wallpaper_changed": "壁紙が変更されました。先にパレットを再生成してください。",
+    "err_save_readonly": "パレットを保存できませんでした（読み取り専用）。",
+    "err_pick_folder": "壁紙フォルダ内の画像を選択してください。",
+    "err_pick_failed": "画像を選択できませんでした。"
+  },
+  "status": {
+    "off": "オフ",
+    "enabling_user_theme": "User Themes を有効化中…",
+    "high_contrast": "ハイコントラスト有効中のため Duvar カラーを一時停止しています。",
+    "prepare_first": "先にパレットを生成して保存してください。",
+    "external_change": "外部でテーマが変更されたため Duvar は制御を停止しました。",
+    "readonly": "テーマ設定は読み取り専用です。",
+    "rewaita": "パレット保存済み（Rewaita 有効中は一時停止）。",
+    "adw_preserved": "Shell 有効 · 既存の GTK CSS を保持し Libadwaita は適用しませんでした。",
+    "active_shell_adw_gtk": "有効 · Shell・Libadwaita・GTK",
+    "active_shell_adw": "有効 · Shell と Libadwaita",
+    "active_shell_gtk": "有効 · Shell と GTK テーマ",
+    "active_shell": "有効 · GNOME アクセントと Duvar Shell テーマ",
+    "no_local": "ローカル画像が未選択のため前回のパレットを維持しました。",
+    "analyze_failed": "画像を解析できなかったため前回のパレットを維持しました。",
+    "repair_stopped": "テーマファイルが連続削除されたため自動修復を停止しました。",
+    "apply_failed": "テーマを適用できませんでした。GNOME ログを確認してください。"
+  },
+  "sources": {
+    "local_folder": "ローカルフォルダ",
+    "wh_desc": "カテゴリ、並び順、任意の GNOME キーリング API キー。",
+    "wh_cat_general": "一般",
+    "wh_cat_anime": "アニメ",
+    "wh_cat_people": "人物",
+    "wh_sort_title": "Wallhaven 並び順",
+    "wh_sort_latest": "新着順",
+    "wh_sort_random": "ランダム",
+    "wh_key_title": "Wallhaven API キー",
+    "wh_key_saved": "API キーをキーリングに保存しました。",
+    "wh_key_unavailable": "キーリングを利用できません。",
+    "cap_line1": "検索: {search} · 日付: {dates} · サイズ: {dimensions}",
+    "cap_line2": "タグ: {tags} · レーティング: {ratings} · ライセンス: {license}",
+    "cap_line3": "アクセス: {access}{extra}",
+    "cap_yes": "あり",
+    "cap_no": "なし",
+    "cap_keyless": "キー不要",
+    "cap_keyed": "キー必要",
+    "cap_wh_adult_key": "（成人向けには API キーが必要）"
+  },
+  "compat": {
+    "no_sources": "有効なソースがありません。少なくとも1つ有効にしてください。",
+    "unknown_blocked": "未分類コンテンツがオフのため {sources} は非表示です。",
+    "no_dates": "日付情報のないソース（{sources}）は末尾に表示されます。",
+    "no_dims_tail": "事前サイズ情報のないソース（{sources}）は末尾に表示されます。",
+    "no_dims_hidden": "事前サイズ情報のないソース（{sources}）はサイズフィルタで非表示になります。",
+    "no_tags": "タグ情報のないソース（{sources}）はトピック・タグ条件で除外されます。"
   }
 }

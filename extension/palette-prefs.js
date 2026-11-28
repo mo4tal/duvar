@@ -187,7 +187,11 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     status.add_prefix(new Gtk.Image({icon_name: 'emblem-default-symbolic', css_classes: ['dim-label']}));
     const updateStatus = () => {
         const txt = settings.get_string('palette-status');
-        const label = txt || (settings.get_boolean('palette-enabled') ? t('common.active') : t('common.off'));
+        let label;
+        if (txt && txt.startsWith('status:'))
+            label = t(`status.${txt.slice(7)}`);
+        else
+            label = txt || (settings.get_boolean('palette-enabled') ? t('common.active') : t('common.off'));
         status.subtitle = GLib.markup_escape_text(label, -1);
     };
     updateStatus();
@@ -388,7 +392,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
             proc = Gio.Subprocess.new(['gjs', '-m', `${path}/palette-worker.js`, ...uris],
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
         } catch {
-            draft.description = 'Renk analiz aracı başlatılamadı.';
+            draft.description = t('colors.err_worker_start');
             return;
         }
         prepare.sensitive = false;
@@ -418,7 +422,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
                 analysis = parsed;
                 sync();
             } catch {
-                draft.description = 'Görsel okunamadı veya analiz zaman aşımına uğradı. Yerel bir görsel seçip tekrar dene.';
+                draft.description = t('colors.err_analyze_failed');
                 showPreview();
             }
         });
@@ -487,7 +491,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     apply.connect('activated', () => {
         if (!analysis || current().some((uri, i) => uri !== snapshot[i])) {
             apply.sensitive = false;
-            draft.description = 'Duvar kâğıdı değişti. Önce paletleri yeniden hazırla.';
+            draft.description = t('colors.err_wallpaper_changed');
             return;
         }
         if (pick.selected >= profiles.length) return;
@@ -499,7 +503,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
             wallpapers: snapshot, revision: paletteRevision,
         };
         if (!settings.set_string('palette-colors', JSON.stringify(next))) {
-            window.add_toast(new Adw.Toast({title: 'Palet kaydedilemedi; ayar yazmaya kapalı.'}));
+            window.add_toast(new Adw.Toast({title: t('colors.err_save_readonly')}));
             return;
         }
         sync();

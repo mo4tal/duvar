@@ -84,7 +84,11 @@
     "toast_fav_added": "已添加到收藏。",
     "toast_fav_removed": "已从收藏移除。",
     "toast_trashed": "图片已移至回收站。",
-    "toast_restored": "图片已恢复。"
+    "toast_restored": "图片已恢复。",
+    "meta_resolution": "分辨率",
+    "meta_rating": "分级",
+    "meta_author": "作者",
+    "meta_license": "许可证"
   },
   "downloads": {
     "title": "已下载的壁纸",
@@ -119,7 +123,12 @@
     "formats": "文件格式",
     "tag_rules": "标签规则",
     "reset_safe": "重置为安全默认筛选",
-    "source_compat": "当前来源兼容性"
+    "source_compat": "当前来源兼容性",
+    "orient_landscape": "横向",
+    "orient_portrait": "纵向",
+    "orient_square": "方形",
+    "include_tags_label": "包含标签（逗号分隔）",
+    "exclude_tags_label": "排除标签（逗号分隔）"
   },
   "topics": {
     "general_tab": "通用 · 100",
@@ -129,7 +138,27 @@
     "clear_group": "取消当前分组",
     "invert_group": "反选",
     "only_selected": "仅看已选",
-    "all_groups": "全部分组"
+    "all_groups": "全部分组",
+    "gen_group_0": "自然",
+    "gen_group_1": "地貌",
+    "gen_group_2": "季节与天空",
+    "gen_group_3": "太空",
+    "gen_group_4": "动植物",
+    "gen_group_5": "城市与建筑",
+    "gen_group_6": "交通与科技",
+    "gen_group_7": "抽象与设计",
+    "gen_group_8": "艺术",
+    "gen_group_9": "文化与生活",
+    "sens_group_0": "人像与构图",
+    "sens_group_1": "内衣",
+    "sens_group_2": "服饰",
+    "sens_group_3": "色彩与材质",
+    "sens_group_4": "姿势",
+    "sens_group_5": "构图视角",
+    "sens_group_6": "场景",
+    "sens_group_7": "光影",
+    "sens_group_8": "画风",
+    "sens_group_9": "发型"
   },
   "settings": {
     "group_collections": "图库集合",
@@ -253,6 +282,59 @@
     "profile_8_name": "柔和",
     "profile_8_desc": "低饱和石灰色调与克制平缓过渡。",
     "profile_9_name": "单色",
-    "profile_9_desc": "纯粹中性灰界面，仅以明暗对比区分层次。"
+    "profile_9_desc": "纯粹中性灰界面，仅以明暗对比区分层次。",
+    "err_worker_start": "无法启动配色分析器。",
+    "err_analyze_failed": "图像无法读取或分析超时，请选择本地图像重试。",
+    "err_wallpaper_changed": "壁纸已更改，请先重新生成配色。",
+    "err_save_readonly": "无法保存配色，设置为只读。",
+    "err_pick_folder": "请从壁纸文件夹中选择图像。",
+    "err_pick_failed": "无法选择图像。"
+  },
+  "status": {
+    "off": "已关闭",
+    "enabling_user_theme": "正在启用 User Themes…",
+    "high_contrast": "高对比度已开启，Duvar 配色已暂停。",
+    "prepare_first": "请先生成并保存一套配色。",
+    "external_change": "主题被外部修改，Duvar 已停止接管。",
+    "readonly": "主题设置当前为只读。",
+    "rewaita": "配色已保存，Rewaita 主题启用期间暂停应用。",
+    "adw_preserved": "Shell 已启用 · 已保留现有 GTK CSS，跳过 Libadwaita。",
+    "active_shell_adw_gtk": "已启用 · Shell、Libadwaita 与 GTK",
+    "active_shell_adw": "已启用 · Shell 与 Libadwaita",
+    "active_shell_gtk": "已启用 · Shell 与 GTK 主题",
+    "active_shell": "已启用 · GNOME 强调色与 Duvar Shell 主题",
+    "no_local": "未选择本地壁纸，保留上一套配色。",
+    "analyze_failed": "无法分析图像，保留上一套配色。",
+    "repair_stopped": "主题文件被连续删除，自动修复已停止。",
+    "apply_failed": "无法应用主题，请查看 GNOME 日志。"
+  },
+  "sources": {
+    "local_folder": "本地文件夹",
+    "wh_desc": "分类、排序及可选的 GNOME 密钥环 API 密钥。",
+    "wh_cat_general": "常规",
+    "wh_cat_anime": "动漫",
+    "wh_cat_people": "人物",
+    "wh_sort_title": "Wallhaven 排序",
+    "wh_sort_latest": "最新",
+    "wh_sort_random": "随机",
+    "wh_key_title": "Wallhaven API 密钥",
+    "wh_key_saved": "API 密钥已保存到密钥环。",
+    "wh_key_unavailable": "密钥环不可用。",
+    "cap_line1": "搜索：{search} · 日期：{dates} · 尺寸：{dimensions}",
+    "cap_line2": "标签：{tags} · 分级：{ratings} · 许可：{license}",
+    "cap_line3": "访问：{access}{extra}",
+    "cap_yes": "支持",
+    "cap_no": "无",
+    "cap_keyless": "免密钥",
+    "cap_keyed": "需密钥",
+    "cap_wh_adult_key": "（成人分级需要 API 密钥）"
+  },
+  "compat": {
+    "no_sources": "未启用任何来源，请至少开启一个壁纸来源。",
+    "unknown_blocked": "未分级内容已关闭，已隐藏 {sources}。",
+    "no_dates": "不提供日期的来源（{sources}）将排在末尾。",
+    "no_dims_tail": "不提供预设尺寸的来源（{sources}）将排在末尾。",
+    "no_dims_hidden": "不提供预设尺寸的来源（{sources}）会在尺寸过滤时隐藏。",
+    "no_tags": "不提供标签的来源（{sources}）会在主题或标签规则下被排除。"
   }
 }

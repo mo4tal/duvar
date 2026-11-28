@@ -84,7 +84,11 @@
     "toast_fav_added": "Ajouté aux favoris.",
     "toast_fav_removed": "Retiré des favoris.",
     "toast_trashed": "Image déplacée vers la corbeille.",
-    "toast_restored": "Image restaurée."
+    "toast_restored": "Image restaurée.",
+    "meta_resolution": "Résolution",
+    "meta_rating": "Classification",
+    "meta_author": "Artiste",
+    "meta_license": "Licence"
   },
   "downloads": {
     "title": "Fonds téléchargés",
@@ -119,7 +123,12 @@
     "formats": "Formats de fichier",
     "tag_rules": "Règles d’étiquettes",
     "reset_safe": "Réinitialiser aux filtres sûrs",
-    "source_compat": "Compatibilité des sources"
+    "source_compat": "Compatibilité des sources",
+    "orient_landscape": "Paysage",
+    "orient_portrait": "Portrait",
+    "orient_square": "Carré",
+    "include_tags_label": "Étiquettes incluses (séparées par des virgules)",
+    "exclude_tags_label": "Étiquettes exclues (séparées par des virgules)"
   },
   "topics": {
     "general_tab": "Général · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Désélectionner le groupe",
     "invert_group": "Inverser la sélection",
     "only_selected": "Sélectionnés uniquement",
-    "all_groups": "Tous les groupes"
+    "all_groups": "Tous les groupes",
+    "gen_group_0": "Nature",
+    "gen_group_1": "Reliefs",
+    "gen_group_2": "Saisons et ciel",
+    "gen_group_3": "Espace",
+    "gen_group_4": "Faune et flore",
+    "gen_group_5": "Ville et architecture",
+    "gen_group_6": "Transport et tech",
+    "gen_group_7": "Abstrait et design",
+    "gen_group_8": "Art",
+    "gen_group_9": "Culture et vie",
+    "sens_group_0": "Portrait et composition",
+    "sens_group_1": "Lingerie",
+    "sens_group_2": "Tenues",
+    "sens_group_3": "Couleur et matière",
+    "sens_group_4": "Pose",
+    "sens_group_5": "Cadrage",
+    "sens_group_6": "Lieu",
+    "sens_group_7": "Lumière",
+    "sens_group_8": "Style artistique",
+    "sens_group_9": "Cheveux"
   },
   "settings": {
     "group_collections": "Collections",
@@ -253,6 +282,59 @@
     "profile_8_name": "Doux",
     "profile_8_desc": "Tons pierre feutrés et transitions plus calmes.",
     "profile_9_name": "Monochrome",
-    "profile_9_desc": "Surfaces et contrôles neutres, distingués uniquement par contraste."
+    "profile_9_desc": "Surfaces et contrôles neutres, distingués uniquement par contraste.",
+    "err_worker_start": "Impossible de démarrer l’analyseur de couleurs.",
+    "err_analyze_failed": "Image illisible ou délai dépassé. Choisissez une image locale et réessayez.",
+    "err_wallpaper_changed": "Le fond d’écran a changé. Régénérez d’abord les palettes.",
+    "err_save_readonly": "Impossible d’enregistrer ; paramètres en lecture seule.",
+    "err_pick_folder": "Choisissez une image dans votre dossier de fonds.",
+    "err_pick_failed": "Impossible de sélectionner l’image."
+  },
+  "status": {
+    "off": "Désactivé",
+    "enabling_user_theme": "Activation de User Themes…",
+    "high_contrast": "Contraste élevé actif ; couleurs Duvar en pause.",
+    "prepare_first": "Générez et enregistrez d’abord une palette.",
+    "external_change": "Thème modifié en externe ; Duvar s’est mis en pause.",
+    "readonly": "Les paramètres du thème sont en lecture seule.",
+    "rewaita": "Palette enregistrée ; en pause tant que Rewaita est actif.",
+    "adw_preserved": "Shell actif · CSS GTK existant préservé ; Libadwaita ignoré.",
+    "active_shell_adw_gtk": "Actif · Shell, Libadwaita et GTK",
+    "active_shell_adw": "Actif · Shell et Libadwaita",
+    "active_shell_gtk": "Actif · Shell et thème GTK",
+    "active_shell": "Actif · Accent GNOME et thème Shell Duvar",
+    "no_local": "Aucune image locale sélectionnée ; palette précédente conservée.",
+    "analyze_failed": "Analyse impossible ; palette précédente conservée.",
+    "repair_stopped": "Fichiers de thème supprimés à répétition ; réparation arrêtée.",
+    "apply_failed": "Impossible d’appliquer le thème ; vérifiez le journal GNOME."
+  },
+  "sources": {
+    "local_folder": "Dossier local",
+    "wh_desc": "Catégories, tri et clé API optionnelle dans le trousseau GNOME.",
+    "wh_cat_general": "Général",
+    "wh_cat_anime": "Anime",
+    "wh_cat_people": "Personnes",
+    "wh_sort_title": "Tri Wallhaven",
+    "wh_sort_latest": "Plus récents",
+    "wh_sort_random": "Aléatoire",
+    "wh_key_title": "Clé API Wallhaven",
+    "wh_key_saved": "Clé API enregistrée dans le trousseau.",
+    "wh_key_unavailable": "Trousseau indisponible.",
+    "cap_line1": "Recherche : {search} · Dates : {dates} · Dimensions : {dimensions}",
+    "cap_line2": "Tags : {tags} · Classification : {ratings} · Licence : {license}",
+    "cap_line3": "Accès : {access}{extra}",
+    "cap_yes": "Oui",
+    "cap_no": "Non",
+    "cap_keyless": "Sans clé",
+    "cap_keyed": "Avec clé",
+    "cap_wh_adult_key": " (contenu explicite requiert une clé API)"
+  },
+  "compat": {
+    "no_sources": "Aucune source active ; activez au moins une source.",
+    "unknown_blocked": "{sources} masquées car le contenu non classé est désactivé.",
+    "no_dates": "Les sources sans date ({sources}) sont regroupées à la fin.",
+    "no_dims_tail": "Les sources sans dimensions ({sources}) sont listées à la fin.",
+    "no_dims_hidden": "Les sources sans dimensions ({sources}) sont masquées par les filtres de taille.",
+    "no_tags": "Les sources sans tags ({sources}) sont exclues par les règles de sujet ou tag."
   }
 }

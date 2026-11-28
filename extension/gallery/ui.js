@@ -9,7 +9,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {createI18n} from '../i18n.js';
 import {
     compatibilityNotes, defaultPolicy, enabledSources, policyAccepts,
-    ratingLabel, sortWallpapers, validateConfig,
+    ratingLabel, sortWallpapers, sourceLabel, validateConfig,
 } from './model.js';
 import {GalleryEngine} from './providers.js';
 import {
@@ -957,9 +957,9 @@ export function populateGallery(window, settings, extPath) {
 
     const orientPresets = [
         ['any', t('filters.all_orientations')],
-        ['landscape', 'Yatay (Landscape)'],
-        ['portrait', 'Dikey (Portrait)'],
-        ['square', 'Kare (Square)'],
+        ['landscape', t('filters.orient_landscape')],
+        ['portrait', t('filters.orient_portrait')],
+        ['square', t('filters.orient_square')],
     ];
     const orientRow = new Adw.ComboRow({
         title: t('filters.orientation'),
@@ -993,13 +993,13 @@ export function populateGallery(window, settings, extPath) {
     filtersPage.add(specsGroup);
 
     const tagsGroup = new Adw.PreferencesGroup({title: t('filters.tag_rules')});
-    const incEntry = new Adw.EntryRow({title: 'Dahil edilecek etiketler (virgülle)', text: config.policy.include_tags || ''});
+    const incEntry = new Adw.EntryRow({title: t('filters.include_tags_label'), text: config.policy.include_tags || ''});
     incEntry.connect('changed', () => {
         config.policy.include_tags = incEntry.text;
         config.policy.include_enabled = incEntry.text.trim().length > 0;
         state.onConfigChanged(true);
     });
-    const excEntry = new Adw.EntryRow({title: 'Hariç tutulacak etiketler (virgülle)', text: config.policy.exclude_tags || ''});
+    const excEntry = new Adw.EntryRow({title: t('filters.exclude_tags_label'), text: config.policy.exclude_tags || ''});
     excEntry.connect('changed', () => {
         config.policy.exclude_tags = excEntry.text;
         config.policy.exclude_enabled = excEntry.text.trim().length > 0;
@@ -1215,7 +1215,7 @@ export function populateGallery(window, settings, extPath) {
     // Compatibility & Summaries sync
     // =========================================================================
     const syncCompatAndSummaries = () => {
-        const notes = compatibilityNotes(config);
+        const notes = compatibilityNotes(config, t);
         compatBar.visible = !showingFavorites && notes.length > 0;
         compatLabel.label = notes.join(' · ');
 
@@ -1228,7 +1228,7 @@ export function populateGallery(window, settings, extPath) {
             compatRowsBox.append(r);
         }
 
-        const active = enabledSources(config).map(s => s.label);
+        const active = enabledSources(config).map(s => sourceLabel(s, t));
         sourcesRow.subtitle = GLib.markup_escape_text(
             active.length === 0 ? t('explore.no_sources') : `${active.length} · ${active.join(', ')}`,
             -1

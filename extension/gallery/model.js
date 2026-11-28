@@ -278,42 +278,63 @@ export function enabledSources(config) {
     return SOURCES.filter(s => Boolean(config[s.key]));
 }
 
-export function compatibilityNotes(config) {
+export function sourceLabel(source, t = null) {
+    if (source.id === 'Yerel')
+        return t ? t('sources.local_folder') : source.label;
+    return source.label;
+}
+
+export function compatibilityNotes(config, t = null) {
     const active = enabledSources(config);
     if (active.length === 0)
-        return ['Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.'];
+        return [t ? t('compat.no_sources') : 'Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.'];
     const notes = [];
-    const unknownBlocked = active.filter(s => s.unknownPermission && !config.policy.unknown).map(s => s.label);
-    if (unknownBlocked.length > 0)
-        notes.push(`Etiketsiz içerik izni kapalı olduğu için ${unknownBlocked.join(', ')} gizlenir.`);
+    const unknownBlocked = active.filter(s => s.unknownPermission && !config.policy.unknown).map(s => sourceLabel(s, t));
+    if (unknownBlocked.length > 0) {
+        const list = unknownBlocked.join(', ');
+        notes.push(t ? t('compat.unknown_blocked', {sources: list}) : `Etiketsiz içerik izni kapalı olduğu için ${list} gizlenir.`);
+    }
     if (config.gallery_order === 'newest') {
-        const noDates = active.filter(s => !s.dates).map(s => s.label);
-        if (noDates.length > 0)
-            notes.push(`Tarih bilgisi sunmayan kaynaklar (${noDates.join(', ')}) listenin sonunda gruplanır.`);
+        const noDates = active.filter(s => !s.dates).map(s => sourceLabel(s, t));
+        if (noDates.length > 0) {
+            const list = noDates.join(', ');
+            notes.push(t ? t('compat.no_dates', {sources: list}) : `Tarih bilgisi sunmayan kaynaklar (${list}) listenin sonunda gruplanır.`);
+        }
     }
     if (['resolution', 'wide'].includes(config.gallery_order) ||
         config.policy.minimum_width > 0 || config.policy.minimum_height > 0 ||
         config.policy.orientation !== 'any') {
-        const noDims = active.filter(s => !s.dimensions).map(s => s.label);
+        const noDims = active.filter(s => !s.dimensions).map(s => sourceLabel(s, t));
         if (noDims.length > 0) {
-            const how = config.policy.allow_missing_dimensions ? 'sondan listelenerek' : 'boyut filtresinde gizlenerek';
-            notes.push(`Ön boyut verisi sunmayan kaynaklar (${noDims.join(', ')}) ${how} davranır.`);
+            const list = noDims.join(', ');
+            const key = config.policy.allow_missing_dimensions ? 'compat.no_dims_tail' : 'compat.no_dims_hidden';
+            notes.push(t ? t(key, {sources: list}) : `Ön boyut verisi sunmayan kaynaklar (${list}) filtrelenir.`);
         }
     }
     if (policyNeedsTags(config.policy)) {
-        const noTags = active.filter(s => !s.tags).map(s => s.label);
-        if (noTags.length > 0)
-            notes.push(`Etiket verisi olmayan kaynaklar (${noTags.join(', ')}) konu/etiket kuralında elenir.`);
+        const noTags = active.filter(s => !s.tags).map(s => sourceLabel(s, t));
+        if (noTags.length > 0) {
+            const list = noTags.join(', ');
+            notes.push(t ? t('compat.no_tags', {sources: list}) : `Etiket verisi olmayan kaynaklar (${list}) konu/etiket kuralında elenir.`);
+        }
     }
     return notes;
 }
 
-export function describeSource(source) {
-    const yn = b => (b ? 'Var' : 'Yok');
-    const extra = source.id === 'Wallhaven' ? ' (yetişkin sınıfı anahtar ister)' : '';
+export function describeSource(source, t = null) {
+    const yn = b => (t ? t(b ? 'sources.cap_yes' : 'sources.cap_no') : (b ? 'Var' : 'Yok'));
+    const extra = source.id === 'Wallhaven' ? (t ? t('sources.cap_wh_adult_key') : ' (yetişkin sınıfı anahtar ister)') : '';
+    const access = t ? t(source.anonymous ? 'sources.cap_keyless' : 'sources.cap_keyed') : (source.anonymous ? 'Anahtarsız' : 'Anahtarlı');
+    if (t) {
+        return [
+            t('sources.cap_line1', {search: yn(source.search), dates: yn(source.dates), dimensions: yn(source.dimensions)}),
+            t('sources.cap_line2', {tags: yn(source.tags), ratings: yn(source.ratings), license: yn(source.license)}),
+            t('sources.cap_line3', {access, extra}),
+        ].join('\n');
+    }
     return `Arama: ${yn(source.search)} · Tarih: ${yn(source.dates)} · Boyut: ${yn(source.dimensions)}\n` +
         `Etiket: ${yn(source.tags)} · Güvenlik derecesi: ${yn(source.ratings)} · Lisans: ${yn(source.license)}\n` +
-        `Erişim: ${source.anonymous ? 'Anahtarsız' : 'Anahtarlı'}${extra}`;
+        `Erişim: ${access}${extra}`;
 }
 
 export function sortWallpapers(items, order, seed = 1) {

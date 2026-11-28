@@ -84,7 +84,11 @@
     "toast_fav_added": "Added to favorites.",
     "toast_fav_removed": "Removed from favorites.",
     "toast_trashed": "Moved image to Trash.",
-    "toast_restored": "Image restored."
+    "toast_restored": "Image restored.",
+    "meta_resolution": "Resolution",
+    "meta_rating": "Rating",
+    "meta_author": "Artist",
+    "meta_license": "License"
   },
   "downloads": {
     "title": "Downloaded Wallpapers",
@@ -119,7 +123,12 @@
     "formats": "File Formats",
     "tag_rules": "Tag Rules",
     "reset_safe": "Reset Filters to Safe Defaults",
-    "source_compat": "Active Source Compatibility"
+    "source_compat": "Active Source Compatibility",
+    "orient_landscape": "Landscape",
+    "orient_portrait": "Portrait",
+    "orient_square": "Square",
+    "include_tags_label": "Include tags (comma-separated)",
+    "exclude_tags_label": "Exclude tags (comma-separated)"
   },
   "topics": {
     "general_tab": "General · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Clear Group",
     "invert_group": "Invert Selection",
     "only_selected": "Selected only",
-    "all_groups": "All groups"
+    "all_groups": "All groups",
+    "gen_group_0": "Nature",
+    "gen_group_1": "Landforms",
+    "gen_group_2": "Seasons and Sky",
+    "gen_group_3": "Space",
+    "gen_group_4": "Wildlife and Flora",
+    "gen_group_5": "City and Architecture",
+    "gen_group_6": "Transport and Tech",
+    "gen_group_7": "Abstract and Design",
+    "gen_group_8": "Art",
+    "gen_group_9": "Culture and Life",
+    "sens_group_0": "Portrait and Composition",
+    "sens_group_1": "Lingerie",
+    "sens_group_2": "Apparel",
+    "sens_group_3": "Color and Material",
+    "sens_group_4": "Pose",
+    "sens_group_5": "Framing",
+    "sens_group_6": "Setting",
+    "sens_group_7": "Lighting",
+    "sens_group_8": "Art Style",
+    "sens_group_9": "Hair"
   },
   "settings": {
     "group_collections": "Collections",
@@ -253,6 +282,59 @@
     "profile_8_name": "Muted",
     "profile_8_desc": "Subdued stone tones and calmer transitions.",
     "profile_9_name": "Monochrome",
-    "profile_9_desc": "Neutral surfaces and controls separated purely by luminance."
+    "profile_9_desc": "Neutral surfaces and controls separated purely by luminance.",
+    "err_worker_start": "Could not start the color analyzer.",
+    "err_analyze_failed": "Image could not be read or timed out. Choose a local image and try again.",
+    "err_wallpaper_changed": "Wallpaper changed. Generate palettes again first.",
+    "err_save_readonly": "Could not save palette; settings are read-only.",
+    "err_pick_folder": "Choose an image inside your wallpaper folder.",
+    "err_pick_failed": "Could not select image."
+  },
+  "status": {
+    "off": "Off",
+    "enabling_user_theme": "Enabling User Themes…",
+    "high_contrast": "High Contrast is enabled; Duvar colors are paused.",
+    "prepare_first": "Generate and save a palette first.",
+    "external_change": "Theme changed externally; Duvar stepped back.",
+    "readonly": "Theme settings are read-only.",
+    "rewaita": "Palette saved; paused while Rewaita theme is active.",
+    "adw_preserved": "Shell active · Existing GTK CSS preserved; Libadwaita skipped.",
+    "active_shell_adw_gtk": "Active · Shell, Libadwaita and GTK",
+    "active_shell_adw": "Active · Shell and Libadwaita",
+    "active_shell_gtk": "Active · Shell and GTK theme",
+    "active_shell": "Active · GNOME accent and Duvar Shell theme",
+    "no_local": "No local wallpaper selected; previous palette kept.",
+    "analyze_failed": "Could not analyze image; previous palette kept.",
+    "repair_stopped": "Theme files deleted repeatedly; auto-repair paused.",
+    "apply_failed": "Could not apply theme; check the GNOME log."
+  },
+  "sources": {
+    "local_folder": "Local Folder",
+    "wh_desc": "Categories, sorting, and optional GNOME Keyring API key.",
+    "wh_cat_general": "General",
+    "wh_cat_anime": "Anime",
+    "wh_cat_people": "People",
+    "wh_sort_title": "Wallhaven Sorting",
+    "wh_sort_latest": "Latest",
+    "wh_sort_random": "Random",
+    "wh_key_title": "Wallhaven API Key",
+    "wh_key_saved": "Wallhaven API key saved to keyring.",
+    "wh_key_unavailable": "System keyring is unavailable.",
+    "cap_line1": "Search: {search} · Dates: {dates} · Dimensions: {dimensions}",
+    "cap_line2": "Tags: {tags} · Ratings: {ratings} · License: {license}",
+    "cap_line3": "Access: {access}{extra}",
+    "cap_yes": "Yes",
+    "cap_no": "No",
+    "cap_keyless": "No key",
+    "cap_keyed": "Key required",
+    "cap_wh_adult_key": " (explicit rating requires API key)"
+  },
+  "compat": {
+    "no_sources": "No sources enabled; turn on at least one source in Wallpaper Sources.",
+    "unknown_blocked": "{sources} hidden because Unrated Content permission is off.",
+    "no_dates": "Sources without dates ({sources}) are grouped at the end.",
+    "no_dims_tail": "Sources without pre-fetched dimensions ({sources}) are listed at the end.",
+    "no_dims_hidden": "Sources without pre-fetched dimensions ({sources}) are hidden by size filters.",
+    "no_tags": "Sources without tags ({sources}) are excluded by topic or tag rules."
   }
 }

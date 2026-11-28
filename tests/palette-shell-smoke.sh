@@ -138,7 +138,7 @@ pid=$!
 clients=()
 trap 'kill "$pid" "${clients[@]}" 2>/dev/null || :' EXIT
 status() { gsettings --schemadir "$extensions/$uuid/schemas" get org.gnome.shell.extensions.duvar palette-status; }
-wait_for "'Kapalı'" status
+wait_for "'status:off'" status
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 test "$(theme)" = "$old_theme"
 gsettings set org.gnome.desktop.interface color-scheme default
@@ -148,7 +148,7 @@ if [[ -n ${DUVAR_STORE_ZIP:-} ]]; then
         test "$(get_duvar "$key")" = false
     done
     set_duvar palette-enabled true
-    wait_for "'Etkin · Shell ve deneysel GTK teması'" status
+    wait_for "'status:active_shell_gtk'" status
     test "$(theme)" = "$old_theme"
     ! gnome-extensions list --enabled | grep -Fx "$user"
     test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-b.css" || test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-a.css"
@@ -180,7 +180,7 @@ gsettings set org.gnome.desktop.interface gtk-theme rewaita-guard-dark
 printf '@import url("rewaita.css");\n' > "$t/rewaita.css"
 cp "$t/rewaita.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
 set_duvar palette-enabled true
-wait_for "'Palet kaydedildi; Rewaita teması seçili olduğu için uygulanmadı.'" status
+wait_for "'status:rewaita'" status
 test "$(theme)" = "$old_theme"
 test "$(gsettings get org.gnome.desktop.interface gtk-theme)" = "'rewaita-guard-dark'"
 cmp "$t/rewaita.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
@@ -406,11 +406,11 @@ wait_for false cat "$XDG_CACHE_HOME/gtk-adw-contrast"
 gsettings set org.gnome.desktop.a11y.interface high-contrast true
 wait_for true cat "$XDG_CACHE_HOME/gtk-adw-contrast"
 set_duvar palette-enabled true
-wait_for "'Yüksek kontrast açık; Duvar renkleri uygulanmadı.'" status
+wait_for "'status:high_contrast'" status
 test "$(gsettings get org.gnome.desktop.a11y.interface high-contrast)" = true
 cmp "$t/original.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
 set_duvar palette-enabled false
-wait_for "'Kapalı'" status
+wait_for "'status:off'" status
 gsettings reset org.gnome.desktop.a11y.interface high-contrast
 touch "$XDG_CACHE_HOME/arm-pulse-disable"
 wait_for yes bash -c '[[ -f "$1" ]] && echo yes' _ "$XDG_CACHE_HOME/pulse-armed"
@@ -423,7 +423,7 @@ cmp "$t/original.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
 echo 'PASS: disabling Duvar during its refresh pulse restores accessibility and theme settings'
 set_duvar palette-enabled false
 gnome-extensions enable "$uuid"
-wait_for "'Kapalı'" status
+wait_for "'status:off'" status
 if [[ -d "$extensions/$blur" ]]; then
     gnome-extensions list --active | grep -Fx "$blur"
 fi

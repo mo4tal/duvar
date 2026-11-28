@@ -84,7 +84,11 @@
     "toast_fav_added": "Añadido a favoritos.",
     "toast_fav_removed": "Eliminado de favoritos.",
     "toast_trashed": "Imagen movida a la papelera.",
-    "toast_restored": "Imagen restaurada."
+    "toast_restored": "Imagen restaurada.",
+    "meta_resolution": "Resolución",
+    "meta_rating": "Clasificación",
+    "meta_author": "Artista",
+    "meta_license": "Licencia"
   },
   "downloads": {
     "title": "Fondos descargados",
@@ -119,7 +123,12 @@
     "formats": "Formatos de archivo",
     "tag_rules": "Reglas de etiquetas",
     "reset_safe": "Restablecer filtros seguros",
-    "source_compat": "Compatibilidad de fuentes activas"
+    "source_compat": "Compatibilidad de fuentes activas",
+    "orient_landscape": "Horizontal",
+    "orient_portrait": "Vertical",
+    "orient_square": "Cuadrada",
+    "include_tags_label": "Etiquetas incluidas (separadas por comas)",
+    "exclude_tags_label": "Etiquetas excluidas (separadas por comas)"
   },
   "topics": {
     "general_tab": "General · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Quitar grupo",
     "invert_group": "Invertir selección",
     "only_selected": "Solo seleccionados",
-    "all_groups": "Todos los grupos"
+    "all_groups": "Todos los grupos",
+    "gen_group_0": "Naturaleza",
+    "gen_group_1": "Relieve",
+    "gen_group_2": "Estaciones y cielo",
+    "gen_group_3": "Espacio",
+    "gen_group_4": "Vida silvestre",
+    "gen_group_5": "Ciudad y arquitectura",
+    "gen_group_6": "Transporte y tecnología",
+    "gen_group_7": "Abstracto y diseño",
+    "gen_group_8": "Arte",
+    "gen_group_9": "Cultura y vida",
+    "sens_group_0": "Retrato y composición",
+    "sens_group_1": "Lencería",
+    "sens_group_2": "Ropa",
+    "sens_group_3": "Color y material",
+    "sens_group_4": "Pose",
+    "sens_group_5": "Encuadre",
+    "sens_group_6": "Escenario",
+    "sens_group_7": "Iluminación",
+    "sens_group_8": "Estilo artístico",
+    "sens_group_9": "Cabello"
   },
   "settings": {
     "group_collections": "Colecciones",
@@ -253,6 +282,59 @@
     "profile_8_name": "Suave",
     "profile_8_desc": "Tonos piedra suaves y transiciones más tranquilas.",
     "profile_9_name": "Monocromo",
-    "profile_9_desc": "Superficies y controles neutros separados solo por tono."
+    "profile_9_desc": "Superficies y controles neutros separados solo por tono.",
+    "err_worker_start": "No se pudo iniciar el analizador de color.",
+    "err_analyze_failed": "No se pudo leer la imagen o agotó el tiempo. Elige una imagen local e inténtalo de nuevo.",
+    "err_wallpaper_changed": "El fondo cambió. Genera las paletas de nuevo primero.",
+    "err_save_readonly": "No se pudo guardar la paleta; ajustes de solo lectura.",
+    "err_pick_folder": "Elige una imagen dentro de tu carpeta de fondos.",
+    "err_pick_failed": "No se pudo seleccionar la imagen."
+  },
+  "status": {
+    "off": "Desactivado",
+    "enabling_user_theme": "Activando User Themes…",
+    "high_contrast": "Alto contraste activo; colores de Duvar en pausa.",
+    "prepare_first": "Genera y guarda una paleta primero.",
+    "external_change": "El tema cambió externamente; Duvar cedió el control.",
+    "readonly": "Los ajustes del tema son de solo lectura.",
+    "rewaita": "Paleta guardada; en pausa mientras Rewaita esté activo.",
+    "adw_preserved": "Shell activo · CSS GTK existente conservado; Libadwaita omitido.",
+    "active_shell_adw_gtk": "Activo · Shell, Libadwaita y GTK",
+    "active_shell_adw": "Activo · Shell y Libadwaita",
+    "active_shell_gtk": "Activo · Shell y tema GTK",
+    "active_shell": "Activo · Acento de GNOME y tema Shell de Duvar",
+    "no_local": "No hay imagen local seleccionada; se mantuvo la paleta anterior.",
+    "analyze_failed": "No se pudo analizar la imagen; se mantuvo la paleta anterior.",
+    "repair_stopped": "Archivos de tema eliminados repetidamente; reparación detenida.",
+    "apply_failed": "No se pudo aplicar el tema; revisa el registro de GNOME."
+  },
+  "sources": {
+    "local_folder": "Carpeta local",
+    "wh_desc": "Categorías, orden y clave API opcional en el llavero de GNOME.",
+    "wh_cat_general": "General",
+    "wh_cat_anime": "Anime",
+    "wh_cat_people": "Personas",
+    "wh_sort_title": "Orden de Wallhaven",
+    "wh_sort_latest": "Más recientes",
+    "wh_sort_random": "Aleatorio",
+    "wh_key_title": "Clave API de Wallhaven",
+    "wh_key_saved": "Clave API guardada en el llavero.",
+    "wh_key_unavailable": "Llavero no disponible.",
+    "cap_line1": "Búsqueda: {search} · Fechas: {dates} · Dimensiones: {dimensions}",
+    "cap_line2": "Etiquetas: {tags} · Clasificación: {ratings} · Licencia: {license}",
+    "cap_line3": "Acceso: {access}{extra}",
+    "cap_yes": "Sí",
+    "cap_no": "No",
+    "cap_keyless": "Sin clave",
+    "cap_keyed": "Con clave",
+    "cap_wh_adult_key": " (contenido explícito requiere clave API)"
+  },
+  "compat": {
+    "no_sources": "No hay fuentes activas; activa al menos una en Fuentes.",
+    "unknown_blocked": "{sources} ocultas porque Contenido sin clasificar está desactivado.",
+    "no_dates": "Las fuentes sin fecha ({sources}) se agrupan al final.",
+    "no_dims_tail": "Las fuentes sin dimensiones previas ({sources}) aparecen al final.",
+    "no_dims_hidden": "Las fuentes sin dimensiones previas ({sources}) se ocultan por filtros de tamaño.",
+    "no_tags": "Las fuentes sin etiquetas ({sources}) se excluyen con reglas de tema o etiqueta."
   }
 }

@@ -84,7 +84,11 @@
     "toast_fav_added": "Zu Favoriten hinzugefügt.",
     "toast_fav_removed": "Aus Favoriten entfernt.",
     "toast_trashed": "Bild in den Papierkorb verschoben.",
-    "toast_restored": "Bild wiederhergestellt."
+    "toast_restored": "Bild wiederhergestellt.",
+    "meta_resolution": "Auflösung",
+    "meta_rating": "Einstufung",
+    "meta_author": "Künstler",
+    "meta_license": "Lizenz"
   },
   "downloads": {
     "title": "Heruntergeladene Bilder",
@@ -119,7 +123,12 @@
     "formats": "Dateiformate",
     "tag_rules": "Schlagwortregeln",
     "reset_safe": "Filter auf sichere Standardwerte",
-    "source_compat": "Quellenkompatibilität"
+    "source_compat": "Quellenkompatibilität",
+    "orient_landscape": "Querformat",
+    "orient_portrait": "Hochformat",
+    "orient_square": "Quadratisch",
+    "include_tags_label": "Eingeschlossene Tags (kommagetrennt)",
+    "exclude_tags_label": "Ausgeschlossene Tags (kommagetrennt)"
   },
   "topics": {
     "general_tab": "Allgemein · 100",
@@ -129,7 +138,27 @@
     "clear_group": "Gruppe abwählen",
     "invert_group": "Auswahl umkehren",
     "only_selected": "Nur ausgewählte",
-    "all_groups": "Alle Gruppen"
+    "all_groups": "Alle Gruppen",
+    "gen_group_0": "Natur",
+    "gen_group_1": "Landschaften",
+    "gen_group_2": "Jahreszeiten und Himmel",
+    "gen_group_3": "Weltraum",
+    "gen_group_4": "Tiere und Pflanzen",
+    "gen_group_5": "Stadt und Architektur",
+    "gen_group_6": "Verkehr und Technik",
+    "gen_group_7": "Abstrakt und Design",
+    "gen_group_8": "Kunst",
+    "gen_group_9": "Kultur und Leben",
+    "sens_group_0": "Porträt und Komposition",
+    "sens_group_1": "Dessous",
+    "sens_group_2": "Kleidung",
+    "sens_group_3": "Farbe und Material",
+    "sens_group_4": "Pose",
+    "sens_group_5": "Bildausschnitt",
+    "sens_group_6": "Umgebung",
+    "sens_group_7": "Licht",
+    "sens_group_8": "Kunststil",
+    "sens_group_9": "Haare"
   },
   "settings": {
     "group_collections": "Sammlungen",
@@ -253,6 +282,59 @@
     "profile_8_name": "Sanft",
     "profile_8_desc": "Zurückhaltende Steintöne und ruhige Übergänge.",
     "profile_9_name": "Monochrom",
-    "profile_9_desc": "Neutrale Flächen und Steuerelemente, getrennt durch Helligkeit."
+    "profile_9_desc": "Neutrale Flächen und Steuerelemente, getrennt durch Helligkeit.",
+    "err_worker_start": "Farbanalyse konnte nicht gestartet werden.",
+    "err_analyze_failed": "Bild unlesbar oder Zeitüberschreitung. Lokales Bild wählen und erneut versuchen.",
+    "err_wallpaper_changed": "Hintergrundbild geändert. Paletten zuerst neu erstellen.",
+    "err_save_readonly": "Palette konnte nicht gespeichert werden; schreibgeschützt.",
+    "err_pick_folder": "Ein Bild im Hintergrundbild-Ordner wählen.",
+    "err_pick_failed": "Bild konnte nicht ausgewählt werden."
+  },
+  "status": {
+    "off": "Aus",
+    "enabling_user_theme": "User Themes wird aktiviert…",
+    "high_contrast": "Hoher Kontrast aktiv; Duvar-Farben pausiert.",
+    "prepare_first": "Zuerst eine Palette erstellen und speichern.",
+    "external_change": "Thema extern geändert; Duvar pausiert.",
+    "readonly": "Theme-Einstellungen sind schreibgeschützt.",
+    "rewaita": "Palette gespeichert; pausiert solange Rewaita aktiv ist.",
+    "adw_preserved": "Shell aktiv · Vorhandenes GTK-CSS geschützt; Libadwaita übersprungen.",
+    "active_shell_adw_gtk": "Aktiv · Shell, Libadwaita und GTK",
+    "active_shell_adw": "Aktiv · Shell und Libadwaita",
+    "active_shell_gtk": "Aktiv · Shell und GTK-Thema",
+    "active_shell": "Aktiv · GNOME-Akzent und Duvar-Shell-Thema",
+    "no_local": "Kein lokales Bild gewählt; vorherige Palette beibehalten.",
+    "analyze_failed": "Bild konnte nicht analysiert werden; vorherige Palette beibehalten.",
+    "repair_stopped": "Theme-Dateien wiederholt gelöscht; Reparatur gestoppt.",
+    "apply_failed": "Thema konnte nicht angewendet werden; GNOME-Protokoll prüfen."
+  },
+  "sources": {
+    "local_folder": "Lokaler Ordner",
+    "wh_desc": "Kategorien, Sortierung und optionaler GNOME-Schlüsselbund-API-Schlüssel.",
+    "wh_cat_general": "Allgemein",
+    "wh_cat_anime": "Anime",
+    "wh_cat_people": "Menschen",
+    "wh_sort_title": "Wallhaven-Sortierung",
+    "wh_sort_latest": "Neueste",
+    "wh_sort_random": "Zufällig",
+    "wh_key_title": "Wallhaven-API-Schlüssel",
+    "wh_key_saved": "API-Schlüssel im Schlüsselbund gespeichert.",
+    "wh_key_unavailable": "Schlüsselbund nicht verfügbar.",
+    "cap_line1": "Suche: {search} · Datum: {dates} · Größe: {dimensions}",
+    "cap_line2": "Tags: {tags} · Einstufung: {ratings} · Lizenz: {license}",
+    "cap_line3": "Zugriff: {access}{extra}",
+    "cap_yes": "Ja",
+    "cap_no": "Nein",
+    "cap_keyless": "Ohne Schlüssel",
+    "cap_keyed": "Mit Schlüssel",
+    "cap_wh_adult_key": " (explizite Inhalte erfordern API-Schlüssel)"
+  },
+  "compat": {
+    "no_sources": "Keine Quellen aktiv; mindestens eine Quelle einschalten.",
+    "unknown_blocked": "{sources} ausgeblendet, da Unbewertete Inhalte deaktiviert ist.",
+    "no_dates": "Quellen ohne Datum ({sources}) stehen am Ende.",
+    "no_dims_tail": "Quellen ohne Vorab-Größe ({sources}) stehen am Ende.",
+    "no_dims_hidden": "Quellen ohne Vorab-Größe ({sources}) werden durch Größenfilter ausgeblendet.",
+    "no_tags": "Quellen ohne Tags ({sources}) werden durch Themen- oder Tag-Regeln ausgeschlossen."
   }
 }
