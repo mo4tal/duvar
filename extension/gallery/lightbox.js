@@ -206,7 +206,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         visible: false,
     });
     const sourceBtn = new Gtk.Button({
-        icon_name: 'external-link-symbolic',
+        icon_name: 'web-browser-symbolic',
         tooltip_text: t('common.open_source'),
         css_classes: ['circular', 'duvar-icon-btn'],
     });

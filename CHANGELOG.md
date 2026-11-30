@@ -2,6 +2,11 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.8.1] — 2026-12-01
+
+### Fixed
+- **Pure Adwaita Icon Compliance (CI Fix):** Replaced `external-link-symbolic` (which is not part of stock `adwaita-icon-theme` on clean GNOME installations) with `web-browser-symbolic` in `extension/gallery/lightbox.js` so all 53 unique symbolic/app icons resolve cleanly out of the box with zero third-party icon packs.
+
 ## [0.8.0] — 2026-12-01
 
 ### Added

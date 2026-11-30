@@ -21,7 +21,7 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.8.0', `Expected APP_VERSION 0.8.0, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.8.1', `Expected APP_VERSION 0.8.1, got ${APP_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
 const gen = allTopics(false);

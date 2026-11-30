@@ -1,7 +1,7 @@
 // Core data model, fail-closed content policy, 13-source registry, and sorting.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.8.1';
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
