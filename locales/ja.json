@@ -99,7 +99,8 @@
     "clear_completed": "完了済みをクリア",
     "retry_failed": "失敗を再試行",
     "cancel_all": "すべてキャンセル",
-    "refresh_downloads": "ダウンロードを更新"
+    "refresh_downloads": "ダウンロードを更新",
+    "queue_empty": "実行中または待機中のダウンロードはありません。"
   },
   "filters": {
     "permissions_title": "コンテンツ許可",
@@ -128,7 +129,9 @@
     "orient_portrait": "縦向き",
     "orient_square": "正方形",
     "include_tags_label": "含めるタグ（カンマ区切り）",
-    "exclude_tags_label": "除外するタグ（カンマ区切り）"
+    "exclude_tags_label": "除外するタグ（カンマ区切り）",
+    "allow_missing_dims_title": "解像度不明の画像を含める",
+    "allow_missing_dims_desc": "事前解像度を提供しないソースの画像もサイズフィルターで除外しません。"
   },
   "topics": {
     "general_tab": "一般 · 100",
@@ -186,7 +189,9 @@
     "export_diag": "診断ログをJSONで書き出す",
     "export_diag_desc": "直近256件のイベント（画像やAPIキーは含まれません）。",
     "shortcuts_title": "キーボード・マウス操作",
-    "shortcuts_desc": "Ctrl+F: 検索 · Ctrl+1–4: タブ · プレビュー: ホイール拡大 · ドラッグ移動 · 右クリック · ←/→ · I: 情報 · 0/1: 適合/100%"
+    "shortcuts_desc": "Ctrl+F: 検索 · Ctrl+1–5: タブ · プレビュー: ホイール拡大 · ドラッグ移動 · 右クリックメニュー · ←/→ 切替 · I: 情報 · 0/1: 全体/100%",
+    "cache_limit_title": "キャッシュ上限（MiB）",
+    "cache_limit_desc": "縮小サムネイルと原画像キャッシュの最大ディスク使用量。"
   },
   "about": {
     "row_title": "Duvar について",
@@ -195,13 +200,13 @@
     "credits_title": "インスピレーションとエコシステム",
     "ack_title": "開発ノート",
     "ack_body": "AI支援開発（vibe coding）ワークフローで設計・検証されました",
-    "whats_new_intro": "Duvar 0.7.1 は5つのタブ、12ソース、Pro Lightbox、OKLab エンジンをバイナリ不要の単一 Pure-GJS パッケージに統合し、extensions.gnome.org に完全対応しました。",
-    "whats_new_1": "ライト・ダーク両モードでスタイルと透過度をリアルタイム調整できる環境色フローティンググラスカプセル",
-    "whats_new_2": "OKLab 主色抽出、16分割トップバーコントラスト解析、User Themes 不要の直接 Shell スタイル読み込み",
-    "whats_new_3": "Soup 3 非同期通信、8スロット LIFO サムネイルプール、180件 LRU キャッシュ、滑らかなスクロールを備えた Pure-GJS エンジン",
-    "whats_new_4": "カーソル基準ホイールズーム、ドラッグ移動、右クリックメニュー、情報ドロワー付き Pro Lightbox",
-    "whats_new_5": "オリジナルの Adwaita 風アプリアイコンとドキュメント化された locales カタログによる10言語対応",
-    "whats_new_6": "ワンコマンドの推奨 GNOME デスクトップ構築スクリプトおよび Polkit・Shell ダイアログ表示修正"
+    "whats_new_intro": "Duvar 0.8.0 はフリーズしない非同期キャッシュ、安定したスクロール、実写 NSFW ソース修正、洗練された Adwaita UI を提供します。",
+    "whats_new_1": "実写 NSFW 改善：Wallhaven 人物クイック切替、キーなし時の要注意フォールバック、Openverse mature 対応、Civitai 追加、サーバー側トピック検索",
+    "whats_new_2": "非同期ディスクキャッシュ、縮小サムネイル保存、240 件 RAM LRU、リクエスト重複排除、3 分間の検索キャッシュ",
+    "whats_new_3": "単一スクロール領域と増分追加により、並び替えや追加読込時の無限スクロール暴走を完全に解消",
+    "whats_new_4": "サブフォルダ対応の非同期ローカルフォルダインデクサー、永続サイズキャッシュ、Freedesktop サムネイル再利用",
+    "whats_new_5": "整理された探索バー、サムネイル付きダウンロード一覧、グループ化されたソース設定、コンパクトなフィルターとキャッシュ上限設定",
+    "whats_new_6": "GNOME 51 Adwaita で欠損していた全シンボリックアイコンを修正し自動検証を導入"
   },
   "colors": {
     "group_theme_title": "壁紙からテーマを生成",
@@ -327,7 +332,22 @@
     "cap_no": "なし",
     "cap_keyless": "キー不要",
     "cap_keyed": "キー必要",
-    "cap_wh_adult_key": "（成人向けには API キーが必要）"
+    "cap_wh_adult_key": "（成人向けには API キーが必要）",
+    "add_key_action": "キーを追加",
+    "badge_photo": "写真",
+    "badge_hd": "解像度",
+    "badge_cc": "オープンライセンス",
+    "badge_wh_key": "NSFW は API キー必要",
+    "badge_local_recursive": "サブフォルダ対応 · キャッシュ済",
+    "group_photo_title": "一般と写真",
+    "group_photo_desc": "実写写真と一般壁紙コレクション。",
+    "group_adult_title": "ポートレート・成人向け・アート",
+    "group_adult_desc": "要注意および成人向けレーティング対応ソース。",
+    "group_museum_title": "美術館アーカイブ",
+    "group_museum_desc": "オープンアクセス美術館作品（未分類の許可が必要）。",
+    "group_local_title": "ローカルコレクション",
+    "group_local_desc": "ローカルフォルダとサブフォルダの非同期スキャン。",
+    "wh_top_range_title": "Wallhaven Toplist 期間"
   },
   "compat": {
     "no_sources": "有効なソースがありません。少なくとも1つ有効にしてください。",
@@ -335,6 +355,7 @@
     "no_dates": "日付情報のないソース（{sources}）は末尾に表示されます。",
     "no_dims_tail": "事前サイズ情報のないソース（{sources}）は末尾に表示されます。",
     "no_dims_hidden": "事前サイズ情報のないソース（{sources}）はサイズフィルタで非表示になります。",
-    "no_tags": "タグ情報のないソース（{sources}）はトピック・タグ条件で除外されます。"
+    "no_tags": "タグ情報のないソース（{sources}）はトピック・タグ条件で除外されます。",
+    "wh_adult_key_needed": "Wallhaven の成人向け（NSFW）には無料 API キーが必要です。現在は SFW/要注意の結果を表示しています。"
   }
 }

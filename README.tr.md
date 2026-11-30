@@ -72,7 +72,7 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
   <tr>
     <td width="50%" valign="top">
       <h4>🚀 Asenkron Saf GJS + Soup 3 Motoru</h4>
-      8 yuvalı LIFO küçük resim havuzu (görünür kartlara öncelik ve kaydırınca iptal), asenkron <code>GdkPixbuf</code>/<code>Gdk.Texture</code> çözümleme, 180 öğelik bellek içi LRU önbelleği ve kaydırma konumunu hiç sıçratmayan yerinde boyama.
+      Ayrılmış 6 ağ / 3 decode LIFO küçük resim boru hattı, istek tekilleştirme, ölçekli asenkron disk önbelleği (uzak ve yerel + Freedesktop yeniden kullanımı), 240 öğelik RAM LRU, 3 dakikalık arama önbelleği ve kaydırma sıçramasız artımlı liste.
     </td>
     <td width="50%" valign="top">
       <h4>🔒 Kapalı Başlayan Güvenlik & Temiz Disk</h4>
@@ -197,7 +197,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 | [**AGENTS.md**](AGENTS.md) | Geliştiriciler ve yapay zekâ asistanları için tam mimari harita ve kurallar |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Her metnin ekran, dosya ve bileşen bağlamını gösteren çeviri haritası |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Ayrıntılı paketleme, doğrulama ve EGO mağaza rehberi (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | 12 kaynak API sözleşmesi ve güvenlik politikası |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | 13 kaynak API sözleşmesi ve güvenlik politikası |
 | [**CHANGELOG.md**](CHANGELOG.md) | Sürüm geçmişi ve yenilikler |
 | [**integrations/**](integrations/) | İsteğe bağlı Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
 
@@ -205,7 +205,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 <div align="center">
 <sub>
-Duvar 0.7.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+Duvar 0.8.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>

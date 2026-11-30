@@ -1,27 +1,40 @@
-// Pure-GJS async HTTP engine (libsoup 3), all 12 wallpaper providers,
-// 8-slot LIFO thumbnail pool with 180-item LRU Gdk.Texture cache,
-// full-resolution original loader, and verified wallpaper downloader.
+// Pure-GJS async HTTP engine (libsoup 3), 13 wallpaper providers (incl. Civitai),
+// deduplicated 6-net / 3-decode LIFO thumbnail pipeline with 240-item RAM LRU &
+// scaled async disk cache (remote + local + Freedesktop reuse), 3-min search TTL cache,
+// async recursive local folder indexer, and verified wallpaper downloader.
 import Gdk from 'gi://Gdk?version=4.0';
 import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
+import {selectedTopicQueryTerms} from './catalog.js';
 import {
-    parseDimension, parseTerms, policyAccepts, policyNeedsTags,
-    Rating, wallhavenPurity,
+    APP_VERSION, parseDimension, parseTerms, policyAccepts, Rating,
+    urlExtension, wallhavenPurity,
 } from './model.js';
 import {
-    defaultDownloadDir, ensureDir, logDiag, markCacheEntry,
-    originalsCacheDir, sha256Hex, thumbsCacheDir, trimCache, writeFileAtomic,
+    cancelPendingLocalIndexSave, defaultDownloadDir, ensureDir,
+    loadLocalIndexAsync, logDiag, markCacheEntry, md5Hex, originalsCacheDir,
+    readFileBytesAsync, recordCacheWrite, scheduleSaveLocalIndex, sha256Hex,
+    thumbsCacheDir, trimCacheAsync, writeFileAsync, writeFileAtomic,
 } from './store.js';
 
 const decoder = new TextDecoder('utf-8');
-const MAX_LRU_TEXTURES = 180;
-const MAX_CONCURRENT_THUMBS = 8;
+const MAX_LRU_TEXTURES = 240;
+const MAX_CONCURRENT_NET = 6;
+const MAX_CONCURRENT_DECODE = 3;
+const THUMB_MAX_DIM = 480;
+const SEARCH_CACHE_TTL_MS = 180_000;
+const MAX_SEARCH_CACHE = 96;
+const LOCAL_SCAN_TTL_MS = 30_000;
+const LOCAL_MAX_DEPTH = 4;
+const LOCAL_MAX_FILES = 10_000;
+const LOCAL_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'jxl', 'bmp', 'gif']);
 
 const BLOCKED_TAGS = new Set([
     'loli', 'lolicon', 'shota', 'shotacon', 'child', 'underage',
     'minor', 'toddler', 'baby', 'cub', 'bestiality', 'zoophilia',
+    'preteen', 'young girl', 'young boy',
 ]);
 
 export function validateHttpsUrl(raw) {
@@ -40,6 +53,14 @@ export function validateHttpsUrl(raw) {
         /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':'))
         throw new Error('Yerel ağ adresi kaynak olarak kullanılamaz');
     return raw;
+}
+
+function urlHost(raw) {
+    try {
+        return (GLib.Uri.parse(raw, GLib.UriFlags.NONE).get_host() || '').toLowerCase();
+    } catch {
+        return '';
+    }
 }
 
 function isImageUrl(raw) {
@@ -86,8 +107,19 @@ function queryUrl(base, params) {
     return parts.length > 0 ? `${base}?${parts.join('&')}` : base;
 }
 
+function hasBlockedText(text) {
+    if (!text) return false;
+    const low = String(text).toLowerCase();
+    for (const bad of BLOCKED_TAGS) {
+        if (new RegExp(`\\b${bad.replace(/\s+/g, '\\s+')}\\b`, 'i').test(low))
+            return true;
+    }
+    return false;
+}
+
 function protectItem(item) {
     if (item.rating === Rating.SAFE) return true;
+    if (hasBlockedText(item.title)) return false;
     if (!Array.isArray(item.tags)) return false;
     return !item.tags.some(t => BLOCKED_TAGS.has(String(t).toLowerCase()));
 }
@@ -116,7 +148,7 @@ export function parseWallhaven(v) {
     const raw = String(v?.id ?? '');
     if (!raw || raw.length > 16 || !/^[A-Za-z0-9]+$/.test(raw))
         throw new Error('Geçersiz görsel kimliği');
-    const thumbnail = String(v?.thumbs?.small ?? '');
+    const thumbnail = String(v?.thumbs?.large ?? v?.thumbs?.small ?? '');
     const image = String(v?.path ?? '');
     validateHttpsUrl(thumbnail);
     validateHttpsUrl(image);
@@ -127,19 +159,20 @@ export function parseWallhaven(v) {
     const tags = Array.isArray(v?.tags)
         ? v.tags.slice(0, 128).map(t => String(t?.name ?? '')).filter(Boolean)
         : null;
+    const cat = String(v?.category ?? '');
     return {
         id: `wh:${raw}`,
         provider: 'Wallhaven',
-        title: `Wallhaven · ${raw}`,
+        title: cat ? `Wallhaven · ${cat} · ${raw}` : `Wallhaven · ${raw}`,
         thumbnail,
-        preview_url: String(v?.thumbs?.large ?? ''),
+        preview_url: String(v?.thumbs?.original ?? v?.thumbs?.large ?? ''),
         image,
         landing: `https://wallhaven.cc/w/${raw}`,
         rating,
         tags,
         width: parseDimension(v?.dimension_x),
         height: parseDimension(v?.dimension_y),
-        author: '',
+        author: String(v?.uploader?.username ?? ''),
         license: 'Kaynak görselin haklarını kontrol et',
         local: false,
         created_at: parseDate(v?.created_at),
@@ -157,11 +190,11 @@ export function parseOpenverse(v) {
         : v?.mature === true ? Rating.ADULT : Rating.UNKNOWN;
     const tags = Array.isArray(v?.tags)
         ? v.tags.slice(0, 128).map(t => String(t?.name ?? '')).filter(Boolean)
-        : null;
+        : [];
     return {
         id: `ov:${id}`,
         provider: `Openverse / ${String(v?.source ?? '')}`,
-        title: String(v?.title ?? '').slice(0, 512),
+        title: String(v?.title ?? '').slice(0, 512) || 'Openverse',
         thumbnail,
         preview_url: '',
         image,
@@ -175,6 +208,60 @@ export function parseOpenverse(v) {
         local: false,
         created_at: 0,
     };
+}
+
+export function parseCivitai(v) {
+    const id = Number(v?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz görsel kimliği');
+    const image = String(v?.url ?? '');
+    validateHttpsUrl(image);
+    const clean = image.split('?')[0].split('#')[0].toLowerCase();
+    // Skip video files returned by Civitai
+    if (clean.endsWith('.mp4') || clean.endsWith('.webm') || clean.endsWith('.mov'))
+        throw new Error('Video öğesi atlandı');
+    const level = String(v?.nsfwLevel ?? '').toLowerCase();
+    let rating = Rating.UNKNOWN;
+    if (level === 'none' || level === 'pg') rating = Rating.SAFE;
+    else if (level === 'soft' || level === 'pg13' || level === 'r') rating = Rating.SKETCHY;
+    else if (level === 'mature' || level === 'x' || level === 'xxx') rating = Rating.ADULT;
+    else if (v?.nsfw === false) rating = Rating.SAFE;
+    else if (v?.nsfw === true) rating = Rating.ADULT;
+
+    const prompt = String(v?.meta?.prompt ?? '');
+    if (hasBlockedText(prompt))
+        throw new Error('Engellenen içerik etiketi');
+    const rawTags = prompt
+        .replace(/[()[\]{}<>:0-9.]+/g, ' ')
+        .split(',')
+        .map(s => s.trim().toLowerCase().replace(/\s+/g, ' '))
+        .filter(s => s.length >= 2 && s.length <= 42)
+        .slice(0, 48);
+
+    // Civitai CDN supports width=450 resized thumbnails on image.civitai.com
+    const thumbnail = image.includes('image.civitai.com') && image.includes('/width=')
+        ? image.replace(/\/width=\d+/, '/width=480')
+        : image;
+    const previewUrl = image.includes('image.civitai.com') && image.includes('/width=')
+        ? image.replace(/\/width=\d+/, '/width=1280')
+        : image;
+
+    const w = blankItem('Civitai', `civitai:${id}`);
+    const modelName = String(v?.meta?.Model ?? '').trim();
+    w.title = modelName ? `Civitai · ${modelName}` : `Civitai · ${id}`;
+    w.thumbnail = thumbnail;
+    w.preview_url = previewUrl;
+    w.image = image;
+    w.landing = `https://civitai.com/images/${id}`;
+    w.rating = rating;
+    w.tags = rawTags;
+    w.width = parseDimension(v?.width);
+    w.height = parseDimension(v?.height);
+    w.author = String(v?.username ?? '');
+    w.license = 'Civitai · içerik üreticisinin kullanım koşulları';
+    w.created_at = parseDate(v?.createdAt);
+    if (!protectItem(w))
+        throw new Error('Engellenen içerik etiketi');
+    return w;
 }
 
 export function parseBooru(provider, v) {
@@ -221,6 +308,41 @@ export function parseBooru(provider, v) {
     return w;
 }
 
+export function buildBooruTags(provider, config) {
+    const dan = provider === 'AIBooru';
+    const tagParts = [];
+    const classes = [config.policy.safe, config.policy.sketchy, config.policy.adult];
+    const activeCount = classes.filter(Boolean).length;
+
+    // Rating tag MUST come first on Danbooru-like APIs (2-tag anonymous limit) so it is never truncated.
+    if (activeCount === 1) {
+        const r = config.policy.safe ? (dan ? 'g' : 'safe')
+            : config.policy.sketchy ? (dan ? 's' : 'questionable')
+            : (dan ? 'e' : 'explicit');
+        tagParts.push(`rating:${r}`);
+    } else if (activeCount === 2 && !config.policy.safe) {
+        tagParts.push(dan ? '-rating:g' : '-rating:safe');
+    }
+
+    const qWords = config.query.trim().split(/\s+/).filter(Boolean);
+    if (qWords.length > 0) {
+        for (const w of qWords.slice(0, dan ? 1 : 2)) tagParts.push(w);
+    } else {
+        const topicTerms = selectedTopicQueryTerms(config.policy, 1);
+        if (topicTerms.length > 0)
+            tagParts.push(topicTerms[0].toLowerCase().replace(/\s+/g, '_'));
+    }
+
+    if (!dan || tagParts.length < 2) {
+        if (config.gallery_order === 'newest') tagParts.push(dan ? 'order:id_desc' : 'order:id');
+        else if (config.gallery_order === 'random') tagParts.push('order:random');
+        else if (config.gallery_order === 'source') tagParts.push('order:score');
+    }
+
+    if (dan && tagParts.length > 2) tagParts.length = 2;
+    return tagParts;
+}
+
 function sleepAsync(ms, cancellable) {
     return new Promise((resolve, reject) => {
         if (cancellable?.is_cancelled()) {
@@ -242,18 +364,30 @@ function sleepAsync(ms, cancellable) {
     });
 }
 
-function decodePixbufScaledAsync(bytes, maxDim, cancellable) {
+function yieldIdleAsync(cancellable = null) {
     return new Promise((resolve, reject) => {
         if (cancellable?.is_cancelled()) {
             reject(new Error('İptal edildi'));
             return;
         }
-        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+        GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            if (cancellable?.is_cancelled()) reject(new Error('İptal edildi'));
+            else resolve();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+}
+
+function decodePixbufFromStreamAsync(stream, maxDim, cancellable) {
+    return new Promise((resolve, reject) => {
+        if (cancellable?.is_cancelled()) {
+            reject(new Error('İptal edildi'));
+            return;
+        }
         if (maxDim > 0) {
             GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, maxDim, maxDim, true, cancellable, (_src, res) => {
                 try {
-                    const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(res);
-                    resolve(Gdk.Texture.new_for_pixbuf(pixbuf));
+                    resolve(GdkPixbuf.Pixbuf.new_from_stream_finish(res));
                 } catch (e) {
                     reject(e);
                 }
@@ -261,8 +395,7 @@ function decodePixbufScaledAsync(bytes, maxDim, cancellable) {
         } else {
             GdkPixbuf.Pixbuf.new_from_stream_async(stream, cancellable, (_src, res) => {
                 try {
-                    const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(res);
-                    resolve(Gdk.Texture.new_for_pixbuf(pixbuf));
+                    resolve(GdkPixbuf.Pixbuf.new_from_stream_finish(res));
                 } catch (e) {
                     reject(e);
                 }
@@ -271,15 +404,14 @@ function decodePixbufScaledAsync(bytes, maxDim, cancellable) {
     });
 }
 
-function readLocalFileAsync(uriOrPath, cancellable) {
+function openFileStreamAsync(uriOrPath, cancellable) {
     const file = uriOrPath.startsWith('file://')
         ? Gio.File.new_for_uri(uriOrPath)
         : Gio.File.new_for_path(uriOrPath);
     return new Promise((resolve, reject) => {
-        file.load_bytes_async(cancellable, (_src, res) => {
+        file.read_async(GLib.PRIORITY_DEFAULT, cancellable, (_src, res) => {
             try {
-                const [bytes] = file.load_bytes_finish(res);
-                resolve(bytes);
+                resolve(file.read_finish(res));
             } catch (e) {
                 reject(e);
             }
@@ -287,32 +419,107 @@ function readLocalFileAsync(uriOrPath, cancellable) {
     });
 }
 
+function freedesktopThumbPath(uri, mtime) {
+    if (!uri || !uri.startsWith('file://')) return null;
+    const hash = md5Hex(uri);
+    const base = GLib.build_filenamev([GLib.get_user_cache_dir(), 'thumbnails']);
+    for (const sizeDir of ['large', 'x-large', 'normal']) {
+        const candidate = GLib.build_filenamev([base, sizeDir, `${hash}.png`]);
+        if (GLib.file_test(candidate, GLib.FileTest.IS_REGULAR)) {
+            if (!mtime) return candidate;
+            try {
+                const info = Gio.File.new_for_path(candidate).query_info('time::modified', Gio.FileQueryInfoFlags.NONE, null);
+                const thumbMtime = info.get_modification_date_time()?.to_unix() ?? 0;
+                if (thumbMtime >= mtime) return candidate;
+            } catch {
+                return candidate;
+            }
+        }
+    }
+    return null;
+}
+
+function encodeScaledThumbBuffer(pixbuf) {
+    try {
+        if (pixbuf.get_has_alpha()) {
+            const [ok, buf] = pixbuf.save_to_bufferv('png', [], []);
+            if (ok && buf?.length > 0) return {ext: 'png', buf};
+        }
+        const [ok, buf] = pixbuf.save_to_bufferv('jpeg', ['quality'], ['86']);
+        if (ok && buf?.length > 0) return {ext: 'jpg', buf};
+    } catch {}
+    return null;
+}
+
+function deterministicHash(str, seed = 1) {
+    let h = (seed ^ 0x811c9dc5) >>> 0;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h;
+}
+
 export class GalleryEngine {
-    constructor() {
+    constructor(cacheMib = 256) {
         this._session = new Soup.Session({
-            max_conns: 32,
-            max_conns_per_host: 8,
-            timeout: 22,
-            user_agent: 'Duvar/0.7.1 (GNOME Shell Extension; +https://github.com/mo4tal/duvar)',
+            max_conns: 24,
+            max_conns_per_host: 6,
+            timeout: 20,
+            user_agent: `Duvar/${APP_VERSION} (GNOME Shell Extension; +https://github.com/mo4tal/duvar)`,
         });
+        this._cacheMib = cacheMib;
         this._wallhavenNextMs = 0;
+        this._hostCooldowns = new Map();
+        this._searchCache = new Map();
         this._lru = new Map();
         this._thumbQueue = [];
-        this._thumbInFlight = 0;
-        this._thumbPending = new Map();
+        this._thumbNetInFlight = 0;
+        this._decodeInFlight = 0;
+        this._decodeWaiters = [];
+        this._thumbPending = new Map(); // id -> {promise, callers, innerCancel}
+        this._origPending = new Map();
+        this._localScanCache = null; // {root, scannedAt, files}
+        this._localDimIndex = null;
+        this._localDimLoadPromise = null;
         this._destroyed = false;
+    }
+
+    setCacheLimit(mib) {
+        this._cacheMib = Math.max(32, Math.min(1024, Number(mib) || 256));
+    }
+
+    clearSearchCache() {
+        this._searchCache.clear();
+        this._localScanCache = null;
+    }
+
+    invalidateLocalIndex() {
+        this._localScanCache = null;
+    }
+
+    clearLru() {
+        this._lru.clear();
     }
 
     destroy() {
         this._destroyed = true;
+        cancelPendingLocalIndexSave();
         this._session.abort();
         for (const task of this._thumbQueue) {
-            task.cancellable?.cancel();
+            task.innerCancel?.cancel();
             task.reject(new Error('Kapatıldı'));
         }
         this._thumbQueue = [];
+        for (const pending of this._thumbPending.values())
+            pending.innerCancel?.cancel();
         this._thumbPending.clear();
+        for (const pending of this._origPending.values())
+            pending.innerCancel?.cancel();
+        this._origPending.clear();
+        this._decodeWaiters = [];
         this._lru.clear();
+        this._searchCache.clear();
     }
 
     getCachedTexture(id) {
@@ -332,8 +539,58 @@ export class GalleryEngine {
         }
     }
 
+    _acquireDecodeSlot(cancellable) {
+        if (this._destroyed || cancellable?.is_cancelled())
+            return Promise.reject(new Error('İptal edildi'));
+        if (this._decodeInFlight < MAX_CONCURRENT_DECODE) {
+            this._decodeInFlight++;
+            return Promise.resolve();
+        }
+        return new Promise((resolve, reject) => {
+            const waiter = {resolve, reject, cancellable};
+            if (cancellable) {
+                waiter.cid = cancellable.connect(() => {
+                    const idx = this._decodeWaiters.indexOf(waiter);
+                    if (idx >= 0) this._decodeWaiters.splice(idx, 1);
+                    reject(new Error('İptal edildi'));
+                });
+            }
+            // LIFO decode priority so currently visible items decode first
+            this._decodeWaiters.push(waiter);
+        });
+    }
+
+    _releaseDecodeSlot() {
+        this._decodeInFlight = Math.max(0, this._decodeInFlight - 1);
+        while (!this._destroyed && this._decodeInFlight < MAX_CONCURRENT_DECODE && this._decodeWaiters.length > 0) {
+            const w = this._decodeWaiters.pop();
+            if (w.cid && w.cancellable && !w.cancellable.is_cancelled()) {
+                try { w.cancellable.disconnect(w.cid); } catch {}
+            }
+            if (w.cancellable?.is_cancelled()) continue;
+            this._decodeInFlight++;
+            w.resolve();
+        }
+    }
+
+    async _decodePixbufBounded(stream, maxDim, cancellable) {
+        await this._acquireDecodeSlot(cancellable);
+        try {
+            return await decodePixbufFromStreamAsync(stream, maxDim, cancellable);
+        } finally {
+            try { stream.close_async(GLib.PRIORITY_LOW, null, () => {}); } catch {}
+            this._releaseDecodeSlot();
+        }
+    }
+
     fetchBytes(url, maxBytes, cancellable) {
         validateHttpsUrl(url);
+        const host = urlHost(url);
+        const until = this._hostCooldowns.get(host) || 0;
+        if (until > Date.now()) {
+            const waitSec = Math.ceil((until - Date.now()) / 1000);
+            return Promise.reject(new Error(`Hız sınırı (${host}) — ${waitSec}s bekle`));
+        }
         return new Promise((resolve, reject) => {
             if (this._destroyed || cancellable?.is_cancelled()) {
                 reject(new Error('İptal edildi'));
@@ -344,6 +601,18 @@ export class GalleryEngine {
                 try {
                     const bytes = this._session.send_and_read_finish(res);
                     const status = msg.get_status();
+                    if (status === 429) {
+                        const retryRaw = msg.get_response_headers()?.get_one('Retry-After');
+                        const retrySec = Math.max(3, Math.min(60, parseInt(retryRaw || '12', 10) || 12));
+                        this._hostCooldowns.set(host, Date.now() + retrySec * 1000);
+                        reject(new Error(`HTTP 429 (${retrySec}s)`));
+                        return;
+                    }
+                    if (status >= 500) {
+                        this._hostCooldowns.set(host, Date.now() + 6000);
+                        reject(new Error(`HTTP ${status}`));
+                        return;
+                    }
                     if (status < 200 || status >= 300) {
                         reject(new Error(`HTTP ${status}`));
                         return;
@@ -375,107 +644,249 @@ export class GalleryEngine {
         const now = Date.now();
         if (now < this._wallhavenNextMs)
             await sleepAsync(this._wallhavenNextMs - now, cancellable);
-        this._wallhavenNextMs = Date.now() + 1450;
+        this._wallhavenNextMs = Date.now() + 1400;
         return this.fetchJson(url, cancellable);
     }
 
-    // LIFO priority thumbnail loader with unbind cancellation and disk + LRU cache
+    async fetchWallhavenTags(item, apiKey, cancellable) {
+        if (!item?.id?.startsWith('wh:')) return item?.tags ?? [];
+        if (Array.isArray(item.tags)) return item.tags;
+        const rawId = item.id.slice(3);
+        const url = queryUrl(`https://wallhaven.cc/api/v1/w/${rawId}`, apiKey ? {apikey: apiKey} : {});
+        const detail = await this._wallhavenJson(url, cancellable);
+        const tags = Array.isArray(detail?.data?.tags)
+            ? detail.data.tags.map(t => String(t?.name ?? '')).filter(Boolean)
+            : [];
+        item.tags = tags;
+        if (!item.author && detail?.data?.uploader?.username)
+            item.author = String(detail.data.uploader.username);
+        return tags;
+    }
+
+    _thumbCacheKey(item) {
+        return item.local
+            ? `${item.id}:${item.created_at || 0}:${item.bytes || 0}`
+            : item.id;
+    }
+
+    // Deduplicated LIFO priority thumbnail loader with scaled async disk cache (remote + local)
     loadThumbnail(item, cancellable) {
         const hit = this.getCachedTexture(item.id);
         if (hit) return Promise.resolve(hit);
+        if (this._destroyed || cancellable?.is_cancelled())
+            return Promise.reject(new Error('İptal edildi'));
+
+        let entry = this._thumbPending.get(item.id);
+        if (!entry) {
+            const innerCancel = new Gio.Cancellable();
+            entry = {callers: 0, innerCancel, promise: null};
+            entry.promise = new Promise((resolve, reject) => {
+                const task = {item, innerCancel, resolve, reject};
+                this._thumbQueue.push(task);
+                this._pumpThumbs();
+            }).finally(() => {
+                if (this._thumbPending.get(item.id) === entry)
+                    this._thumbPending.delete(item.id);
+            });
+            this._thumbPending.set(item.id, entry);
+        }
+
+        entry.callers++;
         return new Promise((resolve, reject) => {
-            if (this._destroyed || cancellable?.is_cancelled()) {
-                reject(new Error('İptal edildi'));
-                return;
-            }
-            const task = {item, cancellable, resolve, reject};
+            let settled = false;
+            let cid = 0;
+            const cleanupCaller = () => {
+                if (cid && cancellable) {
+                    const idToDisconnect = cid;
+                    cid = 0;
+                    if (!cancellable.is_cancelled()) {
+                        try { cancellable.disconnect(idToDisconnect); } catch {}
+                    }
+                }
+            };
             if (cancellable) {
-                cancellable.connect(() => {
-                    const idx = this._thumbQueue.indexOf(task);
-                    if (idx >= 0) this._thumbQueue.splice(idx, 1);
+                cid = cancellable.connect(() => {
+                    if (settled) return;
+                    settled = true;
+                    // Never call cancellable.disconnect() inside its own 'cancelled' callback (GLib mutex deadlock!)
+                    cid = 0;
+                    entry.callers--;
+                    if (entry.callers <= 0) {
+                        entry.innerCancel.cancel();
+                        const idx = this._thumbQueue.findIndex(t => t.innerCancel === entry.innerCancel);
+                        if (idx >= 0) {
+                            const [removed] = this._thumbQueue.splice(idx, 1);
+                            removed.reject(new Error('İptal edildi'));
+                        }
+                    }
                     reject(new Error('İptal edildi'));
                 });
             }
-            // LIFO: push to end, pop from end so newest visible cards load first
-            this._thumbQueue.push(task);
-            this._pumpThumbs();
+            entry.promise.then(tex => {
+                if (settled) return;
+                settled = true;
+                cleanupCaller();
+                resolve(tex);
+            }).catch(err => {
+                if (settled) return;
+                settled = true;
+                cleanupCaller();
+                reject(err);
+            });
         });
     }
 
     _pumpThumbs() {
-        while (!this._destroyed && this._thumbInFlight < MAX_CONCURRENT_THUMBS && this._thumbQueue.length > 0) {
+        while (!this._destroyed && this._thumbNetInFlight < MAX_CONCURRENT_NET && this._thumbQueue.length > 0) {
             const task = this._thumbQueue.pop();
-            if (task.cancellable?.is_cancelled()) continue;
-            this._thumbInFlight++;
+            if (task.innerCancel?.is_cancelled()) {
+                task.reject(new Error('İptal edildi'));
+                continue;
+            }
+            this._thumbNetInFlight++;
             this._runThumbTask(task)
                 .then(tex => task.resolve(tex))
                 .catch(err => task.reject(err))
                 .finally(() => {
-                    this._thumbInFlight--;
+                    this._thumbNetInFlight--;
                     this._pumpThumbs();
                 });
         }
     }
 
     async _runThumbTask(task) {
-        const {item, cancellable} = task;
+        const {item, innerCancel} = task;
         const cached = this.getCachedTexture(item.id);
         if (cached) return cached;
-        const diskPath = GLib.build_filenamev([thumbsCacheDir(), `${sha256Hex(item.id)}.img`]);
-        let bytes;
-        if (GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR)) {
-            bytes = await readLocalFileAsync(diskPath, cancellable);
-        } else if (item.local || item.thumbnail.startsWith('file://')) {
-            bytes = await readLocalFileAsync(item.thumbnail, cancellable);
-        } else {
-            bytes = await this.fetchBytes(item.thumbnail, 8 * 1024 * 1024, cancellable);
+
+        const keyHash = sha256Hex(this._thumbCacheKey(item));
+        const jpgPath = GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.jpg`]);
+        const pngPath = GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.png`]);
+        const legacyPath = GLib.build_filenamev([thumbsCacheDir(), `${sha256Hex(item.id)}.img`]);
+
+        // 1. Check our fast pre-scaled disk thumbnail cache first (both remote & local!)
+        const existingDisk = GLib.file_test(jpgPath, GLib.FileTest.IS_REGULAR) ? jpgPath
+            : GLib.file_test(pngPath, GLib.FileTest.IS_REGULAR) ? pngPath
+            : GLib.file_test(legacyPath, GLib.FileTest.IS_REGULAR) ? legacyPath : null;
+
+        if (existingDisk) {
             try {
-                ensureDir(thumbsCacheDir(), 0o700);
-                writeFileAtomic(diskPath, bytes.get_data(), 0o600);
-                markCacheEntry(diskPath, item.rating);
-                trimCache(256, false);
-            } catch {}
+                const stream = await openFileStreamAsync(existingDisk, innerCancel);
+                const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+                const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
+                this._putLru(item.id, tex);
+                return tex;
+            } catch {
+                // Corrupt cache entry: fall through and regenerate
+            }
         }
-        const tex = await decodePixbufScaledAsync(bytes, 420, cancellable);
+
+        // 2. Local image: check Freedesktop standard thumbnail cache (~/.cache/thumbnails/large/)
+        if (item.local || item.thumbnail.startsWith('file://')) {
+            const fdThumb = freedesktopThumbPath(item.thumbnail, item.created_at);
+            if (fdThumb) {
+                try {
+                    const stream = await openFileStreamAsync(fdThumb, innerCancel);
+                    const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+                    const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
+                    this._putLru(item.id, tex);
+                    return tex;
+                } catch {}
+            }
+            // Stream-decode directly from disk without copying 25MB into JS memory
+            const stream = await openFileStreamAsync(item.thumbnail, innerCancel);
+            const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+            const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
+            this._putLru(item.id, tex);
+            this._persistScaledThumbAsync(keyHash, pixbuf, item.rating);
+            return tex;
+        }
+
+        // 3. Remote image: fetch thumbnail, decode scaled, persist compact scaled thumbnail asynchronously
+        const bytes = await this.fetchBytes(item.thumbnail, 10 * 1024 * 1024, innerCancel);
+        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+        const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+        const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
         this._putLru(item.id, tex);
+        this._persistScaledThumbAsync(keyHash, pixbuf, item.rating);
         return tex;
     }
 
+    _persistScaledThumbAsync(keyHash, pixbuf, rating) {
+        if (this._destroyed) return;
+        GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            if (this._destroyed) return GLib.SOURCE_REMOVE;
+            const encoded = encodeScaledThumbBuffer(pixbuf);
+            if (!encoded) return GLib.SOURCE_REMOVE;
+            const dest = GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.${encoded.ext}`]);
+            writeFileAsync(dest, encoded.buf).then(sz => {
+                recordCacheWrite(sz);
+                markCacheEntry(dest, rating);
+                trimCacheAsync(this._cacheMib, false).catch(() => {});
+            }).catch(() => {});
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    async loadPreview(item, cancellable) {
+        if (!item?.preview_url || item.preview_url === item.image || item.local || item.preview_url.startsWith('file://'))
+            return null;
+        try {
+            const bytes = await this.fetchBytes(item.preview_url, 16 * 1024 * 1024, cancellable);
+            const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+            const pixbuf = await this._decodePixbufBounded(stream, 1600, cancellable);
+            return Gdk.Texture.new_for_pixbuf(pixbuf);
+        } catch {
+            return null;
+        }
+    }
+
     async loadOriginal(item, cancellable) {
-        const diskPath = GLib.build_filenamev([originalsCacheDir(), `${sha256Hex(item.id)}.img`]);
-        let bytes;
         if (item.local || item.image.startsWith('file://')) {
-            bytes = await readLocalFileAsync(item.image, cancellable);
-        } else if (GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR)) {
-            bytes = await readLocalFileAsync(diskPath, cancellable);
-        } else {
-            bytes = await this.fetchBytes(item.image, 64 * 1024 * 1024, cancellable);
+            const stream = await openFileStreamAsync(item.image, cancellable);
+            const pixbuf = await this._decodePixbufBounded(stream, 0, cancellable);
+            return Gdk.Texture.new_for_pixbuf(pixbuf);
+        }
+
+        const diskPath = GLib.build_filenamev([originalsCacheDir(), `${sha256Hex(item.id)}.img`]);
+        if (GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR)) {
             try {
-                ensureDir(originalsCacheDir(), 0o700);
-                writeFileAtomic(diskPath, bytes.get_data(), 0o600);
-                markCacheEntry(diskPath, item.rating);
-                trimCache(256, false);
+                const stream = await openFileStreamAsync(diskPath, cancellable);
+                const pixbuf = await this._decodePixbufBounded(stream, 0, cancellable);
+                return Gdk.Texture.new_for_pixbuf(pixbuf);
             } catch {}
         }
-        return decodePixbufScaledAsync(bytes, 0, cancellable);
+
+        const bytes = await this.fetchBytes(item.image, 64 * 1024 * 1024, cancellable);
+        // Save asynchronously in background (never blocks lightbox display!)
+        writeFileAsync(diskPath, bytes).then(sz => {
+            recordCacheWrite(sz);
+            markCacheEntry(diskPath, item.rating);
+            trimCacheAsync(this._cacheMib, false).catch(() => {});
+        }).catch(() => {});
+
+        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+        const pixbuf = await this._decodePixbufBounded(stream, 0, cancellable);
+        return Gdk.Texture.new_for_pixbuf(pixbuf);
     }
 
     async downloadWallpaper(item, directory, cancellable) {
         const dir = directory && directory.startsWith('/') ? directory : defaultDownloadDir();
         ensureDir(dir, 0o755);
         let bytes;
-        if (item.local || item.image.startsWith('file://'))
-            bytes = await readLocalFileAsync(item.image, cancellable);
-        else
-            bytes = await this.fetchBytes(item.image, 64 * 1024 * 1024, cancellable);
+        if (item.local || item.image.startsWith('file://')) {
+            bytes = await readFileBytesAsync(item.image, cancellable);
+        } else {
+            const diskPath = GLib.build_filenamev([originalsCacheDir(), `${sha256Hex(item.id)}.img`]);
+            if (GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR))
+                bytes = await readFileBytesAsync(diskPath, cancellable);
+            else
+                bytes = await this.fetchBytes(item.image, 64 * 1024 * 1024, cancellable);
+        }
 
         // Verify actual pixels before saving to disk
         const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
-        const pixbuf = await new Promise((resolve, reject) => {
-            GdkPixbuf.Pixbuf.new_from_stream_async(stream, cancellable, (_s, res) => {
-                try { resolve(GdkPixbuf.Pixbuf.new_from_stream_finish(res)); } catch (e) { reject(e); }
-            });
-        });
+        const pixbuf = await decodePixbufFromStreamAsync(stream, 0, cancellable);
         const width = pixbuf.get_width();
         const height = pixbuf.get_height();
         if (width <= 0 || height <= 0)
@@ -504,88 +915,149 @@ export class GalleryEngine {
         };
     }
 
-    // All 12 wallpaper providers
+    _searchCacheKey(provider, config, page, hasKey) {
+        return JSON.stringify([
+            provider, page, config.query, config.gallery_order, config.sort,
+            config.wallhaven_top_range, config.categories, config.local_directory,
+            hasKey, config.policy,
+        ]);
+    }
+
+    // All 13 wallpaper providers with 3-min RAM TTL search cache
     async search(provider, config, page, apiKey, cancellable) {
+        const useCache = config.gallery_order !== 'random' && provider !== 'Yerel';
+        const cacheKey = useCache ? this._searchCacheKey(provider, config, page, Boolean(apiKey)) : null;
+        if (cacheKey && this._searchCache.has(cacheKey)) {
+            const hit = this._searchCache.get(cacheKey);
+            if (Date.now() - hit.ts < SEARCH_CACHE_TTL_MS)
+                return hit.batch;
+            this._searchCache.delete(cacheKey);
+        }
+
+        let batch;
         switch (provider) {
-        case 'Wallhaven': return this._searchWallhaven(config, page, apiKey, cancellable);
-        case 'Openverse': return this._searchOpenverse(config, page, cancellable);
-        case 'NASA': return this._searchNasa(config, page, cancellable);
-        case 'Bing': return this._searchBing(config, page, cancellable);
-        case 'Commons': return this._searchCommons(config, page, cancellable);
-        case 'Yande.re': return this._searchBooru('Yande.re', config, page, cancellable);
-        case 'AIBooru': return this._searchBooru('AIBooru', config, page, cancellable);
-        case 'NekosAPI': return this._searchNekos(config, page, cancellable);
-        case 'V&A': return this._searchVam(config, page, cancellable);
-        case 'Cleveland': return this._searchCleveland(config, page, cancellable);
-        case 'The Met': return this._searchMet(config, page, cancellable);
-        case 'Yerel': return this._searchLocal(config, page, cancellable);
+        case 'Wallhaven': batch = await this._searchWallhaven(config, page, apiKey, cancellable); break;
+        case 'Openverse': batch = await this._searchOpenverse(config, page, cancellable); break;
+        case 'NASA': batch = await this._searchNasa(config, page, cancellable); break;
+        case 'Bing': batch = await this._searchBing(config, page, cancellable); break;
+        case 'Commons': batch = await this._searchCommons(config, page, cancellable); break;
+        case 'Civitai': batch = await this._searchCivitai(config, page, cancellable); break;
+        case 'Yande.re': batch = await this._searchBooru('Yande.re', config, page, cancellable); break;
+        case 'AIBooru': batch = await this._searchBooru('AIBooru', config, page, cancellable); break;
+        case 'NekosAPI': batch = await this._searchNekos(config, page, cancellable); break;
+        case 'V&A': batch = await this._searchVam(config, page, cancellable); break;
+        case 'Cleveland': batch = await this._searchCleveland(config, page, cancellable); break;
+        case 'The Met': batch = await this._searchMet(config, page, cancellable); break;
+        case 'Yerel': batch = await this._searchLocal(config, page, cancellable); break;
         default: throw new Error(`Bilinmeyen kaynak: ${provider}`);
         }
+
+        if (cacheKey && batch) {
+            this._searchCache.set(cacheKey, {ts: Date.now(), batch});
+            while (this._searchCache.size > MAX_SEARCH_CACHE) {
+                const oldest = this._searchCache.keys().next().value;
+                this._searchCache.delete(oldest);
+            }
+        }
+        return batch;
     }
 
     async _searchWallhaven(config, page, apiKey, cancellable) {
-        const purity = wallhavenPurity(config.policy);
-        if (!config.categories.some(Boolean) || purity === '000')
+        const hasKey = Boolean(apiKey && apiKey.trim().length > 0);
+        const adultWantedWithoutKey = Boolean(config.policy.adult && !hasKey);
+        const purity = wallhavenPurity(config.policy, hasKey);
+
+        if (!config.categories.some(Boolean))
             return {items: [], rejected: 0, hasMore: false};
-        if (config.policy.adult && !apiKey)
-            throw new Error('Wallhaven yetişkin içeriği için API anahtarı gerekiyor; anahtarı Kaynaklar bölümüne ekle.');
+
+        if (purity === '000') {
+            return {
+                items: [],
+                rejected: 0,
+                hasMore: false,
+                notice: adultWantedWithoutKey ? 'wallhaven_key_needed' : null,
+            };
+        }
+
         const whSort = config.gallery_order === 'newest' ? 'date_added'
             : config.gallery_order === 'random' ? 'random'
             : config.sort;
+
         const qParts = [];
         if (config.query.trim()) qParts.push(config.query.trim());
-        if (config.policy.include_enabled && config.policy.all_included) {
-            for (const term of parseTerms(config.policy.include_tags)) qParts.push(`+"${term}"`);
+
+        const topicTerms = selectedTopicQueryTerms(config.policy, 3);
+        const sentTopicsServerSide = topicTerms.length > 0;
+        if (sentTopicsServerSide) {
+            // Wallhaven supports space-separated OR/AND terms; quote multi-word terms cleanly
+            qParts.push(topicTerms.map(t => (t.includes(' ') ? `"${t}"` : t)).join(' '));
         }
-        if (config.policy.exclude_enabled) {
-            for (const term of parseTerms(config.policy.exclude_tags)) qParts.push(`-"${term}"`);
+
+        const incTerms = parseTerms(config.policy.include_tags);
+        const excTerms = parseTerms(config.policy.exclude_tags);
+        let sentTagsServerSide = false;
+        if (config.policy.include_enabled && incTerms.size > 0) {
+            for (const term of incTerms)
+                qParts.push(config.policy.all_included ? `+"${term}"` : `"${term}"`);
+            sentTagsServerSide = true;
         }
+        if (config.policy.exclude_enabled && excTerms.size > 0) {
+            for (const term of excTerms) qParts.push(`-"${term}"`);
+            sentTagsServerSide = true;
+        }
+
         const params = {
             purity,
             categories: config.categories.map(x => (x ? '1' : '0')).join(''),
             sorting: whSort,
             page,
         };
+        if (whSort === 'toplist')
+            params.topRange = config.wallhaven_top_range || '1M';
         if (config.policy.minimum_width > 0 || config.policy.minimum_height > 0)
             params.atleast = `${Math.max(1, config.policy.minimum_width)}x${Math.max(1, config.policy.minimum_height)}`;
         if (config.policy.orientation === 'landscape') params.ratios = 'landscape';
         else if (config.policy.orientation === 'portrait') params.ratios = 'portrait';
         else if (config.policy.orientation === 'square') params.ratios = '1x1';
         if (qParts.length > 0) params.q = qParts.join(' ');
-        if (apiKey) params.apikey = apiKey;
+        if (hasKey) params.apikey = apiKey.trim();
 
         const data = await this._wallhavenJson(queryUrl('https://wallhaven.cc/api/v1/search', params), cancellable);
         const entries = Array.isArray(data?.data) ? data.data : [];
         const items = [];
         let rejected = 0;
-        const needTags = policyNeedsTags(config.policy);
         for (const entry of entries.slice(0, 24)) {
             if (cancellable?.is_cancelled()) break;
             let item;
             try { item = parseWallhaven(entry); } catch { continue; }
             const catIdx = entry.category === 'general' ? 0 : entry.category === 'anime' ? 1 : entry.category === 'people' ? 2 : -1;
             if (catIdx < 0 || !config.categories[catIdx]) continue;
-            if (needTags && !item.tags) {
-                try {
-                    const detailUrl = queryUrl(`https://wallhaven.cc/api/v1/w/${item.id.slice(3)}`, apiKey ? {apikey: apiKey} : {});
-                    const detail = await this._wallhavenJson(detailUrl, cancellable);
-                    item.tags = Array.isArray(detail?.data?.tags)
-                        ? detail.data.tags.map(t => String(t?.name ?? '')).filter(Boolean)
-                        : [];
-                } catch { continue; }
-            }
+            if (sentTopicsServerSide) item._serverMatchedTopics = true;
+            if (sentTagsServerSide) item._serverMatchedTags = true;
             if (policyAccepts(config.policy, item)) items.push(item);
             else rejected++;
         }
         const lastPage = Number(data?.meta?.last_page);
-        return {items, rejected, hasMore: Number.isFinite(lastPage) ? page < lastPage : entries.length === 24};
+        return {
+            items,
+            rejected,
+            hasMore: Number.isFinite(lastPage) ? page < lastPage : entries.length === 24,
+            notice: adultWantedWithoutKey ? 'wallhaven_key_needed' : null,
+        };
     }
 
     async _searchOpenverse(config, page, cancellable) {
-        if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
+        if (!config.policy.safe && !config.policy.adult)
+            return {items: [], rejected: 0, hasMore: false};
+
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const onlySensitive = !config.policy.safe && (config.policy.adult || config.policy.sketchy);
+        const q = config.query.trim() ||
+            (topicTerms.length > 0 ? topicTerms.join(' ') : (onlySensitive ? 'portrait photography' : 'landscape'));
+
         const params = {
-            q: config.query.trim() || 'landscape',
-            mature: 'false',
+            q,
+            mature: (config.policy.adult || config.policy.sketchy) ? 'true' : 'false',
             page_size: 20,
             page,
         };
@@ -599,9 +1071,13 @@ export class GalleryEngine {
         const list = Array.isArray(data?.results) ? data.results : [];
         const parsed = [];
         for (const v of list.slice(0, 24)) {
-            try { parsed.push(parseOpenverse(v)); } catch {}
+            try {
+                const item = parseOpenverse(v);
+                if (topicTerms.length > 0) item._serverMatchedTopics = true;
+                parsed.push(item);
+            } catch {}
         }
-        const items = parsed.filter(w => w.rating !== Rating.ADULT && policyAccepts(config.policy, w));
+        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
         const pageCount = Number(data?.page_count);
         return {
             items,
@@ -610,23 +1086,52 @@ export class GalleryEngine {
         };
     }
 
+    async _searchCivitai(config, page, cancellable) {
+        if (!config.policy.safe && !config.policy.sketchy && !config.policy.adult)
+            return {items: [], rejected: 0, hasMore: false};
+        const params = {
+            limit: 24,
+            page,
+            sort: config.gallery_order === 'newest' ? 'Newest' : 'Most Reactions',
+        };
+        if (config.policy.safe && !config.policy.sketchy && !config.policy.adult)
+            params.nsfw = 'None';
+        else if (!config.policy.safe && config.policy.sketchy && !config.policy.adult)
+            params.nsfw = 'Soft';
+        else if (!config.policy.safe && !config.policy.sketchy && config.policy.adult)
+            params.nsfw = 'X';
+        else if (!config.policy.safe && (config.policy.sketchy || config.policy.adult))
+            params.nsfw = 'true';
+
+        const data = await this.fetchJson(queryUrl('https://civitai.com/api/v1/images', params), cancellable);
+        const list = Array.isArray(data?.items) ? data.items : [];
+        const needle = config.query.trim().toLowerCase();
+        const parsed = [];
+        for (const v of list.slice(0, 24)) {
+            try {
+                const item = parseCivitai(v);
+                if (needle) {
+                    const hay = `${item.title} ${(item.tags || []).join(' ')} ${item.author}`.toLowerCase();
+                    if (!hay.includes(needle)) continue;
+                }
+                parsed.push(item);
+            } catch {}
+        }
+        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
+        const nextPage = data?.metadata?.nextPage;
+        return {
+            items,
+            rejected: parsed.length - items.length,
+            hasMore: Boolean(nextPage) || list.length >= 24,
+        };
+    }
+
     async _searchBooru(provider, config, page, cancellable) {
         if (!config.policy.safe && !config.policy.sketchy && !config.policy.adult)
             return {items: [], rejected: 0, hasMore: false};
         const dan = provider === 'AIBooru';
         const host = dan ? 'https://aibooru.online/posts.json' : 'https://yande.re/post.json';
-        const tagParts = config.query.trim().split(/\s+/).filter(Boolean).slice(0, 2);
-        if (config.gallery_order === 'newest') tagParts.push(dan ? 'order:id_desc' : 'order:id');
-        else if (config.gallery_order === 'random') tagParts.push('order:random');
-        else if (config.gallery_order === 'source') tagParts.push('order:score');
-        const classes = [config.policy.safe, config.policy.sketchy, config.policy.adult];
-        if (classes.filter(Boolean).length === 1) {
-            const r = config.policy.safe ? (dan ? 'g' : 'safe')
-                : config.policy.sketchy ? (dan ? 's' : 'questionable')
-                : (dan ? 'e' : 'explicit');
-            tagParts.push(`rating:${r}`);
-        }
-        if (dan && tagParts.length > 2) tagParts.length = 2;
+        const tagParts = buildBooruTags(provider, config);
         const data = await this.fetchJson(queryUrl(host, {limit: 24, tags: tagParts.join(' '), page}), cancellable);
         const list = Array.isArray(data) ? data : [];
         const parsed = [];
@@ -643,8 +1148,10 @@ export class GalleryEngine {
         if (config.policy.sketchy) ratings.push('suggestive', 'borderline');
         if (config.policy.adult) ratings.push('explicit');
         if (ratings.length === 0) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 1);
         const params = {limit: 24, offset: (page - 1) * 24, rating: ratings.join(',')};
-        if (config.query.trim()) params.tags = config.query.trim();
+        const q = config.query.trim() || (topicTerms[0] || '');
+        if (q) params.tags = q;
         const data = await this.fetchJson(queryUrl('https://api.nekosapi.com/v4/images', params), cancellable);
         const list = Array.isArray(data?.items) ? data.items : [];
         const parsed = [];
@@ -657,7 +1164,7 @@ export class GalleryEngine {
             w.preview_url = isImageUrl(sample) ? sample : w.image;
             const r = String(v.rating ?? '');
             w.rating = r === 'safe' ? Rating.SAFE : (r === 'suggestive' || r === 'borderline') ? Rating.SKETCHY : r === 'explicit' ? Rating.ADULT : Rating.UNKNOWN;
-            w.tags = Array.isArray(v.tags) ? v.tags.map(String) : null;
+            w.tags = Array.isArray(v.tags) ? v.tags.map(String) : [];
             w.author = String(v.artist_name ?? '');
             w.landing = String(v.source_url ?? '');
             w.width = parseDimension(v.width);
@@ -671,8 +1178,10 @@ export class GalleryEngine {
 
     async _searchNasa(config, page, cancellable) {
         if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const q = config.query.trim() || (topicTerms.length > 0 ? topicTerms.join(' ') : 'nebula');
         const data = await this.fetchJson(queryUrl('https://images-api.nasa.gov/search', {
-            q: config.query.trim() || 'nebula',
+            q,
             media_type: 'image',
             page_size: 24,
             page,
@@ -687,7 +1196,7 @@ export class GalleryEngine {
             w.title = String(d.title ?? 'NASA');
             w.created_at = parseDate(d.date_created);
             w.rating = Rating.SAFE;
-            w.tags = Array.isArray(d.keywords) ? d.keywords.map(String) : null;
+            w.tags = Array.isArray(d.keywords) ? d.keywords.map(String) : [];
             w.author = String(d.secondary_creator ?? '');
             w.license = 'NASA kaynak kredisi; üçüncü taraf hakları ayrıca kontrol edilmeli';
             w.landing = `https://images.nasa.gov/details/${id}`;
@@ -703,6 +1212,7 @@ export class GalleryEngine {
                 const med = v.links.find(x => x.width === 1280);
                 w.preview_url = med ? String(med.href ?? '') : w.image;
             }
+            if (topicTerms.length > 0) w._serverMatchedTopics = true;
             if (isImageUrl(w.image) && isImageUrl(w.thumbnail)) parsed.push(w);
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
@@ -743,11 +1253,15 @@ export class GalleryEngine {
 
     async _searchCommons(config, page, cancellable) {
         if (!config.policy.unknown) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const onlySensitive = !config.policy.safe && (config.policy.adult || config.policy.sketchy);
+        const term = config.query.trim() ||
+            (topicTerms.length > 0 ? topicTerms.join(' ') : (onlySensitive ? 'artistic portrait photography' : 'landscape'));
         const data = await this.fetchJson(queryUrl('https://commons.wikimedia.org/w/api.php', {
             action: 'query',
             format: 'json',
             generator: 'search',
-            gsrsearch: `${config.query.trim() || 'landscape'} filetype:bitmap`,
+            gsrsearch: `${term} filetype:bitmap`,
             gsrnamespace: 6,
             gsrlimit: 24,
             gsroffset: (page - 1) * 24,
@@ -772,6 +1286,7 @@ export class GalleryEngine {
             w.author = stripHtml(info?.extmetadata?.Artist?.value ?? '');
             w.license = String(info?.extmetadata?.LicenseShortName?.value ?? '');
             w.tags = String(info?.extmetadata?.Categories?.value ?? '').split('|').filter(Boolean);
+            if (topicTerms.length > 0) w._serverMatchedTopics = true;
             try {
                 validateHttpsUrl(w.image);
                 validateHttpsUrl(w.thumbnail);
@@ -784,10 +1299,12 @@ export class GalleryEngine {
 
     async _searchCleveland(config, page, cancellable) {
         if (!config.policy.unknown) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const q = config.query.trim() || (topicTerms.length > 0 ? topicTerms.join(' ') : 'landscape');
         const data = await this.fetchJson(queryUrl('https://openaccess-api.clevelandart.org/api/artworks/', {
             has_image: 1,
             cc0: 1,
-            search: config.query.trim() || 'landscape',
+            search: q,
             limit: 12,
             skip: (page - 1) * 12,
         }), cancellable);
@@ -808,6 +1325,7 @@ export class GalleryEngine {
             w.license = 'CC0 · Cleveland Museum of Art';
             w.author = Array.isArray(v.creators) ? v.creators.map(c => String(c.description ?? '')).filter(Boolean).join(', ') : '';
             w.tags = [String(v.type ?? ''), String(v.technique ?? ''), 'art'].filter(Boolean);
+            if (topicTerms.length > 0) w._serverMatchedTopics = true;
             if (isImageUrl(w.image) && isImageUrl(w.thumbnail)) parsed.push(w);
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
@@ -817,10 +1335,12 @@ export class GalleryEngine {
 
     async _searchMet(config, page, cancellable) {
         if (!config.policy.unknown) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const q = config.query.trim() || (topicTerms.length > 0 ? topicTerms.join(' ') : 'landscape');
         const data = await this.fetchJson(queryUrl('https://collectionapi.metmuseum.org/public/collection/v1.1/search', {
             hasImages: 'true',
             isPublicDomain: 'true',
-            q: config.query.trim() || 'landscape',
+            q,
             limit: 8,
             offset: (page - 1) * 8,
         }), cancellable);
@@ -845,6 +1365,7 @@ export class GalleryEngine {
                     String(v.classification ?? ''),
                     String(v.medium ?? ''),
                 ].filter(Boolean);
+                if (topicTerms.length > 0) w._serverMatchedTopics = true;
                 if (isImageUrl(w.image) && isImageUrl(w.thumbnail)) parsed.push(w);
             } catch {}
         }
@@ -855,8 +1376,10 @@ export class GalleryEngine {
 
     async _searchVam(config, page, cancellable) {
         if (!config.policy.unknown) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const q = config.query.trim() || (topicTerms.length > 0 ? topicTerms.join(' ') : 'landscape');
         const data = await this.fetchJson(queryUrl('https://api.vam.ac.uk/v2/objects/search', {
-            q: config.query.trim() || 'landscape',
+            q,
             images_exist: 1,
             page_size: 12,
             page,
@@ -877,6 +1400,7 @@ export class GalleryEngine {
             w.landing = `https://collections.vam.ac.uk/item/${sysNo}/`;
             w.license = 'V&A · kullanım koşulları ve kaynak görselin hakları';
             w.tags = [String(v.objectType ?? ''), String(v._primaryPlace ?? ''), 'art'].filter(Boolean);
+            if (topicTerms.length > 0) w._serverMatchedTopics = true;
             parsed.push(w);
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
@@ -884,49 +1408,191 @@ export class GalleryEngine {
         return {items, rejected: parsed.length - items.length, hasMore: Number.isFinite(pages) && page < pages};
     }
 
+    async _ensureLocalDimIndex(cancellable) {
+        if (this._localDimIndex) return this._localDimIndex;
+        if (!this._localDimLoadPromise) {
+            this._localDimLoadPromise = loadLocalIndexAsync(cancellable)
+                .then(entries => {
+                    this._localDimIndex = entries || {};
+                    return this._localDimIndex;
+                })
+                .catch(() => {
+                    this._localDimIndex = {};
+                    return this._localDimIndex;
+                });
+        }
+        return this._localDimLoadPromise;
+    }
+
+    async _scanLocalDirAsync(root, cancellable) {
+        const now = Date.now();
+        if (this._localScanCache &&
+            this._localScanCache.root === root &&
+            now - this._localScanCache.scannedAt < LOCAL_SCAN_TTL_MS) {
+            return this._localScanCache.files;
+        }
+
+        const files = [];
+        const queue = [{dirPath: root, relPrefix: '', depth: 0}];
+
+        while (queue.length > 0 && files.length < LOCAL_MAX_FILES) {
+            if (cancellable?.is_cancelled()) throw new Error('İptal edildi');
+            const {dirPath, relPrefix, depth} = queue.shift();
+            const gdir = Gio.File.new_for_path(dirPath);
+            let en;
+            try {
+                en = await new Promise((resolve, reject) => {
+                    gdir.enumerate_children_async(
+                        'standard::name,standard::type,standard::size,time::modified',
+                        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                        GLib.PRIORITY_LOW,
+                        cancellable,
+                        (_src, res) => {
+                            try { resolve(gdir.enumerate_children_finish(res)); } catch (e) { reject(e); }
+                        }
+                    );
+                });
+            } catch (e) {
+                if (cancellable?.is_cancelled()) throw e;
+                continue;
+            }
+            try {
+                while (files.length < LOCAL_MAX_FILES) {
+                    if (cancellable?.is_cancelled()) throw new Error('İptal edildi');
+                    const infos = await new Promise((resolve, reject) => {
+                        en.next_files_async(64, GLib.PRIORITY_LOW, cancellable, (_src, res) => {
+                            try { resolve(en.next_files_finish(res)); } catch (e) { reject(e); }
+                        });
+                    });
+                    if (!infos || infos.length === 0) break;
+                    for (const info of infos) {
+                        const name = info.get_name();
+                        if (!name || name.startsWith('.')) continue;
+                        const ftype = info.get_file_type();
+                        const fullPath = GLib.build_filenamev([dirPath, name]);
+                        const relPath = relPrefix ? `${relPrefix}/${name}` : name;
+                        if (ftype === Gio.FileType.DIRECTORY) {
+                            if (depth < LOCAL_MAX_DEPTH)
+                                queue.push({dirPath: fullPath, relPrefix: relPath, depth: depth + 1});
+                            continue;
+                        }
+                        if (ftype !== Gio.FileType.REGULAR) continue;
+                        const dot = name.lastIndexOf('.');
+                        if (dot < 0) continue;
+                        const ext = name.slice(dot + 1).toLowerCase();
+                        if (!LOCAL_IMAGE_EXTS.has(ext)) continue;
+                        files.push({
+                            name,
+                            relPath,
+                            folder: relPrefix,
+                            path: fullPath,
+                            ext: ext === 'jpeg' ? 'jpg' : ext,
+                            mtime: info.get_modification_date_time()?.to_unix() ?? 0,
+                            size: info.get_size(),
+                        });
+                        if (files.length >= LOCAL_MAX_FILES) break;
+                    }
+                    await yieldIdleAsync(cancellable);
+                }
+            } finally {
+                try { en.close_async(GLib.PRIORITY_LOW, null, () => {}); } catch {}
+            }
+        }
+
+        this._localScanCache = {root, scannedAt: Date.now(), files};
+        return files;
+    }
+
     async _searchLocal(config, page, cancellable) {
         const root = config.local_directory;
         if (!root || !GLib.file_test(root, GLib.FileTest.IS_DIR))
             throw new Error('Önce yerel resim klasörünü seç');
+
+        const [allFiles, dimIndex] = await Promise.all([
+            this._scanLocalDirAsync(root, cancellable),
+            this._ensureLocalDimIndex(cancellable),
+        ]);
+
         const needle = config.query.trim().toLowerCase();
-        const dir = Gio.File.new_for_path(root);
-        const allFiles = [];
-        const en = dir.enumerate_children('standard::name,standard::type,time::modified', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, cancellable);
-        let info;
-        while ((info = en.next_file(cancellable)) !== null) {
-            if (info.get_file_type() !== Gio.FileType.REGULAR) continue;
-            const name = info.get_name();
-            const low = name.toLowerCase();
-            if (!low.endsWith('.jpg') && !low.endsWith('.jpeg') && !low.endsWith('.png') && !low.endsWith('.webp'))
-                continue;
-            if (needle && !low.includes(needle)) continue;
-            allFiles.push({
-                name,
-                path: GLib.build_filenamev([root, name]),
-                mtime: info.get_modification_date_time()?.to_unix() ?? 0,
+        const fmtList = Array.isArray(config.policy.formats) ? config.policy.formats : [];
+        let filtered = allFiles.filter(f => {
+            if (needle && !f.relPath.toLowerCase().includes(needle)) return false;
+            if (fmtList.length > 0 && !fmtList.includes(f.ext)) return false;
+            return true;
+        });
+
+        // Sort BEFORE slicing so page 1 actually shows newest / highest-res / widest files!
+        const order = config.gallery_order || 'source';
+        const getDim = f => {
+            const c = dimIndex[f.path];
+            if (c && c.mtime === f.mtime && c.size === f.size) return c;
+            return null;
+        };
+        if (order === 'newest') {
+            filtered = filtered.slice().sort((a, b) => (b.mtime - a.mtime) || a.relPath.localeCompare(b.relPath));
+        } else if (order === 'resolution') {
+            filtered = filtered.slice().sort((a, b) => {
+                const da = getDim(a);
+                const db = getDim(b);
+                const pa = da ? da.w * da.h : 0;
+                const pb = db ? db.w * db.h : 0;
+                if (pa === pb) return a.relPath.localeCompare(b.relPath);
+                if (pa === 0) return 1;
+                if (pb === 0) return -1;
+                return pb - pa;
             });
-            if (allFiles.length >= 2048) break;
+        } else if (order === 'wide') {
+            filtered = filtered.slice().sort((a, b) => {
+                const da = getDim(a);
+                const db = getDim(b);
+                const ra = da && da.h > 0 ? da.w / da.h : 0;
+                const rb = db && db.h > 0 ? db.w / db.h : 0;
+                if (ra === rb) return a.relPath.localeCompare(b.relPath);
+                if (ra === 0) return 1;
+                if (rb === 0) return -1;
+                return rb - ra;
+            });
+        } else if (order === 'random') {
+            filtered = filtered.slice().sort((a, b) => deterministicHash(a.path, 73) - deterministicHash(b.path, 73));
+        } else {
+            filtered = filtered.slice().sort((a, b) => a.relPath.localeCompare(b.relPath));
         }
-        en.close(null);
-        allFiles.sort((a, b) => a.name.localeCompare(b.name));
-        const start = Math.max(0, page - 1) * 24;
-        const slice = allFiles.slice(start, start + 24);
+
+        const pageSize = 24;
+        const start = Math.max(0, page - 1) * pageSize;
+        const slice = filtered.slice(start, start + pageSize);
         const items = [];
         let rejected = 0;
+        let dimIndexDirty = false;
+        let headerReads = 0;
+
         for (const f of slice) {
             if (cancellable?.is_cancelled()) break;
             let width = 0;
             let height = 0;
-            try {
-                const [, w, h] = GdkPixbuf.Pixbuf.get_file_info(f.path);
-                width = w || 0;
-                height = h || 0;
-            } catch {}
+            const cached = getDim(f);
+            if (cached) {
+                width = cached.w;
+                height = cached.h;
+            } else {
+                // Header-only read, yielding every 4 files so GTK frame clock stays 60fps
+                if (headerReads > 0 && headerReads % 4 === 0)
+                    await yieldIdleAsync(cancellable);
+                headerReads++;
+                try {
+                    const [, w, h] = GdkPixbuf.Pixbuf.get_file_info(f.path);
+                    width = w || 0;
+                    height = h || 0;
+                } catch {}
+                dimIndex[f.path] = {mtime: f.mtime, size: f.size, w: width, h: height};
+                dimIndexDirty = true;
+            }
+
             const uri = Gio.File.new_for_path(f.path).get_uri();
             const item = {
                 id: `local:${sha256Hex(uri)}`,
                 provider: 'Yerel',
-                title: f.name,
+                title: f.folder ? `${f.folder}/${f.name}` : f.name,
                 thumbnail: uri,
                 preview_url: uri,
                 image: uri,
@@ -935,7 +1601,8 @@ export class GalleryEngine {
                 tags: null,
                 width,
                 height,
-                author: '',
+                bytes: f.size,
+                author: f.folder || '',
                 license: 'Kişisel dosya',
                 local: true,
                 created_at: f.mtime,
@@ -943,6 +1610,17 @@ export class GalleryEngine {
             if (policyAccepts(config.policy, item)) items.push(item);
             else rejected++;
         }
-        return {items, rejected, hasMore: allFiles.length > start + 24};
+
+        if (dimIndexDirty) {
+            // Keep persisted index bounded
+            const keys = Object.keys(dimIndex);
+            if (keys.length > LOCAL_MAX_FILES) {
+                for (const k of keys.slice(0, keys.length - LOCAL_MAX_FILES))
+                    delete dimIndex[k];
+            }
+            scheduleSaveLocalIndex(dimIndex);
+        }
+
+        return {items, rejected, hasMore: filtered.length > start + pageSize};
     }
 }

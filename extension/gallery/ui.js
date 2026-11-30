@@ -9,20 +9,24 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {createI18n} from '../i18n.js';
 import {
     compatibilityNotes, defaultPolicy, enabledSources, policyAccepts,
-    ratingLabel, sortWallpapers, sourceLabel, validateConfig,
+    Rating, ratingLabel, sortWallpapers, sourceLabel,
 } from './model.js';
 import {GalleryEngine} from './providers.js';
 import {
-    applyWallpaper, cacheStats, canUndoWallpaper, clearSensitiveCache,
-    clearThumbnailCache, defaultDownloadDir, exportDiagnostics,
-    loadConfig, loadDownloads, loadQueue, loadWallhavenKey, logDiag,
-    restoreTrashedFile, saveConfig, saveDownloads, saveQueue,
-    trashFile, undoWallpaper,
+    applyWallpaper, cacheStatsAsync, canUndoWallpaper, clearSensitiveCacheAsync,
+    clearThumbnailCacheAsync, defaultDownloadDir, exportDiagnosticsAsync,
+    flushSensitiveCache, loadConfig, loadDownloads, loadQueue, loadWallhavenKey,
+    logDiag, restoreTrashedFile, saveConfig, saveConfigAsync, saveDownloads,
+    saveQueue, trashFile, trimCacheAsync, undoWallpaper,
 } from './store.js';
 import {APP_VERSION, openAboutDialog, openSourcesDialog, openTopicsDialog} from './dialogs.js';
 import {openLightbox} from './lightbox.js';
 
 const GALLERY_CSS = `
+.duvar-explore-page scrolledwindow > viewport > clamp > box {
+    margin: 10px 14px 10px 14px;
+    border-spacing: 0;
+}
 .duvar-gallery-grid { background-color: transparent; }
 .duvar-gallery-grid > child,
 .duvar-gallery-grid > child:hover,
@@ -45,15 +49,15 @@ flowbox.duvar-clean-flow > flowboxchild:focus {
     margin: 0;
 }
 .duvar-card {
-    border-radius: 12px;
+    border-radius: 13px;
     background-color: var(--card-bg-color, alpha(currentColor, 0.05));
-    border: 1px solid alpha(currentColor, 0.08);
+    border: 1px solid alpha(currentColor, 0.09);
     padding: 6px;
-    transition: border-color 160ms ease, background-color 160ms ease;
+    transition: border-color 150ms ease, background-color 150ms ease;
 }
 .duvar-card:hover {
-    border-color: alpha(var(--accent-bg-color, currentColor), 0.34);
-    background-color: var(--card-bg-color, alpha(currentColor, 0.07));
+    border-color: alpha(var(--accent-bg-color, currentColor), 0.42);
+    background-color: var(--card-bg-color, alpha(currentColor, 0.08));
 }
 .duvar-thumb-frame {
     border-radius: 9px;
@@ -62,8 +66,16 @@ flowbox.duvar-clean-flow > flowboxchild:focus {
 .duvar-card-badge {
     border-radius: 999px;
     padding: 2px 8px;
-    font-size: 0.76em;
+    font-size: 0.74em;
     font-weight: 700;
+}
+.duvar-badge-sketchy {
+    background-color: rgba(229, 165, 10, 0.88);
+    color: #1c1708;
+}
+.duvar-badge-adult {
+    background-color: rgba(224, 27, 36, 0.88);
+    color: #ffffff;
 }
 .duvar-card-osd-btn {
     min-width: 30px;
@@ -71,23 +83,42 @@ flowbox.duvar-clean-flow > flowboxchild:focus {
     padding: 0;
 }
 .duvar-fav-active { color: #f6d32d; }
-.duvar-card-title { font-weight: 600; font-size: 0.92em; }
-.duvar-card-sub { font-size: 0.78em; }
+.duvar-card-title { font-weight: 600; font-size: 0.90em; }
+.duvar-card-sub { font-size: 0.77em; }
 .duvar-card-apply-btn {
     min-height: 29px;
-    padding: 2px 5px;
+    padding: 2px 6px;
     font-size: 0.78em;
     font-weight: 600;
 }
-.duvar-toolbar-row { margin-bottom: 4px; }
+.duvar-toolbar-row { margin-bottom: 2px; }
 .duvar-toolbar-row > button,
 .duvar-toolbar-row > togglebutton,
 .duvar-toolbar-row > menubutton > togglebutton,
 .duvar-toolbar-row > dropdown > button { min-height: 34px; }
+.duvar-context-bar {
+    padding: 4px 0;
+}
+.duvar-chip-btn {
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 0.82em;
+    font-weight: 600;
+}
 .duvar-compat-note {
     border-radius: 10px;
-    padding: 8px 12px;
+    padding: 7px 12px;
     background-color: alpha(currentColor, 0.06);
+}
+.duvar-error-note {
+    border-radius: 10px;
+    padding: 7px 12px;
+    background-color: alpha(@warning_color, 0.14);
+    border: 1px solid alpha(@warning_color, 0.28);
+}
+.duvar-dl-thumb {
+    border-radius: 7px;
+    background-color: alpha(currentColor, 0.08);
 }
 .duvar-lightbox-canvas { background-color: alpha(#000000, 0.16); }
 .duvar-lightbox-bottom {
@@ -124,12 +155,34 @@ function formatBytes(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
+function makeIconButton(iconName, label, cssClasses = []) {
+    const btn = new Gtk.Button({css_classes: cssClasses});
+    const box = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 5, halign: Gtk.Align.CENTER});
+    const img = new Gtk.Image({icon_name: iconName});
+    const lbl = new Gtk.Label({label, ellipsize: 3});
+    box.append(img);
+    box.append(lbl);
+    btn.set_child(box);
+    btn._iconWidget = img;
+    btn._labelWidget = lbl;
+    return btn;
+}
+
+function makeIconToggle(iconName, label, active = false, cssClasses = []) {
+    const btn = new Gtk.ToggleButton({active, css_classes: cssClasses});
+    const box = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 5, halign: Gtk.Align.CENTER});
+    box.append(new Gtk.Image({icon_name: iconName}));
+    box.append(new Gtk.Label({label}));
+    btn.set_child(box);
+    return btn;
+}
+
 export function populateGallery(window, settings, extPath) {
     const i18n = createI18n(extPath, settings);
     const t = (key, vars) => i18n.t(key, vars);
     window.search_enabled = false;
-    const engine = new GalleryEngine();
     const config = loadConfig();
+    const engine = new GalleryEngine(config.cache_mib);
 
     const provider = new Gtk.CssProvider();
     provider.load_from_string(GALLERY_CSS);
@@ -141,13 +194,34 @@ export function populateGallery(window, settings, extPath) {
     let searchCancel = null;
     let saveTimer = 0;
     let searchTimer = 0;
+    let tagFilterTimer = 0;
     let randomSeed = Math.floor(Math.random() * 1e9) || 1;
     let showingFavorites = false;
+    let exploreDirtyWhileFav = false;
+
+    // Scroll & pagination stability state machine (prevents infinite auto-scroll lockup)
+    let suppressScrollUntilMs = 0;
+    let lastScrollValue = 0;
+    let lastAutoFetchMs = 0;
+    let consecutiveEmptyPages = 0;
+    let displayedIds = [];
+    let wallhavenKeyNotice = false;
+    const providerErrors = new Map(); // providerId -> error message
 
     const rawItems = [];
     const seenIds = new Set();
     const cursors = new Map();
     let downloads = loadDownloads();
+    let downloadedById = new Map();
+    const rebuildDownloadIndex = () => {
+        downloadedById = new Map();
+        for (const d of downloads) {
+            if (d?.item?.id && d.path && GLib.file_test(d.path, GLib.FileTest.IS_REGULAR))
+                downloadedById.set(d.item.id, d);
+        }
+    };
+    rebuildDownloadIndex();
+
     let queue = loadQueue();
     const activeDownloads = new Map(); // id -> Gio.Cancellable
 
@@ -162,7 +236,7 @@ export function populateGallery(window, settings, extPath) {
             if (!destroyed) window.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
         },
         isFavorite: id => config.favorites.some(f => f.id === id),
-        findDownloaded: id => downloads.find(d => d.item?.id === id && GLib.file_test(d.path, GLib.FileTest.IS_REGULAR)) ?? null,
+        findDownloaded: id => downloadedById.get(id) ?? null,
         toggleFavorite(item) {
             const idx = config.favorites.findIndex(f => f.id === item.id);
             let added = false;
@@ -174,17 +248,19 @@ export function populateGallery(window, settings, extPath) {
                 added = true;
             }
             scheduleSave();
-            if (showingFavorites) renderExploreGrid();
+            if (showingFavorites) renderExploreGrid(false);
             return added;
         },
         removeDownloadRecord(itemId) {
             downloads = downloads.filter(d => d.item?.id !== itemId);
+            rebuildDownloadIndex();
             saveDownloads(downloads);
             renderDownloads();
         },
         restoreDownloadRecord(rec) {
             if (!downloads.some(d => d.item?.id === rec.item?.id)) {
                 downloads.unshift(rec);
+                rebuildDownloadIndex();
                 saveDownloads(downloads);
                 renderDownloads();
             }
@@ -226,6 +302,7 @@ export function populateGallery(window, settings, extPath) {
                     bytes: res.bytes,
                     downloaded_at: Math.floor(Date.now() / 1000),
                 });
+                rebuildDownloadIndex();
                 saveDownloads(downloads);
                 renderDownloads();
                 renderQueue();
@@ -250,12 +327,18 @@ export function populateGallery(window, settings, extPath) {
             scheduleSave();
             syncCompatAndSummaries();
             if (reloadExplore) {
-                if (showingFavorites) renderExploreGrid();
-                else startFreshSearch();
+                if (showingFavorites) {
+                    exploreDirtyWhileFav = true;
+                    renderExploreGrid(false);
+                } else {
+                    exploreDirtyWhileFav = false;
+                    startFreshSearch();
+                }
             }
         },
         searchByTag(tag) {
             searchEntry.text = tag;
+            config.query = tag;
             showingFavorites = false;
             favToggle.active = false;
             window.set_visible_page(explorePage);
@@ -264,37 +347,36 @@ export function populateGallery(window, settings, extPath) {
         refreshUndoState: () => {},
     };
 
-    loadWallhavenKey().then(k => { state.wallhavenKey = k; }).catch(() => {});
-
     const scheduleSave = () => {
         if (saveTimer) GLib.Source.remove(saveTimer);
         saveTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
             saveTimer = 0;
-            saveConfig(config);
+            saveConfigAsync(config).catch(() => {});
             return GLib.SOURCE_REMOVE;
         });
     };
 
     // =========================================================================
-    // 1. EXPLORE TAB
+    // 1. EXPLORE TAB (Single scroll viewport + incremental ListStore)
     // =========================================================================
     const explorePage = new Adw.PreferencesPage({
         name: 'explore',
         title: t('tabs.explore'),
         icon_name: 'image-x-generic-symbolic',
+        css_classes: ['duvar-explore-page'],
     });
     const exploreGroup = new Adw.PreferencesGroup();
     const exploreRoot = new Gtk.Box({
         orientation: Gtk.Orientation.VERTICAL,
-        spacing: 10,
+        spacing: 8,
         hexpand: true,
         vexpand: true,
     });
 
-    // Top search + sort + categories + favorites + tools toolbar
+    // Primary toolbar: [Search] [Sort] [Categories] [Sources] [Favorites] [Tools]
     const toolbarRow = new Gtk.Box({
         orientation: Gtk.Orientation.HORIZONTAL,
-        spacing: 8,
+        spacing: 6,
         css_classes: ['duvar-toolbar-row'],
     });
     const searchEntry = new Gtk.SearchEntry({
@@ -314,9 +396,9 @@ export function populateGallery(window, settings, extPath) {
         selected: Math.max(0, sortEntries.findIndex(([k]) => k === config.gallery_order)),
         tooltip_text: t('explore.sort_tooltip'),
     });
-    const categoriesBtn = new Gtk.Button({
-        label: t('common.categories'),
-    });
+    const categoriesBtn = makeIconButton('view-grid-symbolic', t('common.categories'));
+    const sourcesBtn = makeIconButton('network-server-symbolic', t('common.manage_sources'));
+    sourcesBtn.tooltip_text = t('settings.sources_row');
     const favToggle = new Gtk.ToggleButton({
         icon_name: 'starred-symbolic',
         tooltip_text: t('explore.favorites_tooltip'),
@@ -334,8 +416,8 @@ export function populateGallery(window, settings, extPath) {
         margin_start: 6,
         margin_end: 6,
     });
-    const refreshKeepBtn = new Gtk.Button({label: t('explore.refresh_keep'), css_classes: ['flat']});
-    const refreshAllBtn = new Gtk.Button({label: t('common.refresh'), css_classes: ['flat']});
+    const refreshKeepBtn = makeIconButton('view-refresh-symbolic', t('explore.refresh_keep'), ['flat']);
+    const refreshAllBtn = makeIconButton('edit-clear-all-symbolic', t('common.refresh'), ['flat']);
     const historyListBox = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 2});
     toolsBox.append(refreshKeepBtn);
     toolsBox.append(refreshAllBtn);
@@ -344,9 +426,68 @@ export function populateGallery(window, settings, extPath) {
     toolsPopover.set_child(toolsBox);
     toolsBtn.set_popover(toolsPopover);
 
-    for (const w of [searchEntry, sortDrop, categoriesBtn, favToggle, toolsBtn])
+    for (const w of [searchEntry, sortDrop, categoriesBtn, sourcesBtn, favToggle, toolsBtn])
         toolbarRow.append(w);
     exploreRoot.append(toolbarRow);
+
+    // Quick context strip: Wallhaven quick categories (General / Anime / People) + active ratings button
+    const contextRow = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 8,
+        css_classes: ['duvar-context-bar'],
+    });
+    const whCatBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, css_classes: ['linked']});
+    const whCatToggles = [
+        [0, 'image-x-generic-symbolic', t('sources.wh_cat_general')],
+        [1, 'applications-graphics-symbolic', t('sources.wh_cat_anime')],
+        [2, 'avatar-default-symbolic', t('sources.wh_cat_people')],
+    ].map(([idx, icon, label]) => {
+        const tb = makeIconToggle(icon, label, Boolean(config.categories[idx]), ['duvar-chip-btn']);
+        tb._catIdx = idx;
+        whCatBox.append(tb);
+        return tb;
+    });
+    let syncingWhCats = false;
+    for (const tb of whCatToggles) {
+        tb.connect('toggled', () => {
+            if (syncingWhCats) return;
+            config.categories[tb._catIdx] = tb.active;
+            if (!config.categories.some(Boolean)) {
+                syncingWhCats = true;
+                tb.active = true;
+                config.categories[tb._catIdx] = true;
+                syncingWhCats = false;
+                return;
+            }
+            state.onConfigChanged(true);
+        });
+    }
+    contextRow.append(whCatBox);
+
+    const contextSpacer = new Gtk.Box({hexpand: true});
+    contextRow.append(contextSpacer);
+
+    const ratingSummaryBtn = makeIconButton('duvar-filter-symbolic', 'SFW', ['flat', 'duvar-chip-btn']);
+    ratingSummaryBtn.tooltip_text = t('tabs.filters');
+    ratingSummaryBtn.connect('clicked', () => window.set_visible_page(filtersPage));
+    contextRow.append(ratingSummaryBtn);
+    exploreRoot.append(contextRow);
+
+    // Actionable notice / error strip (Wallhaven key prompt, rate limits, local folder warning)
+    const alertBar = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 8,
+        visible: false,
+        css_classes: ['duvar-error-note'],
+    });
+    alertBar.append(new Gtk.Image({icon_name: 'dialog-warning-symbolic'}));
+    const alertLabel = new Gtk.Label({xalign: 0, wrap: true, hexpand: true, css_classes: ['caption']});
+    const alertActionBtn = new Gtk.Button({css_classes: ['pill', 'duvar-chip-btn'], valign: Gtk.Align.CENTER});
+    let alertActionHandler = null;
+    alertActionBtn.connect('clicked', () => alertActionHandler?.());
+    alertBar.append(alertLabel);
+    alertBar.append(alertActionBtn);
+    exploreRoot.append(alertBar);
 
     // Compatibility notice banner
     const compatBar = new Gtk.Box({
@@ -365,33 +506,32 @@ export function populateGallery(window, settings, extPath) {
     const selectionModel = new Gtk.NoSelection({model: exploreStore});
     const factory = new Gtk.SignalListItemFactory();
 
-    factory.connect('setup', (_f, listItem) => {
+    const factorySignals = [];
+    factorySignals.push(factory.connect('setup', (_f, listItem) => {
         const card = new Gtk.Box({
             orientation: Gtk.Orientation.VERTICAL,
-            spacing: 6,
+            spacing: 5,
             css_classes: ['duvar-card'],
         });
-        const aspect = new Gtk.AspectFrame({
-            ratio: 16 / 9,
-            obey_child: false,
+        const ov = new Gtk.Overlay({
             hexpand: true,
+            overflow: Gtk.Overflow.HIDDEN,
             css_classes: ['duvar-thumb-frame'],
         });
-        const ov = new Gtk.Overlay();
         const pic = new Gtk.Picture({
             content_fit: Gtk.ContentFit.COVER,
             can_shrink: true,
             hexpand: true,
             vexpand: true,
-            height_request: 138,
+            height_request: 158,
         });
         ov.set_child(pic);
 
         const badge = new Gtk.Label({
             halign: Gtk.Align.START,
             valign: Gtk.Align.START,
-            margin_top: 6,
-            margin_start: 6,
+            margin_top: 7,
+            margin_start: 7,
             css_classes: ['osd', 'duvar-card-badge'],
         });
         ov.add_overlay(badge);
@@ -400,16 +540,15 @@ export function populateGallery(window, settings, extPath) {
             icon_name: 'non-starred-symbolic',
             halign: Gtk.Align.END,
             valign: Gtk.Align.START,
-            margin_top: 5,
-            margin_end: 5,
+            margin_top: 6,
+            margin_end: 6,
             css_classes: ['osd', 'circular', 'duvar-card-osd-btn'],
         });
         ov.add_overlay(fav);
-        aspect.set_child(ov);
 
         const titleLbl = new Gtk.Label({
             xalign: 0,
-            ellipsize: 3, // Pango.EllipsizeMode.END
+            ellipsize: 3,
             single_line_mode: true,
             css_classes: ['duvar-card-title'],
         });
@@ -425,20 +564,14 @@ export function populateGallery(window, settings, extPath) {
             homogeneous: true,
             css_classes: ['linked'],
         });
-        const lightBtn = new Gtk.Button({
-            label: t('common.apply_light_short'),
-            tooltip_text: t('common.apply_light'),
-            css_classes: ['duvar-card-apply-btn'],
-        });
-        const darkBtn = new Gtk.Button({
-            label: t('common.apply_dark_short'),
-            tooltip_text: t('common.apply_dark'),
-            css_classes: ['duvar-card-apply-btn'],
-        });
+        const lightBtn = makeIconButton('weather-clear-symbolic', t('common.apply_light_short'), ['duvar-card-apply-btn']);
+        lightBtn.tooltip_text = t('common.apply_light');
+        const darkBtn = makeIconButton('weather-clear-night-symbolic', t('common.apply_dark_short'), ['duvar-card-apply-btn']);
+        darkBtn.tooltip_text = t('common.apply_dark');
         btnBar.append(lightBtn);
         btnBar.append(darkBtn);
 
-        card.append(aspect);
+        card.append(ov);
         card.append(titleLbl);
         card.append(subLbl);
         card.append(btnBar);
@@ -470,9 +603,9 @@ export function populateGallery(window, settings, extPath) {
         };
         lightBtn.connect('clicked', () => applyTarget('light'));
         darkBtn.connect('clicked', () => applyTarget('dark'));
-    });
+    }));
 
-    factory.connect('bind', (_f, listItem) => {
+    factorySignals.push(factory.connect('bind', (_f, listItem) => {
         const refs = listItem._refs;
         if (refs.cancel) {
             refs.cancel.cancel();
@@ -486,8 +619,17 @@ export function populateGallery(window, settings, extPath) {
         refs.titleLbl.label = item.title || item.provider || 'Duvar';
         const dims = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : '';
         refs.subLbl.label = dims ? `${item.provider} · ${dims}` : item.provider;
-        const rLbl = ratingLabel(item.rating, t);
-        refs.badge.label = dims ? `${dims} · ${rLbl}` : rLbl;
+
+        // Clean non-redundant rating badge with semantic colors
+        refs.badge.remove_css_class('duvar-badge-sketchy');
+        refs.badge.remove_css_class('duvar-badge-adult');
+        if (item.local && item.provider === 'Yerel' && item.rating === Rating.UNKNOWN) {
+            refs.badge.label = t('sources.local_folder');
+        } else {
+            refs.badge.label = ratingLabel(item.rating, t);
+            if (item.rating === Rating.SKETCHY) refs.badge.add_css_class('duvar-badge-sketchy');
+            else if (item.rating === Rating.ADULT) refs.badge.add_css_class('duvar-badge-adult');
+        }
 
         const isFav = state.isFavorite(item.id);
         refs.syncingFav = true;
@@ -508,16 +650,16 @@ export function populateGallery(window, settings, extPath) {
                 refs.pic.set_paintable(tex);
             }).catch(() => {});
         }
-    });
+    }));
 
-    factory.connect('unbind', (_f, listItem) => {
+    factorySignals.push(factory.connect('unbind', (_f, listItem) => {
         const refs = listItem._refs;
         if (refs?.cancel) {
             refs.cancel.cancel();
             refs.cancel = null;
         }
         if (refs) refs.item = null;
-    });
+    }));
 
     const gridView = new Gtk.GridView({
         model: selectionModel,
@@ -538,8 +680,9 @@ export function populateGallery(window, settings, extPath) {
     const exploreScroll = new Gtk.ScrolledWindow({
         hexpand: true,
         vexpand: true,
-        min_content_height: 520,
+        min_content_height: 260,
         hscrollbar_policy: Gtk.PolicyType.NEVER,
+        vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
     });
     exploreScroll.set_child(gridView);
 
@@ -553,27 +696,42 @@ export function populateGallery(window, settings, extPath) {
     exploreRoot.append(exploreScroll);
     exploreRoot.append(emptyExplore);
 
-    // Bottom status + load more bar
-    const footerRow = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 10});
+    // Bottom status + spinner + retry + load more bar
+    const footerRow = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 8});
+    const footerSpinner = new Gtk.Spinner({spinning: false, visible: false});
     const statusLabel = new Gtk.Label({xalign: 0, hexpand: true, css_classes: ['dim-label', 'caption']});
-    const loadMoreBtn = new Gtk.Button({label: t('explore.load_more'), visible: false, css_classes: ['pill']});
+    const retryFailedBtn = makeIconButton('view-refresh-symbolic', t('common.retry'), ['pill', 'flat']);
+    retryFailedBtn.visible = false;
+    const loadMoreBtn = makeIconButton('list-add-symbolic', t('explore.load_more'), ['pill']);
+    loadMoreBtn.visible = false;
+    footerRow.append(footerSpinner);
     footerRow.append(statusLabel);
+    footerRow.append(retryFailedBtn);
     footerRow.append(loadMoreBtn);
     exploreRoot.append(footerRow);
 
     exploreGroup.add(exploreRoot);
     explorePage.add(exploreGroup);
-    // Widen Explore page's internal AdwClamp so 4 wallpaper columns fill wide windows cleanly
-    const widenClamp = widget => {
-        if (!widget) return;
-        if (widget instanceof Adw.Clamp) {
-            widget.maximum_size = 1600;
-            widget.tightening_threshold = 1200;
+
+    // Eliminate nested ScrolledWindow conflict on ExplorePage: disable outer scroll & widen Clamp
+    const configureExploreShell = widget => {
+        if (!widget || widget === exploreScroll) return;
+        if (widget instanceof Gtk.ScrolledWindow) {
+            widget.vscrollbar_policy = Gtk.PolicyType.NEVER;
+            widget.hscrollbar_policy = Gtk.PolicyType.NEVER;
+            widget.propagate_natural_height = false;
         }
+        if (widget instanceof Adw.Clamp) {
+            widget.maximum_size = 2400;
+            widget.tightening_threshold = 1600;
+            widget.vexpand = true;
+        }
+        if (widget instanceof Gtk.Viewport)
+            widget.vexpand = true;
         for (let c = widget.get_first_child(); c; c = c.get_next_sibling())
-            widenClamp(c);
+            configureExploreShell(c);
     };
-    widenClamp(explorePage);
+    configureExploreShell(explorePage);
 
     const currentVisibleExploreItems = () => {
         const base = showingFavorites
@@ -589,33 +747,119 @@ export function populateGallery(window, settings, extPath) {
         return sortWallpapers(base, config.gallery_order, randomSeed);
     };
 
+    const updateAlertBar = () => {
+        if (showingFavorites) {
+            alertBar.visible = false;
+            return;
+        }
+        if (wallhavenKeyNotice && config.wallhaven && config.policy.adult && !state.wallhavenKey) {
+            alertLabel.label = t('compat.wh_adult_key_needed');
+            alertActionBtn.label = t('sources.add_key_action');
+            alertActionHandler = () => openSourcesDialog(window, state);
+            alertBar.visible = true;
+            return;
+        }
+        if (providerErrors.size > 0) {
+            const summary = [...providerErrors.entries()]
+                .slice(0, 2)
+                .map(([src, msg]) => `${src}: ${msg}`)
+                .join(' · ');
+            alertLabel.label = summary;
+            const localMissing = providerErrors.has('Yerel') && !config.local_directory;
+            alertActionBtn.label = localMissing ? t('settings.pick_folder') : t('common.retry');
+            alertActionHandler = localMissing
+                ? () => openSourcesDialog(window, state)
+                : () => fetchNextPages(true);
+            alertBar.visible = true;
+            return;
+        }
+        alertBar.visible = false;
+    };
+
+    const updateFooterOnly = count => {
+        const activeCount = enabledSources(config).length;
+        const anyLoading = [...cursors.values()].some(c => c.loading);
+        const anyFailed = !showingFavorites && [...cursors.values()].some(c => c.failed);
+        const anyMore = !showingFavorites && [...cursors.values()].some(c => !c.exhausted && !c.failed);
+        footerSpinner.visible = anyLoading;
+        footerSpinner.spinning = anyLoading;
+        const stateText = anyLoading ? t('common.downloading')
+            : anyMore ? t('explore.load_more')
+            : t('explore.all_loaded');
+        statusLabel.label = t('explore.status_line', {count, state: stateText, sources: activeCount});
+        retryFailedBtn.visible = anyFailed && !anyLoading;
+        loadMoreBtn.visible = anyMore && !anyLoading && count > 0;
+        updateAlertBar();
+    };
+
+    const resetExploreScrollTop = () => {
+        suppressScrollUntilMs = Date.now() + 550;
+        lastScrollValue = 0;
+        const adj = exploreScroll.get_vadjustment();
+        adj.value = 0;
+        // Also reset after GTK4 finishes laying out the rebuilt GridView so focus/scroll anchor cannot drift down
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            if (destroyed) return GLib.SOURCE_REMOVE;
+            suppressScrollUntilMs = Date.now() + 300;
+            lastScrollValue = 0;
+            adj.value = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    };
+
     const renderExploreGrid = (resetScroll = false) => {
         const list = currentVisibleExploreItems();
         const count = list.length;
-        exploreStore.splice(0, exploreStore.get_n_items(), list.map(item => new WallpaperRow(item)));
+
+        // Check if this is a pure append to the tail (zero-splice fast path!)
+        let isPureAppend = !resetScroll && list.length >= displayedIds.length;
+        if (isPureAppend) {
+            for (let i = 0; i < displayedIds.length; i++) {
+                if (list[i].id !== displayedIds[i]) {
+                    isPureAppend = false;
+                    break;
+                }
+            }
+        }
+
+        if (isPureAppend) {
+            if (list.length > displayedIds.length) {
+                suppressScrollUntilMs = Math.max(suppressScrollUntilMs, Date.now() + 250);
+                const newRows = [];
+                for (let i = displayedIds.length; i < list.length; i++) {
+                    newRows.push(new WallpaperRow(list[i]));
+                    displayedIds.push(list[i].id);
+                }
+                exploreStore.splice(exploreStore.get_n_items(), 0, newRows);
+            }
+        } else {
+            suppressScrollUntilMs = Date.now() + 550;
+            // Clear focus off GridView before rebuilding so GTK4 never auto-scrolls chasing a moved child
+            if (gridView.has_focus || gridView.get_focus_child())
+                searchEntry.grab_focus();
+            exploreStore.splice(0, exploreStore.get_n_items(), list.map(item => new WallpaperRow(item)));
+            displayedIds = list.map(item => item.id);
+        }
+
         exploreScroll.visible = count > 0;
         emptyExplore.visible = count === 0;
         if (count === 0)
             emptyExplore.title = showingFavorites ? t('explore.no_favorites') : t('explore.no_results');
         if (resetScroll)
-            exploreScroll.get_vadjustment().value = 0;
+            resetExploreScrollTop();
 
-        const activeCount = enabledSources(config).length;
-        const anyLoading = [...cursors.values()].some(c => c.loading);
-        const anyMore = !showingFavorites && [...cursors.values()].some(c => !c.exhausted && !c.failed);
-        const stateText = anyLoading ? t('common.downloading') : anyMore ? t('explore.load_more') : t('explore.all_loaded');
-        statusLabel.label = t('explore.status_line', {count, state: stateText, sources: activeCount});
-        loadMoreBtn.visible = anyMore && !anyLoading && count > 0;
+        updateFooterOnly(count);
     };
 
     const fetchNextPages = (retryFailed = false) => {
         if (showingFavorites || destroyed) return;
         const sources = enabledSources(config);
         if (sources.length === 0) {
-            renderExploreGrid();
+            renderExploreGrid(false);
             return;
         }
         const cancel = searchCancel;
+        let launched = 0;
         for (const src of sources) {
             let cur = cursors.get(src.id);
             if (!cur) {
@@ -626,31 +870,44 @@ export function populateGallery(window, settings, extPath) {
             if (cur.failed && !retryFailed) continue;
             cur.loading = true;
             cur.failed = false;
+            providerErrors.delete(src.id);
+            launched++;
             const nextPage = cur.page + 1;
             engine.search(src.id, config, nextPage, state.wallhavenKey, cancel).then(batch => {
                 if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
                 cur.loading = false;
                 cur.page = nextPage;
                 cur.exhausted = !batch.hasMore;
-                let added = false;
+                if (batch.notice === 'wallhaven_key_needed')
+                    wallhavenKeyNotice = true;
+                let addedCount = 0;
                 for (const item of batch.items) {
                     if (!seenIds.has(item.id) && rawItems.length < 5000) {
                         seenIds.add(item.id);
                         rawItems.push(item);
-                        added = true;
+                        addedCount++;
                     }
                 }
-                if (added || rawItems.length === 0) renderExploreGrid(false);
-                else renderExploreGrid(false);
+                if (addedCount > 0) {
+                    consecutiveEmptyPages = 0;
+                    renderExploreGrid(false);
+                } else {
+                    const anyStillLoading = [...cursors.values()].some(c => c.loading);
+                    if (!anyStillLoading) consecutiveEmptyPages++;
+                    updateFooterOnly(exploreStore.get_n_items());
+                }
             }).catch(err => {
                 if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
                 cur.loading = false;
                 cur.failed = true;
-                logDiag('search', src.id, err?.message || err);
-                renderExploreGrid(false);
+                const msg = String(err?.message || err);
+                providerErrors.set(src.id, msg);
+                logDiag('search', src.id, msg);
+                updateFooterOnly(exploreStore.get_n_items());
             });
         }
-        renderExploreGrid(false);
+        if (launched > 0)
+            updateFooterOnly(exploreStore.get_n_items());
     };
 
     const startFreshSearch = () => {
@@ -659,6 +916,9 @@ export function populateGallery(window, settings, extPath) {
         rawItems.length = 0;
         seenIds.clear();
         cursors.clear();
+        providerErrors.clear();
+        wallhavenKeyNotice = false;
+        consecutiveEmptyPages = 0;
         if (config.behavior.history_enabled && config.query.trim()) {
             const q = config.query.trim();
             config.behavior.search_history = [q, ...config.behavior.search_history.filter(x => x !== q)].slice(0, 20);
@@ -679,7 +939,7 @@ export function populateGallery(window, settings, extPath) {
         if (!config.behavior.history_enabled || config.behavior.search_history.length === 0) return;
         historyListBox.append(new Gtk.Label({label: t('explore.recent_searches'), xalign: 0, css_classes: ['caption', 'dim-label']}));
         for (const q of config.behavior.search_history.slice(0, 8)) {
-            const btn = new Gtk.Button({label: q, css_classes: ['flat']});
+            const btn = makeIconButton('document-open-recent-symbolic', q, ['flat']);
             btn.connect('clicked', () => {
                 toolsPopover.popdown();
                 searchEntry.text = q;
@@ -691,18 +951,32 @@ export function populateGallery(window, settings, extPath) {
     };
     rebuildHistoryMenu();
 
-    // Infinite scroll at 85%
+    // Hardened infinite scroll: downward-only, debounced, suppressed during sort/splice, empty-page breaker
     const vadj = exploreScroll.get_vadjustment();
     vadj.connect('value-changed', () => {
-        if (showingFavorites) return;
+        const val = vadj.value;
+        const prev = lastScrollValue;
+        lastScrollValue = val;
+        if (destroyed || showingFavorites) return;
+        const now = Date.now();
+        if (now < suppressScrollUntilMs) return;
+        if (val <= prev + 1) return; // ONLY on genuine downward scroll
+        if (consecutiveEmptyPages >= 2) return;
+        if (now - lastAutoFetchMs < 400) return;
         const max = vadj.upper - vadj.page_size;
-        if (max > 120 && vadj.value >= max * 0.85)
-            fetchNextPages(false);
+        if (max <= 200) return;
+        const threshold = max - Math.min(360, vadj.page_size * 0.45);
+        if (val < threshold) return;
+        const anyLoading = [...cursors.values()].some(c => c.loading);
+        const anyMore = [...cursors.values()].some(c => !c.exhausted && !c.failed);
+        if (anyLoading || !anyMore) return;
+        lastAutoFetchMs = now;
+        fetchNextPages(false);
     });
 
     searchEntry.connect('search-changed', () => {
         if (searchTimer) GLib.Source.remove(searchTimer);
-        searchTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 320, () => {
+        searchTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 340, () => {
             searchTimer = 0;
             config.query = searchEntry.text.trim();
             scheduleSave();
@@ -718,20 +992,46 @@ export function populateGallery(window, settings, extPath) {
         if (entry[0] === 'random') randomSeed = Math.floor(Math.random() * 1e9) || 1;
         saveConfig(config);
         syncCompatAndSummaries();
-        renderExploreGrid(true);
+        // If Local folder is active, re-query so server/local sort applies across ALL files before slicing
+        if (!showingFavorites && config.local && rawItems.length > 0)
+            startFreshSearch();
+        else
+            renderExploreGrid(true);
     });
     categoriesBtn.connect('clicked', () => openTopicsDialog(window, state));
+    sourcesBtn.connect('clicked', () => openSourcesDialog(window, state));
     favToggle.connect('toggled', () => {
         showingFavorites = favToggle.active;
         syncCompatAndSummaries();
-        renderExploreGrid(true);
+        if (!showingFavorites && (exploreDirtyWhileFav || (rawItems.length === 0 && enabledSources(config).length > 0))) {
+            exploreDirtyWhileFav = false;
+            startFreshSearch();
+        } else {
+            renderExploreGrid(true);
+        }
     });
-    refreshKeepBtn.connect('clicked', () => { toolsPopover.popdown(); fetchNextPages(true); });
-    refreshAllBtn.connect('clicked', () => { toolsPopover.popdown(); startFreshSearch(); });
-    loadMoreBtn.connect('clicked', () => fetchNextPages(false));
+    refreshKeepBtn.connect('clicked', () => {
+        toolsPopover.popdown();
+        consecutiveEmptyPages = 0;
+        fetchNextPages(true);
+    });
+    refreshAllBtn.connect('clicked', () => {
+        toolsPopover.popdown();
+        engine.clearSearchCache();
+        startFreshSearch();
+    });
+    retryFailedBtn.connect('clicked', () => {
+        consecutiveEmptyPages = 0;
+        fetchNextPages(true);
+    });
+    loadMoreBtn.connect('clicked', () => {
+        consecutiveEmptyPages = 0;
+        suppressScrollUntilMs = Date.now() + 500;
+        fetchNextPages(false);
+    });
 
     // =========================================================================
-    // 2. DOWNLOADS TAB
+    // 2. DOWNLOADS TAB (With async thumbnails & localized queue controls)
     // =========================================================================
     const downloadsPage = new Adw.PreferencesPage({
         name: 'downloads',
@@ -758,8 +1058,10 @@ export function populateGallery(window, settings, extPath) {
 
     const queueGroup = new Adw.PreferencesGroup({title: t('downloads.queue_title')});
     const queueActions = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
-    const qClearBtn = new Gtk.Button({label: t('downloads.clear_completed'), css_classes: ['flat']});
-    const qCancelBtn = new Gtk.Button({label: t('downloads.cancel_all'), css_classes: ['flat', 'destructive-action']});
+    const qRetryBtn = makeIconButton('view-refresh-symbolic', t('downloads.retry_failed'), ['flat']);
+    const qClearBtn = makeIconButton('edit-clear-all-symbolic', t('downloads.clear_completed'), ['flat']);
+    const qCancelBtn = makeIconButton('process-stop-symbolic', t('downloads.cancel_all'), ['flat', 'destructive-action']);
+    queueActions.append(qRetryBtn);
     queueActions.append(qClearBtn);
     queueActions.append(qCancelBtn);
     queueGroup.set_header_suffix(queueActions);
@@ -767,22 +1069,30 @@ export function populateGallery(window, settings, extPath) {
     queueGroup.add(queueListBox);
     downloadsPage.add(queueGroup);
 
+    let dlThumbCancel = null;
+
     const renderDownloads = () => {
+        if (dlThumbCancel) dlThumbCancel.cancel();
+        dlThumbCancel = new Gio.Cancellable();
+        const cancel = dlThumbCancel;
+
         let child;
         while ((child = dlListBox.get_first_child()) !== null) dlListBox.remove(child);
         const q = dlSearch.text.trim().toLowerCase();
         const valid = downloads.filter(d => {
-            if (!d?.path || !GLib.file_test(d.path, GLib.FileTest.IS_REGULAR)) return false;
+            if (!d?.path || !downloadedById.has(d.item?.id)) return false;
             if (!policyAccepts(config.policy, d.item)) return false;
             if (!q) return true;
             return (d.item.title || '').toLowerCase().includes(q) ||
                 (d.item.provider || '').toLowerCase().includes(q);
         });
         if (valid.length === 0) {
-            dlListBox.append(new Adw.ActionRow({
+            const emptyRow = new Adw.ActionRow({
                 title: GLib.markup_escape_text(t('downloads.empty'), -1),
                 sensitive: false,
-            }));
+            });
+            emptyRow.add_prefix(new Gtk.Image({icon_name: 'folder-download-symbolic', css_classes: ['dim-label']}));
+            dlListBox.append(emptyRow);
             return;
         }
         const dlItems = valid.map(d => ({
@@ -800,7 +1110,33 @@ export function populateGallery(window, settings, extPath) {
             });
             row.connect('activated', () => openLightbox(window, state, dlItems, idx));
 
+            // Crisp 64x40 async thumbnail preview
+            const thumbPic = new Gtk.Picture({
+                width_request: 64,
+                height_request: 40,
+                content_fit: Gtk.ContentFit.COVER,
+                can_shrink: true,
+                valign: Gtk.Align.CENTER,
+                css_classes: ['duvar-dl-thumb'],
+            });
+            const dlItem = dlItems[idx];
+            const cached = engine.getCachedTexture(dlItem.id);
+            if (cached) {
+                thumbPic.set_paintable(cached);
+            } else {
+                engine.loadThumbnail(dlItem, cancel).then(tex => {
+                    if (!destroyed && !cancel.is_cancelled())
+                        thumbPic.set_paintable(tex);
+                }).catch(() => {});
+            }
+            row.add_prefix(thumbPic);
+
             const suffix = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 4, valign: Gtk.Align.CENTER});
+            const btnFolder = new Gtk.Button({
+                icon_name: 'folder-open-symbolic',
+                tooltip_text: t('common.open_folder'),
+                css_classes: ['flat'],
+            });
             const btnLight = new Gtk.Button({
                 icon_name: 'weather-clear-symbolic',
                 tooltip_text: t('common.apply_light'),
@@ -817,6 +1153,10 @@ export function populateGallery(window, settings, extPath) {
                 css_classes: ['flat'],
             });
             const uri = Gio.File.new_for_path(rec.path).get_uri();
+            btnFolder.connect('clicked', () => {
+                const dirUri = Gio.File.new_for_path(GLib.path_get_dirname(rec.path)).get_uri();
+                Gtk.show_uri(window, dirUri, Gdk.CURRENT_TIME);
+            });
             btnLight.connect('clicked', () => {
                 applyWallpaper(uri, 'light');
                 state.refreshUndoState();
@@ -846,30 +1186,75 @@ export function populateGallery(window, settings, extPath) {
                     window.add_toast(undoT);
                 } catch (e) { state.toast(e.message); }
             });
-            for (const b of [btnLight, btnDark, btnTrash]) suffix.append(b);
+            for (const b of [btnFolder, btnLight, btnDark, btnTrash]) suffix.append(b);
             row.add_suffix(suffix);
             dlListBox.append(row);
         });
     };
 
+    const queueStatusText = status => {
+        switch (status) {
+        case 'downloading': return t('common.downloading');
+        case 'done': return t('common.done');
+        case 'failed': return t('common.failed');
+        case 'cancelled': return t('common.canceled');
+        default: return t('common.queued');
+        }
+    };
+
+    const queueStatusIcon = status => {
+        switch (status) {
+        case 'downloading': return 'folder-download-symbolic';
+        case 'done': return 'object-select-symbolic';
+        case 'failed': return 'dialog-error-symbolic';
+        case 'cancelled': return 'process-stop-symbolic';
+        default: return 'document-open-recent-symbolic';
+        }
+    };
+
     const renderQueue = () => {
         let child;
         while ((child = queueListBox.get_first_child()) !== null) queueListBox.remove(child);
+        const hasFailed = queue.some(j => j.status === 'failed');
+        const hasActive = queue.some(j => j.status === 'downloading');
+        qRetryBtn.visible = hasFailed;
+        qCancelBtn.visible = hasActive;
+        qClearBtn.visible = queue.some(j => j.status !== 'downloading');
+
         if (queue.length === 0) {
-            queueListBox.append(new Adw.ActionRow({title: '—', sensitive: false}));
+            const emptyQ = new Adw.ActionRow({
+                title: GLib.markup_escape_text(t('downloads.queue_empty'), -1),
+                sensitive: false,
+            });
+            emptyQ.add_prefix(new Gtk.Image({icon_name: 'object-select-symbolic', css_classes: ['dim-label']}));
+            queueListBox.append(emptyQ);
             return;
         }
         for (const job of queue.slice(0, 16)) {
+            const label = queueStatusText(job.status);
+            const sub = job.error ? `${label} · ${job.error}` : label;
             const row = new Adw.ActionRow({
                 title: GLib.markup_escape_text(job.item?.title || job.id, -1),
-                subtitle: GLib.markup_escape_text(job.error ? `${job.status} · ${job.error}` : job.status, -1),
+                subtitle: GLib.markup_escape_text(sub, -1),
             });
+            row.add_prefix(new Gtk.Image({icon_name: queueStatusIcon(job.status)}));
             queueListBox.append(row);
         }
     };
 
     dlSearch.connect('search-changed', renderDownloads);
-    dlRefreshBtn.connect('clicked', () => { downloads = loadDownloads(); renderDownloads(); });
+    dlRefreshBtn.connect('clicked', () => {
+        downloads = loadDownloads();
+        rebuildDownloadIndex();
+        renderDownloads();
+    });
+    qRetryBtn.connect('clicked', () => {
+        const failedJobs = queue.filter(j => j.status === 'failed' && j.item);
+        queue = queue.filter(j => j.status !== 'failed');
+        saveQueue(queue);
+        for (const j of failedJobs) state.enqueueDownload(j.item, j.target ?? null);
+        renderQueue();
+    });
     qClearBtn.connect('clicked', () => {
         queue = queue.filter(j => j.status === 'downloading');
         saveQueue(queue);
@@ -884,12 +1269,12 @@ export function populateGallery(window, settings, extPath) {
     renderQueue();
 
     // =========================================================================
-    // 3. FILTERS TAB
+    // 3. FILTERS TAB (Verified icons, compact format row, debounced tags)
     // =========================================================================
     const filtersPage = new Adw.PreferencesPage({
         name: 'filters',
         title: t('tabs.filters'),
-        icon_name: 'funnel-symbolic',
+        icon_name: 'duvar-filter-symbolic',
     });
 
     const compatGroup = new Adw.PreferencesGroup({title: t('filters.source_compat')});
@@ -901,12 +1286,13 @@ export function populateGallery(window, settings, extPath) {
         title: t('filters.permissions_title'),
         description: t('filters.permissions_desc'),
     });
-    const mkPolicySwitch = (titleKey, descKey, field) => {
+    const mkPolicySwitch = (titleKey, descKey, field, iconName) => {
         const row = new Adw.SwitchRow({
             title: t(titleKey),
             subtitle: t(descKey),
             active: Boolean(config.policy[field]),
         });
+        row.add_prefix(new Gtk.Image({icon_name: iconName}));
         row.connect('notify::active', () => {
             config.policy[field] = row.active;
             state.onConfigChanged(true);
@@ -915,15 +1301,16 @@ export function populateGallery(window, settings, extPath) {
         permGroup.add(row);
         return row;
     };
-    const sfwRow = mkPolicySwitch('filters.sfw_title', 'filters.sfw_desc', 'safe');
-    const sketchyRow = mkPolicySwitch('filters.questionable_title', 'filters.questionable_desc', 'sketchy');
-    const explicitRow = mkPolicySwitch('filters.explicit_title', 'filters.explicit_desc', 'adult');
-    const unknownRow = mkPolicySwitch('filters.unknown_title', 'filters.unknown_desc', 'unknown');
+    const sfwRow = mkPolicySwitch('filters.sfw_title', 'filters.sfw_desc', 'safe', 'security-high-symbolic');
+    const sketchyRow = mkPolicySwitch('filters.questionable_title', 'filters.questionable_desc', 'sketchy', 'security-medium-symbolic');
+    const explicitRow = mkPolicySwitch('filters.explicit_title', 'filters.explicit_desc', 'adult', 'security-low-symbolic');
+    const unknownRow = mkPolicySwitch('filters.unknown_title', 'filters.unknown_desc', 'unknown', 'dialog-information-symbolic');
     const remSensRow = new Adw.SwitchRow({
         title: t('filters.remember_sensitive_title'),
         subtitle: t('filters.remember_sensitive_desc'),
         active: Boolean(config.remember_sensitive),
     });
+    remSensRow.add_prefix(new Gtk.Image({icon_name: 'dialog-password-symbolic'}));
     remSensRow.connect('notify::active', () => {
         config.remember_sensitive = remSensRow.active;
         state.onConfigChanged(false);
@@ -946,6 +1333,7 @@ export function populateGallery(window, settings, extPath) {
         model: Gtk.StringList.new(resPresets.map(([, , l]) => l)),
         selected: Math.max(0, resPresets.findIndex(([w, h]) => w === config.policy.minimum_width && h === config.policy.minimum_height)),
     });
+    resRow.add_prefix(new Gtk.Image({icon_name: 'preferences-desktop-display-symbolic'}));
     resRow.connect('notify::selected', () => {
         const p = resPresets[resRow.selected];
         if (!p) return;
@@ -966,6 +1354,7 @@ export function populateGallery(window, settings, extPath) {
         model: Gtk.StringList.new(orientPresets.map(([, l]) => l)),
         selected: Math.max(0, orientPresets.findIndex(([k]) => k === config.policy.orientation)),
     });
+    orientRow.add_prefix(new Gtk.Image({icon_name: 'orientation-landscape-symbolic'}));
     orientRow.connect('notify::selected', () => {
         const p = orientPresets[orientRow.selected];
         if (!p) return;
@@ -974,36 +1363,71 @@ export function populateGallery(window, settings, extPath) {
     });
     specsGroup.add(orientRow);
 
+    // Compact single-row linked format selector (replaces 3 bulky SwitchRows)
+    const fmtRow = new Adw.ActionRow({title: t('filters.formats')});
+    fmtRow.add_prefix(new Gtk.Image({icon_name: 'document-properties-symbolic'}));
+    const fmtBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, valign: Gtk.Align.CENTER, css_classes: ['linked']});
     const fmtToggles = [];
     for (const fmt of ['jpg', 'png', 'webp']) {
-        const r = new Adw.SwitchRow({
-            title: `${t('filters.formats')} · ${fmt.toUpperCase()}`,
+        const tb = new Gtk.ToggleButton({
+            label: fmt.toUpperCase(),
             active: config.policy.formats.includes(fmt),
         });
-        r.connect('notify::active', () => {
+        tb.connect('toggled', () => {
             const set = new Set(config.policy.formats);
-            if (r.active) set.add(fmt);
+            if (tb.active) set.add(fmt);
             else set.delete(fmt);
             config.policy.formats = [...set].sort();
             state.onConfigChanged(true);
         });
-        specsGroup.add(r);
-        fmtToggles.push([fmt, r]);
+        fmtBox.append(tb);
+        fmtToggles.push([fmt, tb]);
     }
+    fmtRow.add_suffix(fmtBox);
+    specsGroup.add(fmtRow);
+
+    const missingDimsRow = new Adw.SwitchRow({
+        title: t('filters.allow_missing_dims_title'),
+        subtitle: t('filters.allow_missing_dims_desc'),
+        active: Boolean(config.policy.allow_missing_dimensions),
+    });
+    missingDimsRow.add_prefix(new Gtk.Image({icon_name: 'view-dual-symbolic'}));
+    missingDimsRow.connect('notify::active', () => {
+        config.policy.allow_missing_dimensions = missingDimsRow.active;
+        state.onConfigChanged(true);
+    });
+    specsGroup.add(missingDimsRow);
     filtersPage.add(specsGroup);
 
     const tagsGroup = new Adw.PreferencesGroup({title: t('filters.tag_rules')});
+    const topicsSummaryRow = new Adw.ActionRow({
+        title: t('common.categories'),
+        activatable: true,
+    });
+    topicsSummaryRow.add_prefix(new Gtk.Image({icon_name: 'view-grid-symbolic'}));
+    topicsSummaryRow.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+    topicsSummaryRow.connect('activated', () => openTopicsDialog(window, state));
+    tagsGroup.add(topicsSummaryRow);
+
+    const scheduleTagSearch = () => {
+        if (tagFilterTimer) GLib.Source.remove(tagFilterTimer);
+        tagFilterTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 420, () => {
+            tagFilterTimer = 0;
+            state.onConfigChanged(true);
+            return GLib.SOURCE_REMOVE;
+        });
+    };
     const incEntry = new Adw.EntryRow({title: t('filters.include_tags_label'), text: config.policy.include_tags || ''});
     incEntry.connect('changed', () => {
         config.policy.include_tags = incEntry.text;
         config.policy.include_enabled = incEntry.text.trim().length > 0;
-        state.onConfigChanged(true);
+        scheduleTagSearch();
     });
     const excEntry = new Adw.EntryRow({title: t('filters.exclude_tags_label'), text: config.policy.exclude_tags || ''});
     excEntry.connect('changed', () => {
         config.policy.exclude_tags = excEntry.text;
         config.policy.exclude_enabled = excEntry.text.trim().length > 0;
-        state.onConfigChanged(true);
+        scheduleTagSearch();
     });
     const resetSafeBtn = new Adw.ButtonRow({
         title: t('filters.reset_safe'),
@@ -1017,9 +1441,10 @@ export function populateGallery(window, settings, extPath) {
         unknownRow.active = false;
         resRow.selected = 0;
         orientRow.selected = 0;
+        missingDimsRow.active = false;
         incEntry.text = '';
         excEntry.text = '';
-        for (const [, r] of fmtToggles) r.active = false;
+        for (const [, tb] of fmtToggles) tb.active = false;
         state.onConfigChanged(true);
         renderDownloads();
     });
@@ -1029,7 +1454,7 @@ export function populateGallery(window, settings, extPath) {
     filtersPage.add(tagsGroup);
 
     // =========================================================================
-    // 4. SETTINGS TAB
+    // 4. SETTINGS TAB (Consistent icons, cache MiB control, lazy async stats)
     // =========================================================================
     const settingsPage = new Adw.PreferencesPage({
         name: 'settings',
@@ -1039,20 +1464,31 @@ export function populateGallery(window, settings, extPath) {
 
     // Collections
     const colGroup = new Adw.PreferencesGroup({title: t('settings.group_collections')});
-    const sourcesRow = new Adw.ActionRow({title: t('settings.sources_row')});
-    const openSourcesBtn = new Gtk.Button({label: t('settings.sources_row'), valign: Gtk.Align.CENTER});
+    const sourcesRow = new Adw.ActionRow({
+        title: t('settings.sources_row'),
+        activatable: true,
+    });
+    sourcesRow.add_prefix(new Gtk.Image({icon_name: 'network-server-symbolic'}));
+    const openSourcesBtn = new Gtk.Button({
+        label: t('common.manage_sources'),
+        valign: Gtk.Align.CENTER,
+        css_classes: ['flat'],
+    });
     openSourcesBtn.connect('clicked', () => openSourcesDialog(window, state));
+    sourcesRow.connect('activated', () => openSourcesDialog(window, state));
     sourcesRow.add_suffix(openSourcesBtn);
+    sourcesRow.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
     colGroup.add(sourcesRow);
     settingsPage.add(colGroup);
 
     // Files & Wallpaper
     const filesGroup = new Adw.PreferencesGroup({title: t('settings.group_files')});
-    const addFolderRow = (titleKey, field, fallbackPath) => {
+    const addFolderRow = (titleKey, field, fallbackPath, prefixIcon) => {
         const row = new Adw.ActionRow({
             title: t(titleKey),
             subtitle: GLib.markup_escape_text(config[field] || fallbackPath || t('settings.not_set'), -1),
         });
+        row.add_prefix(new Gtk.Image({icon_name: prefixIcon}));
         const pickBtn = new Gtk.Button({
             icon_name: 'folder-open-symbolic',
             tooltip_text: t('settings.pick_folder'),
@@ -1067,6 +1503,7 @@ export function populateGallery(window, settings, extPath) {
                     if (p) {
                         config[field] = p;
                         row.subtitle = GLib.markup_escape_text(p, -1);
+                        if (field === 'local_directory') engine.invalidateLocalIndex();
                         state.onConfigChanged(field === 'local_directory');
                     }
                 } catch {}
@@ -1074,14 +1511,16 @@ export function populateGallery(window, settings, extPath) {
         });
         row.add_suffix(pickBtn);
         filesGroup.add(row);
+        return row;
     };
-    addFolderRow('settings.download_dir', 'download_directory', defaultDownloadDir());
-    addFolderRow('settings.local_dir', 'local_directory', '');
+    addFolderRow('settings.download_dir', 'download_directory', defaultDownloadDir(), 'folder-download-symbolic');
+    const localDirRow = addFolderRow('settings.local_dir', 'local_directory', '', 'folder-pictures-symbolic');
 
     const undoRow = new Adw.ActionRow({
         title: t('settings.undo_last'),
         subtitle: t('settings.undo_last_desc'),
     });
+    undoRow.add_prefix(new Gtk.Image({icon_name: 'edit-undo-symbolic'}));
     const undoBtn = new Gtk.Button({
         label: t('common.undo'),
         valign: Gtk.Align.CENTER,
@@ -1098,7 +1537,7 @@ export function populateGallery(window, settings, extPath) {
     filesGroup.add(undoRow);
     settingsPage.add(filesGroup);
 
-    // Appearance & Privacy (Language + Checkerboard + History)
+    // Appearance & Privacy
     const appGroup = new Adw.PreferencesGroup({title: t('settings.group_appearance')});
     if (settings.settings_schema?.has_key('ui-language')) {
         const languages = [
@@ -1133,6 +1572,7 @@ export function populateGallery(window, settings, extPath) {
         title: t('settings.checkerboard_title'),
         active: Boolean(config.behavior.checkerboard),
     });
+    checkerRow.add_prefix(new Gtk.Image({icon_name: 'view-app-grid-symbolic'}));
     checkerRow.connect('notify::active', () => {
         config.behavior.checkerboard = checkerRow.active;
         state.onConfigChanged(false);
@@ -1144,6 +1584,7 @@ export function populateGallery(window, settings, extPath) {
         subtitle: t('settings.history_desc'),
         active: Boolean(config.behavior.history_enabled),
     });
+    histRow.add_prefix(new Gtk.Image({icon_name: 'document-open-recent-symbolic'}));
     histRow.connect('notify::active', () => {
         config.behavior.history_enabled = histRow.active;
         if (!histRow.active) config.behavior.search_history = [];
@@ -1153,47 +1594,97 @@ export function populateGallery(window, settings, extPath) {
     appGroup.add(histRow);
     settingsPage.add(appGroup);
 
-    // Cache & Maintenance
+    // Cache & Maintenance (async stats + configurable cache MiB limit + proper Save dialog)
     const cacheGroup = new Adw.PreferencesGroup({
         title: t('settings.group_cache'),
         description: t('settings.cache_desc'),
     });
-    const cacheExp = new Adw.ExpanderRow({title: t('settings.cache_manage')});
-    const updateCacheSubtitle = () => {
-        const st = cacheStats();
-        cacheExp.subtitle = `${formatBytes(st.bytes)} · ${st.thumbnails} / ${st.originals}`;
-    };
-    updateCacheSubtitle();
-
-    const clearThumbsRow = new Adw.ButtonRow({title: t('settings.clear_thumbs')});
-    clearThumbsRow.connect('activated', () => {
-        clearThumbnailCache();
-        updateCacheSubtitle();
-        state.toast(t('common.done'));
+    const cacheLimitRow = new Adw.SpinRow({
+        title: t('settings.cache_limit_title'),
+        subtitle: t('settings.cache_limit_desc'),
+        adjustment: new Gtk.Adjustment({
+            lower: 64,
+            upper: 1024,
+            step_increment: 64,
+            page_increment: 128,
+            value: Math.max(64, Math.min(1024, config.cache_mib || 256)),
+        }),
     });
-    const clearSensRow = new Adw.ButtonRow({title: t('settings.clear_sensitive')});
+    cacheLimitRow.add_prefix(new Gtk.Image({icon_name: 'drive-harddisk-symbolic'}));
+    cacheLimitRow.connect('notify::value', () => {
+        const val = Math.round(cacheLimitRow.value);
+        if (val === config.cache_mib) return;
+        config.cache_mib = val;
+        engine.setCacheLimit(val);
+        scheduleSave();
+        trimCacheAsync(val, true).then(refreshCacheStatsAsync).catch(() => {});
+    });
+    cacheGroup.add(cacheLimitRow);
+
+    const cacheExp = new Adw.ExpanderRow({
+        title: t('settings.cache_manage'),
+        subtitle: '…',
+    });
+    cacheExp.add_prefix(new Gtk.Image({icon_name: 'preferences-other-symbolic'}));
+    const refreshCacheStatsAsync = () => {
+        if (destroyed) return;
+        cacheStatsAsync().then(st => {
+            if (!destroyed)
+                cacheExp.subtitle = `${formatBytes(st.bytes)} · ${st.thumbnails} / ${st.originals}`;
+        }).catch(() => {});
+    };
+
+    const clearThumbsRow = new Adw.ButtonRow({
+        title: t('settings.clear_thumbs'),
+        start_icon_name: 'edit-clear-all-symbolic',
+    });
+    clearThumbsRow.connect('activated', () => {
+        engine.clearLru();
+        clearThumbnailCacheAsync().then(() => {
+            refreshCacheStatsAsync();
+            state.toast(t('common.done'));
+        }).catch(() => {});
+    });
+    const clearSensRow = new Adw.ButtonRow({
+        title: t('settings.clear_sensitive'),
+        start_icon_name: 'security-low-symbolic',
+    });
     clearSensRow.connect('activated', () => {
-        clearSensitiveCache();
-        updateCacheSubtitle();
-        state.toast(t('common.done'));
+        clearSensitiveCacheAsync().then(() => {
+            refreshCacheStatsAsync();
+            state.toast(t('common.done'));
+        }).catch(() => {});
     });
     const exportDiagRow = new Adw.ActionRow({
         title: t('settings.export_diag'),
         subtitle: t('settings.export_diag_desc'),
         activatable: true,
     });
-    exportDiagRow.add_suffix(new Gtk.Image({icon_name: 'document-save-symbolic'}));
+    exportDiagRow.add_prefix(new Gtk.Image({icon_name: 'document-save-symbolic'}));
+    exportDiagRow.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
     exportDiagRow.connect('activated', () => {
-        const dest = GLib.build_filenamev([GLib.get_home_dir(), `duvar-diagnostics-${Date.now()}.json`]);
-        try {
-            exportDiagnostics(dest);
-            state.toast(dest);
-        } catch (e) { state.toast(e.message); }
+        const fd = new Gtk.FileDialog({
+            title: t('settings.export_diag'),
+            initial_name: `duvar-diagnostics-${Date.now()}.json`,
+        });
+        const dlDir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) || GLib.get_user_cache_dir();
+        try { fd.set_initial_folder(Gio.File.new_for_path(dlDir)); } catch {}
+        fd.save(window, null, (_d, res) => {
+            try {
+                const file = fd.save_finish(res);
+                const dest = file?.get_path();
+                if (!dest) return;
+                exportDiagnosticsAsync(dest)
+                    .then(() => state.toast(dest))
+                    .catch(e => state.toast(e.message));
+            } catch {}
+        });
     });
     const shortcutsRow = new Adw.ActionRow({
         title: t('settings.shortcuts_title'),
         subtitle: GLib.markup_escape_text(t('settings.shortcuts_desc'), -1),
     });
+    shortcutsRow.add_prefix(new Gtk.Image({icon_name: 'input-keyboard-symbolic'}));
     for (const r of [clearThumbsRow, clearSensRow, exportDiagRow, shortcutsRow]) cacheExp.add_row(r);
     cacheGroup.add(cacheExp);
     settingsPage.add(cacheGroup);
@@ -1211,11 +1702,17 @@ export function populateGallery(window, settings, extPath) {
     aboutGroup.add(aboutRow);
     settingsPage.add(aboutGroup);
 
+    // Refresh cache stats lazily when Settings page becomes visible
+    window.connect('notify::visible-page', () => {
+        if (window.get_visible_page() === settingsPage)
+            refreshCacheStatsAsync();
+    });
+
     // =========================================================================
     // Compatibility & Summaries sync
     // =========================================================================
     const syncCompatAndSummaries = () => {
-        const notes = compatibilityNotes(config, t);
+        const notes = compatibilityNotes(config, t, {hasWallhavenKey: Boolean(state.wallhavenKey)});
         compatBar.visible = !showingFavorites && notes.length > 0;
         compatLabel.label = notes.join(' · ');
 
@@ -1233,9 +1730,33 @@ export function populateGallery(window, settings, extPath) {
             active.length === 0 ? t('explore.no_sources') : `${active.length} · ${active.join(', ')}`,
             -1
         );
+        sourcesBtn._labelWidget.label = `${t('common.source')} (${active.length})`;
+
+        const topicCount = (config.policy.general_topics?.length ?? 0) + (config.policy.sensitive_topics?.length ?? 0);
+        categoriesBtn._labelWidget.label = topicCount > 0 ? `${t('common.categories')} (${topicCount})` : t('common.categories');
+        topicsSummaryRow.subtitle = topicCount > 0
+            ? `${topicCount} / 200`
+            : t('filters.no_limit');
+
+        // Sync Wallhaven quick category pills & rating pill
+        whCatBox.visible = !showingFavorites && Boolean(config.wallhaven);
+        syncingWhCats = true;
+        for (const tb of whCatToggles) tb.active = Boolean(config.categories[tb._catIdx]);
+        syncingWhCats = false;
+
+        const ratingsOn = [];
+        if (config.policy.safe) ratingsOn.push(t('filters.sfw_title'));
+        if (config.policy.sketchy) ratingsOn.push(t('filters.questionable_title'));
+        if (config.policy.adult) ratingsOn.push(t('filters.explicit_title'));
+        if (config.policy.unknown) ratingsOn.push(t('filters.unknown_title'));
+        ratingSummaryBtn._labelWidget.label = ratingsOn.length > 0 ? ratingsOn.join(' · ') : t('common.off');
+        contextRow.visible = !showingFavorites;
+
+        localDirRow.subtitle = GLib.markup_escape_text(config.local_directory || t('settings.not_set'), -1);
+        updateAlertBar();
     };
 
-    // Add all 4 gallery pages to PreferencesWindow
+    // Add all 4 gallery pages to PreferencesWindow (5th Colors page added by palette-prefs.js)
     window.add(explorePage);
     window.add(downloadsPage);
     window.add(filtersPage);
@@ -1250,10 +1771,10 @@ export function populateGallery(window, settings, extPath) {
             searchEntry.grab_focus();
             return true;
         }
-        const pages = [explorePage, downloadsPage, filtersPage, settingsPage];
         const idx = keyval - Gdk.KEY_1;
-        if (idx >= 0 && idx < pages.length) {
-            window.set_visible_page(pages[idx]);
+        if (idx >= 0 && idx <= 4) {
+            const names = ['explore', 'downloads', 'filters', 'settings', 'colors'];
+            window.set_visible_page_name(names[idx]);
             return true;
         }
         return false;
@@ -1263,11 +1784,22 @@ export function populateGallery(window, settings, extPath) {
     const cleanup = () => {
         if (destroyed) return;
         destroyed = true;
-        if (saveTimer) { GLib.Source.remove(saveTimer); saveTimer = 0; }
+        if (saveTimer) {
+            GLib.Source.remove(saveTimer);
+            saveTimer = 0;
+            saveConfig(config);
+        }
         if (searchTimer) { GLib.Source.remove(searchTimer); searchTimer = 0; }
+        if (tagFilterTimer) { GLib.Source.remove(tagFilterTimer); tagFilterTimer = 0; }
         if (searchCancel) { searchCancel.cancel(); searchCancel = null; }
+        if (dlThumbCancel) { dlThumbCancel.cancel(); dlThumbCancel = null; }
         for (const cancel of activeDownloads.values()) cancel.cancel();
         activeDownloads.clear();
+        flushSensitiveCache();
+        for (const sid of factorySignals) {
+            try { factory.disconnect(sid); } catch {}
+        }
+        factorySignals.length = 0;
         gridView.set_model(null);
         gridView.set_factory(null);
         exploreStore.remove_all();
@@ -1278,14 +1810,28 @@ export function populateGallery(window, settings, extPath) {
     window.connect('close-request', () => { cleanup(); return false; });
     window.connect('destroy', cleanup);
 
-    // If no sources enabled (e.g. showcase fixture with favorites), default to favorites view
+    // Startup: only wait briefly (<=1.5s) for keyring when Wallhaven Adult is active;
+    // otherwise start searching immediately at 0ms while loading keyring in background.
+    syncCompatAndSummaries();
     if (enabledSources(config).length === 0 && config.favorites.length > 0) {
         showingFavorites = true;
         favToggle.active = true;
-        syncCompatAndSummaries();
-        renderExploreGrid(true);
+        loadWallhavenKey().catch(() => '').then(k => {
+            if (!destroyed) state.wallhavenKey = k || '';
+        });
+    } else if (config.wallhaven && config.policy.adult) {
+        loadWallhavenKey().catch(() => '').then(k => {
+            if (destroyed) return;
+            state.wallhavenKey = k || '';
+            syncCompatAndSummaries();
+            startFreshSearch();
+        });
     } else {
-        syncCompatAndSummaries();
         startFreshSearch();
+        loadWallhavenKey().catch(() => '').then(k => {
+            if (destroyed) return;
+            state.wallhavenKey = k || '';
+            syncCompatAndSummaries();
+        });
     }
 }

@@ -8,13 +8,16 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 
 mkdir -p "$stage/schemas" "$stage/locales" "$stage/gallery" \
-    "$stage/icons/hicolor/scalable/apps" "$stage/icons/hicolor/symbolic/apps"
+    "$stage/icons/hicolor/scalable/actions" \
+    "$stage/icons/hicolor/scalable/apps" \
+    "$stage/icons/hicolor/symbolic/apps"
 
 cp "$root"/extension/{extension.js,prefs.js,palette.js,palette-worker.js,palette-prefs.js,gallery-wallpaper.js,i18n.js,user-theme-policy.js,metadata.json} "$stage/"
 cp "$root"/extension/gallery/*.js "$stage/gallery/"
 cp "$root"/locales/*.json "$stage/locales/"
 cp "$root"/extension/schemas/*.xml "$stage/schemas/"
 cp "$root"/extension/icons/hicolor/index.theme "$stage/icons/hicolor/"
+cp "$root"/extension/icons/hicolor/scalable/actions/*.svg "$stage/icons/hicolor/scalable/actions/"
 cp "$root"/extension/icons/hicolor/scalable/apps/io.github.mo4tal.Duvar.svg "$stage/icons/hicolor/scalable/apps/"
 cp "$root"/extension/icons/hicolor/symbolic/apps/io.github.mo4tal.Duvar-symbolic.svg "$stage/icons/hicolor/symbolic/apps/"
 cp "$root/LICENSE" "$stage/"

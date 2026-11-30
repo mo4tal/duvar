@@ -2,6 +2,25 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.8.0] — 2026-12-01
+
+### Added
+- **Civitai Official Public API (13th Source):** Opt-in, keyless REST API (`https://civitai.com/api/v1/images`) with native `SFW` / `Sketchy` / `Adult` (`None` / `Soft` / `Mature` / `X`) ratings, dimensions, and prompt tag extraction.
+- **Quick Explore Controls:** Added a one-click **Sources** button with active count, Wallhaven **General / Anime / People** quick-filter chips, active rating summary pill, and actionable provider error / API key banners directly inside **Explore**.
+- **Configurable Cache Limit & Thumbnail-Backed Downloads:** Added a 64–1024 MiB `AdwSpinRow` cache cap in **Settings**, real `64×40` async thumbnail previews on every downloaded wallpaper row, localized queue statuses, and a working **Retry Failed** button.
+- **Automated Icon Audit:** Added an automated test verifying every symbolic and app icon across `extension/` against GNOME 51 `Adwaita` + bundled `extension/icons`.
+
+### Changed
+- **Real-People NSFW & Server-Side Topic Queries:** Fixed **Wallhaven** startup keyring race condition, eliminated the 35-second N+1 `/w/<id>` detail fetch loop by pushing topics/tags directly to server search queries (with lazy Lightbox tag loading), added graceful keyless `SFW`/`Sketchy` fallback with an inline **Add Key** prompt, and added `topRange` selection. Fixed **Openverse** to send `mature=true` and return real-human mature CC photography when Adult is enabled. Fixed **AIBooru** 2-tag truncation so `rating:` is never dropped and added `-rating:g`/`-rating:safe` when Sketchy+Adult are active.
+- **Freeze-Free Async Cache & Optimization Pipeline:** Replaced synchronous main-thread disk writes, `sensitive.json` fsync spam, and sync `walkFiles`/`cacheStats`/`trimCache` with non-blocking async Gio I/O, separated network (6) and decode (3) pools, request deduplication (`_thumbPending`), 240-item RAM LRU, 3-minute RAM search TTL cache, per-host HTTP 429 (`Retry-After`) & 5xx cooldowns, and pre-scaled `480px` JPEG/PNG disk thumbnails for both remote and local images.
+- **Async Recursive Local Folder Indexer:** Replaced synchronous flat directory scanning with an async recursive scanner (up to depth 4, 10,000 files, `.jpg/.png/.webp/.avif/.jxl/.bmp/.gif`), persistent `local-index.json` dimension cache, Freedesktop `~/.cache/thumbnails/` reuse, streaming scaled decode, sort-before-slice ordering, and direct visibility when the user enables **Local folder**.
+- **Adwaita HIG Layout Discipline:** Removed double-nested `ScrolledWindow` on **Explore** and **Sources** dialog, grouped 13 sources into 4 clean categories with 1-line capability summaries, replaced 3 bulky format switches with a single compact `JPG | PNG | WEBP` bar, exposed `allow_missing_dimensions`, debounced tag inputs (420 ms), batched topic bulk selection, moved diagnostics export to `Gtk.FileDialog.save()`, and enabled `Ctrl+1–5` tab shortcuts.
+
+### Fixed
+- **Runaway Infinite Auto-Scroll Lockup:** Eliminated full `exploreStore.splice(0, N, ...)` rebuilds during pagination via zero-splice incremental append, added downward-only scroll detection with programmatic update suppression, idle scroll-to-top anchor clearing on sort changes, and an empty-page circuit breaker.
+- **Broken GNOME 51 Adwaita Icons & Missing Pack Asset:** Replaced removed Adwaita icons (`funnel-symbolic` → `duvar-filter-symbolic`, `emblem-default-symbolic` → `object-select-symbolic`, `emblem-ok-symbolic` → `document-save-symbolic`), bundled `scalable/actions/*.svg` in `distribution/pack-store.sh`, and restored sun/moon icons on Explore card apply buttons.
+- **Colors Wallpaper Picker (`gallery-wallpaper.js`):** Fixed directory check (`IS_REGULAR` on a folder path) that previously caused manual wallpaper selection on the Colors tab to fail.
+
 ## [0.7.1] — 2026-11-28
 
 ### Changed

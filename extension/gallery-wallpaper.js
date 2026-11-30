@@ -2,13 +2,13 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
-import {applyWallpaper} from './gallery/store.js';
+import {applyWallpaper, defaultDownloadDir, loadConfig} from './gallery/store.js';
 
-function canonical(path) {
+function canonicalPath(path, testFlag) {
     const resolved = GLib.canonicalize_filename(path, null);
-    if (!resolved || !GLib.file_test(resolved, GLib.FileTest.IS_REGULAR))
-        return Promise.reject(new Error('Path could not be resolved'));
-    return Promise.resolve(resolved);
+    if (!resolved || !GLib.file_test(resolved, testFlag))
+        return null;
+    return resolved;
 }
 
 export function addWallpaperAction(group, window, settings, mode, title, isClosed, t = null) {
@@ -16,26 +16,25 @@ export function addWallpaperAction(group, window, settings, mode, title, isClose
     const dialogTitle = t ? t('colors.choose_for_theme', {title}) : `${title} için görsel seç`;
     const action = new Adw.ButtonRow({title: label, start_icon_name: 'folder-open-symbolic'});
     action.connect('activated', () => {
-        let config = {};
-        try { config = JSON.parse(settings.get_string('configuration')) ?? {}; } catch {}
-        const pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) ||
-            GLib.build_filenamev([GLib.get_home_dir(), 'Pictures']);
-        const folder = Gio.File.new_for_path(config.local_directory || config.download_directory ||
-            GLib.build_filenamev([pictures, 'Duvar']));
-        const dialog = new Gtk.FileDialog({title: dialogTitle, initial_folder: folder, accept_label: action.title});
+        const config = loadConfig();
+        const defaultFolderPath = config.local_directory || config.download_directory || defaultDownloadDir();
+        const initialDir = GLib.file_test(defaultFolderPath, GLib.FileTest.IS_DIR)
+            ? Gio.File.new_for_path(defaultFolderPath)
+            : Gio.File.new_for_path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.get_home_dir());
+        const dialog = new Gtk.FileDialog({title: dialogTitle, initial_folder: initialDir, accept_label: action.title});
         const filter = new Gtk.FileFilter();
         filter.add_pixbuf_formats();
         const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
         filters.append(filter);
         dialog.set_filters(filters);
-        dialog.open(window, null, async (self, res) => {
+        dialog.open(window, null, (self, res) => {
             try {
                 const file = self.open_finish(res);
-                const [root, target] = file.get_path()
-                    ? await Promise.all([canonical(folder.get_path()), canonical(file.get_path())]) : [];
                 if (isClosed()) return;
-                if (!root || !target.startsWith(`${root.replace(/\/$/, '')}/`)) {
-                    window.add_toast(new Adw.Toast({title: t ? t('colors.err_pick_folder') : 'Choose an image inside your wallpaper folder.'}));
+                const rawPath = file?.get_path();
+                const target = rawPath ? canonicalPath(rawPath, GLib.FileTest.IS_REGULAR) : null;
+                if (!target) {
+                    window.add_toast(new Adw.Toast({title: t ? t('colors.err_pick_failed') : 'Could not select image.'}));
                     return;
                 }
                 const uri = Gio.File.new_for_path(target).get_uri();

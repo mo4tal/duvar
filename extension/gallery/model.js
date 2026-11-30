@@ -1,5 +1,7 @@
-// Core data model, fail-closed content policy, 12-source registry, and sorting.
+// Core data model, fail-closed content policy, 13-source registry, and sorting.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
+
+export const APP_VERSION = '0.8.0';
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
@@ -7,6 +9,8 @@ export const Rating = Object.freeze({
     ADULT: 'adult',
     UNKNOWN: 'unknown',
 });
+
+export const WALLHAVEN_TOP_RANGES = Object.freeze(['1d', '3d', '1w', '1M', '3M', '6M', '1y']);
 
 export function ratingLabel(rating, t = null) {
     switch (rating) {
@@ -92,6 +96,7 @@ export function defaultConfig() {
         nasa: false,
         bing: false,
         commons: false,
+        civitai: false,
         yandere: false,
         aibooru: false,
         nekos: false,
@@ -104,6 +109,7 @@ export function defaultConfig() {
         download_directory: '',
         query: '',
         sort: 'toplist',
+        wallhaven_top_range: '1M',
         categories: [true, true, true],
         favorites: [],
         cache_mib: 256,
@@ -126,8 +132,9 @@ export function policyNeedsTags(policy) {
         (policy.sensitive_topics?.length ?? 0) > 0;
 }
 
-export function wallhavenPurity(policy) {
-    return `${policy.safe ? '1' : '0'}${policy.sketchy ? '1' : '0'}${policy.adult ? '1' : '0'}`;
+export function wallhavenPurity(policy, hasApiKey = true) {
+    const allowAdult = Boolean(policy.adult && hasApiKey);
+    return `${policy.safe ? '1' : '0'}${policy.sketchy ? '1' : '0'}${allowAdult ? '1' : '0'}`;
 }
 
 export function urlExtension(urlStr) {
@@ -139,7 +146,11 @@ export function urlExtension(urlStr) {
 }
 
 export function policyAccepts(policy, item) {
-    if (!ratingAllowed(policy, item.rating))
+    // User's own explicitly enabled Local folder files are visible without forcing global
+    // unrated remote archive access; explicitly rated items (e.g. downloaded SFW/NSFW)
+    // always follow ratingAllowed().
+    const isUnratedLocalFolder = Boolean(item.local && item.provider === 'Yerel' && item.rating === Rating.UNKNOWN);
+    if (!isUnratedLocalFolder && !ratingAllowed(policy, item.rating))
         return false;
     const w = item.width | 0;
     const h = item.height | 0;
@@ -168,28 +179,38 @@ export function policyAccepts(policy, item) {
     }
     const inc = parseTerms(policy.include_tags);
     const exc = parseTerms(policy.exclude_tags);
-    if (((policy.include_enabled && inc.size > 0) || (policy.exclude_enabled && exc.size > 0)) &&
-        !Array.isArray(item.tags))
-        return false;
-    if (!catalogAccepts(policy.general_topics ?? [], policy.sensitive_topics ?? [], item))
-        return false;
-    const tagSet = new Set((item.tags ?? []).map(normalizeTag));
-    if (policy.exclude_enabled) {
-        for (const term of exc) {
-            if (tagSet.has(term)) return false;
-        }
+    const hasTagRules = (policy.include_enabled && inc.size > 0) || (policy.exclude_enabled && exc.size > 0);
+
+    // If a source (like Wallhaven search) already applied include/exclude/topic terms server-side
+    // and does not return per-item tags in list responses, trust the server match instead of
+    // silently dropping every result or firing 24 sequential detail requests.
+    if (hasTagRules && !Array.isArray(item.tags)) {
+        if (!item._serverMatchedTags)
+            return false;
     }
-    if (policy.include_enabled && inc.size > 0) {
-        if (policy.all_included) {
-            for (const term of inc) {
-                if (!tagSet.has(term)) return false;
-            }
-            return true;
-        }
-        for (const term of inc) {
-            if (tagSet.has(term)) return true;
-        }
+    if (!item._serverMatchedTopics &&
+        !catalogAccepts(policy.general_topics ?? [], policy.sensitive_topics ?? [], item))
         return false;
+
+    if (Array.isArray(item.tags)) {
+        const tagSet = new Set(item.tags.map(normalizeTag));
+        if (policy.exclude_enabled) {
+            for (const term of exc) {
+                if (tagSet.has(term)) return false;
+            }
+        }
+        if (policy.include_enabled && inc.size > 0) {
+            if (policy.all_included) {
+                for (const term of inc) {
+                    if (!tagSet.has(term)) return false;
+                }
+                return true;
+            }
+            for (const term of inc) {
+                if (tagSet.has(term)) return true;
+            }
+            return false;
+        }
     }
     return true;
 }
@@ -234,6 +255,8 @@ export function validateConfig(raw) {
         cfg.gallery_order = 'source';
     if (!['latest', 'toplist', 'random'].includes(cfg.sort))
         cfg.sort = 'toplist';
+    if (!WALLHAVEN_TOP_RANGES.includes(cfg.wallhaven_top_range))
+        cfg.wallhaven_top_range = '1M';
     if (!Array.isArray(cfg.categories) || cfg.categories.length !== 3)
         cfg.categories = [true, true, true];
     else
@@ -258,20 +281,21 @@ export function persistentConfig(cfg) {
     return copy;
 }
 
-// 12-source capability registry
+// 13-source capability registry with logical UI grouping
 export const SOURCES = Object.freeze([
-    {id: 'Wallhaven', label: 'Wallhaven', key: 'wallhaven', search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'Openverse', label: 'Openverse', key: 'openverse', search: true, dates: false, dimensions: true, tags: true, ratings: true, license: true, anonymous: true, unknownPermission: false},
-    {id: 'NASA', label: 'NASA', key: 'nasa', search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
-    {id: 'Bing', label: 'Bing', key: 'bing', search: false, dates: true, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
-    {id: 'Commons', label: 'Wikimedia Commons', key: 'commons', search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'Yande.re', label: 'Yande.re', key: 'yandere', search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'AIBooru', label: 'AIBooru', key: 'aibooru', search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'NekosAPI', label: 'NekosAPI', key: 'nekos', search: true, dates: false, dimensions: false, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'V&A', label: 'Victoria and Albert Museum', key: 'vam', search: true, dates: false, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'Cleveland', label: 'Cleveland Museum of Art', key: 'cleveland', search: true, dates: false, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'The Met', label: 'The Met', key: 'met', search: true, dates: true, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'Yerel', label: 'Yerel klasör', key: 'local', search: true, dates: true, dimensions: true, tags: false, ratings: false, license: false, anonymous: true, unknownPermission: true},
+    {id: 'Wallhaven', label: 'Wallhaven', key: 'wallhaven', group: 'photo', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'Openverse', label: 'Openverse', key: 'openverse', group: 'photo', realPhoto: true, nsfwCapable: true, search: true, dates: false, dimensions: true, tags: true, ratings: true, license: true, anonymous: true, unknownPermission: false},
+    {id: 'NASA', label: 'NASA', key: 'nasa', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
+    {id: 'Bing', label: 'Bing', key: 'bing', group: 'photo', realPhoto: true, nsfwCapable: false, search: false, dates: true, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
+    {id: 'Commons', label: 'Wikimedia Commons', key: 'commons', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'Civitai', label: 'Civitai', key: 'civitai', group: 'adult_art', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'Yande.re', label: 'Yande.re', key: 'yandere', group: 'adult_art', realPhoto: false, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'AIBooru', label: 'AIBooru', key: 'aibooru', group: 'adult_art', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'NekosAPI', label: 'NekosAPI', key: 'nekos', group: 'adult_art', realPhoto: false, nsfwCapable: true, search: true, dates: false, dimensions: false, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'V&A', label: 'Victoria and Albert Museum', key: 'vam', group: 'museum', realPhoto: false, nsfwCapable: false, search: true, dates: false, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'Cleveland', label: 'Cleveland Museum of Art', key: 'cleveland', group: 'museum', realPhoto: false, nsfwCapable: false, search: true, dates: false, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'The Met', label: 'The Met', key: 'met', group: 'museum', realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
+    {id: 'Yerel', label: 'Yerel klasör', key: 'local', group: 'local', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: false, ratings: false, license: false, anonymous: true, unknownPermission: false},
 ]);
 
 export function enabledSources(config) {
@@ -284,11 +308,16 @@ export function sourceLabel(source, t = null) {
     return source.label;
 }
 
-export function compatibilityNotes(config, t = null) {
+export function compatibilityNotes(config, t = null, opts = {}) {
     const active = enabledSources(config);
     if (active.length === 0)
         return [t ? t('compat.no_sources') : 'Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.'];
     const notes = [];
+    if (config.wallhaven && config.policy.adult && opts.hasWallhavenKey === false) {
+        notes.push(t
+            ? t('compat.wh_adult_key_needed')
+            : 'Wallhaven yetişkin (NSFW) sınıfı için ücretsiz API anahtarı gerekir; şimdilik SFW/Şüpheli sonuçlar gösterilir.');
+    }
     const unknownBlocked = active.filter(s => s.unknownPermission && !config.policy.unknown).map(s => sourceLabel(s, t));
     if (unknownBlocked.length > 0) {
         const list = unknownBlocked.join(', ');
@@ -312,13 +341,30 @@ export function compatibilityNotes(config, t = null) {
         }
     }
     if (policyNeedsTags(config.policy)) {
-        const noTags = active.filter(s => !s.tags).map(s => sourceLabel(s, t));
+        const noTags = active.filter(s => !s.tags && s.id !== 'Yerel').map(s => sourceLabel(s, t));
         if (noTags.length > 0) {
             const list = noTags.join(', ');
             notes.push(t ? t('compat.no_tags', {sources: list}) : `Etiket verisi olmayan kaynaklar (${list}) konu/etiket kuralında elenir.`);
         }
     }
     return notes;
+}
+
+export function describeSourceShort(source, t = null) {
+    const parts = [];
+    if (source.realPhoto) parts.push(t ? t('sources.badge_photo') : 'Fotoğraf');
+    if (source.nsfwCapable) parts.push('SFW / NSFW');
+    else if (source.unknownPermission) parts.push(t ? t('filters.unknown_title') : 'Etiketsiz');
+    else if (source.id !== 'Yerel') parts.push('SFW');
+    if (source.dimensions) parts.push(t ? t('sources.badge_hd') : 'Boyut');
+    if (source.license) parts.push(t ? t('sources.badge_cc') : 'Açık lisans');
+    if (source.id === 'Wallhaven')
+        parts.push(t ? t('sources.badge_wh_key') : 'NSFW için API anahtarı');
+    else if (source.id === 'Yerel')
+        parts.push(t ? t('sources.badge_local_recursive') : 'Alt klasörler · Önbellekli');
+    else
+        parts.push(t ? t('sources.cap_keyless') : 'Anahtarsız');
+    return parts.join(' · ');
 }
 
 export function describeSource(source, t = null) {

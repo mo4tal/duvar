@@ -72,7 +72,7 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
   <tr>
     <td width="50%" valign="top">
       <h4>🚀 Async Pure-GJS + Soup 3 Engine</h4>
-      8-slot LIFO thumbnail pool (visible cards first, off-screen loads canceled on scroll), async <code>GdkPixbuf</code>/<code>Gdk.Texture</code> decoding, 180-item in-memory LRU cache, and zero-splice card painting that never jumps your scroll position.
+      Separated 6-net / 3-decode LIFO thumbnail pipeline with request deduplication, pre-scaled async disk thumbnails (remote & local + Freedesktop reuse), 240-item RAM LRU, 3-minute search TTL cache, and zero-splice incremental appending.
     </td>
     <td width="50%" valign="top">
       <h4>🔒 Fail-Closed Safety & Clean Disk</h4>
@@ -206,7 +206,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 | [**AGENTS.md**](AGENTS.md) | Complete codebase map, invariants & version contracts for developers & AI assistants |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Key-by-key translation guide showing exact screen, file & widget context |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Packaging, release verification & EGO store instructions (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | All 12 wallpaper provider API contracts & fail-closed safety policies |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | All 13 wallpaper provider API contracts & fail-closed safety policies |
 | [**CHANGELOG.md**](CHANGELOG.md) | Version history and release highlights |
 | [**integrations/**](integrations/) | Optional Ghostty terminal live palette sync (`ghostty-sync.py` + systemd unit) |
 
@@ -214,7 +214,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 
 <div align="center">
 <sub>
-<code>extension.js</code> and <code>prefs.js</code> provide GNOME’s required GJS entry points; the gallery UI, provider adapters, filtering, caching, and transfer engine are written in Rust.<br />
+Duvar 0.8.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
 Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Designed and verified through an AI-assisted development (vibe coding) workflow · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

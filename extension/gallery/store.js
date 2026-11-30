@@ -1,8 +1,8 @@
-// Persistent storage, XDG paths, cache trimming, trash/restore, wallpaper undo,
-// diagnostics ring buffer, and optional GNOME Keyring (libsecret) integration.
+// Persistent storage, XDG paths, async non-blocking cache & local index,
+// trash/restore, wallpaper undo, diagnostics ring buffer, and GNOME Keyring (libsecret).
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {defaultConfig, persistentConfig, Rating, validateConfig} from './model.js';
+import {APP_VERSION, defaultConfig, persistentConfig, Rating, validateConfig} from './model.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8');
@@ -27,6 +27,10 @@ export function originalsCacheDir() {
     return GLib.build_filenamev([cacheDir(), 'originals']);
 }
 
+export function localIndexPath() {
+    return GLib.build_filenamev([cacheDir(), 'local-index.json']);
+}
+
 export function trashDir() {
     return GLib.build_filenamev([dataDir(), 'trash']);
 }
@@ -45,12 +49,60 @@ export function sha256Hex(text) {
     return GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, String(text), -1);
 }
 
+export function md5Hex(text) {
+    return GLib.compute_checksum_for_string(GLib.ChecksumType.MD5, String(text), -1);
+}
+
 export function writeFileAtomic(path, content, mode = 0o600) {
     ensureDir(GLib.path_get_dirname(path), 0o700);
     const bytes = typeof content === 'string' ? encoder.encode(content) : content;
     if (typeof GLib.file_set_contents_full === 'function')
         return GLib.file_set_contents_full(path, bytes, GLib.FileSetContentsFlags.NONE, mode);
     return GLib.file_set_contents(path, bytes);
+}
+
+/**
+ * Non-blocking async write for cache files and background persistence (never blocks GTK main thread).
+ */
+export function writeFileAsync(path, content, cancellable = null) {
+    ensureDir(GLib.path_get_dirname(path), 0o700);
+    const gbytes = content instanceof GLib.Bytes
+        ? content
+        : new GLib.Bytes(typeof content === 'string' ? encoder.encode(content) : content);
+    const file = Gio.File.new_for_path(path);
+    return new Promise((resolve, reject) => {
+        file.replace_contents_bytes_async(
+            gbytes,
+            null,
+            false,
+            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION,
+            cancellable,
+            (_src, res) => {
+                try {
+                    file.replace_contents_finish(res);
+                    resolve(gbytes.get_size());
+                } catch (e) {
+                    reject(e);
+                }
+            }
+        );
+    });
+}
+
+export function readFileBytesAsync(uriOrPath, cancellable = null) {
+    const file = uriOrPath.startsWith('file://')
+        ? Gio.File.new_for_uri(uriOrPath)
+        : Gio.File.new_for_path(uriOrPath);
+    return new Promise((resolve, reject) => {
+        file.load_bytes_async(cancellable, (_src, res) => {
+            try {
+                const [bytes] = file.load_bytes_finish(res);
+                resolve(bytes);
+            } catch (e) {
+                reject(e);
+            }
+        });
+    });
 }
 
 export function readJsonFile(path, fallback) {
@@ -60,6 +112,17 @@ export function readJsonFile(path, fallback) {
         const [ok, bytes] = GLib.file_get_contents(path);
         if (!ok) return fallback;
         return JSON.parse(decoder.decode(bytes));
+    } catch {
+        return fallback;
+    }
+}
+
+export async function readJsonFileAsync(path, fallback, cancellable = null) {
+    try {
+        const bytes = await readFileBytesAsync(path, cancellable);
+        const raw = bytes.get_data();
+        if (!raw || raw.length === 0) return fallback;
+        return JSON.parse(decoder.decode(raw));
     } catch {
         return fallback;
     }
@@ -105,6 +168,19 @@ export function saveConfig(cfg) {
     }
 }
 
+export async function saveConfigAsync(cfg) {
+    if (!configWritable) return false;
+    const path = GLib.build_filenamev([configDir(), 'preferences.json']);
+    try {
+        const clean = persistentConfig(validateConfig(cfg));
+        await writeFileAsync(path, JSON.stringify(clean, null, 2) + '\n');
+        return true;
+    } catch (e) {
+        console.error('Duvar saveConfigAsync:', e);
+        return false;
+    }
+}
+
 // Downloaded library records
 export function loadDownloads() {
     const path = GLib.build_filenamev([dataDir(), 'downloads.json']);
@@ -115,11 +191,9 @@ export function loadDownloads() {
 
 export function saveDownloads(records) {
     const path = GLib.build_filenamev([dataDir(), 'downloads.json']);
-    try {
-        writeFileAtomic(path, JSON.stringify(records, null, 2) + '\n', 0o600);
-    } catch (e) {
+    writeFileAsync(path, JSON.stringify(records, null, 2) + '\n').catch(e => {
         console.error('Duvar saveDownloads:', e);
-    }
+    });
 }
 
 // Persistent download queue
@@ -133,19 +207,45 @@ export function loadQueue() {
 
 export function saveQueue(jobs) {
     const path = GLib.build_filenamev([dataDir(), 'queue.json']);
-    try {
-        writeFileAtomic(path, JSON.stringify({schema_version: 2, jobs}, null, 2) + '\n', 0o600);
-    } catch (e) {
+    writeFileAsync(path, JSON.stringify({schema_version: 2, jobs}, null, 2) + '\n').catch(e => {
         console.error('Duvar saveQueue:', e);
+    });
+}
+
+// Local folder persistent metadata index (avoids re-reading image headers across sessions)
+let localIndexSaveTimer = 0;
+
+export async function loadLocalIndexAsync(cancellable = null) {
+    const data = await readJsonFileAsync(localIndexPath(), null, cancellable);
+    if (data && typeof data === 'object' && data.entries && typeof data.entries === 'object')
+        return data.entries;
+    return {};
+}
+
+export function scheduleSaveLocalIndex(entries) {
+    if (localIndexSaveTimer) GLib.Source.remove(localIndexSaveTimer);
+    localIndexSaveTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 1500, () => {
+        localIndexSaveTimer = 0;
+        writeFileAsync(localIndexPath(), JSON.stringify({schema_version: 1, entries})).catch(() => {});
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+export function cancelPendingLocalIndexSave() {
+    if (localIndexSaveTimer) {
+        GLib.Source.remove(localIndexSaveTimer);
+        localIndexSaveTimer = 0;
     }
 }
 
-// Sensitive cache tagging & cache stats/trimming
+// Sensitive cache tagging (debounced & async — zero fsync spam on UI thread!)
 function sensitiveSetPath() {
     return GLib.build_filenamev([cacheDir(), 'sensitive.json']);
 }
 
 let sensitiveCache = null;
+let sensitiveDirty = false;
+let sensitiveTimer = 0;
 
 function loadSensitiveSet() {
     if (sensitiveCache) return sensitiveCache;
@@ -154,11 +254,29 @@ function loadSensitiveSet() {
     return sensitiveCache;
 }
 
-function saveSensitiveSet() {
-    if (!sensitiveCache) return;
-    try {
-        writeFileAtomic(sensitiveSetPath(), JSON.stringify([...sensitiveCache]), 0o600);
-    } catch {}
+function scheduleSaveSensitiveSet() {
+    sensitiveDirty = true;
+    if (sensitiveTimer) return;
+    sensitiveTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 2000, () => {
+        sensitiveTimer = 0;
+        if (!sensitiveDirty || !sensitiveCache) return GLib.SOURCE_REMOVE;
+        sensitiveDirty = false;
+        writeFileAsync(sensitiveSetPath(), JSON.stringify([...sensitiveCache])).catch(() => {});
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+export function flushSensitiveCache() {
+    if (sensitiveTimer) {
+        GLib.Source.remove(sensitiveTimer);
+        sensitiveTimer = 0;
+    }
+    if (sensitiveDirty && sensitiveCache) {
+        sensitiveDirty = false;
+        try {
+            writeFileAtomic(sensitiveSetPath(), JSON.stringify([...sensitiveCache]), 0o600);
+        } catch {}
+    }
 }
 
 export function markCacheEntry(filePath, rating) {
@@ -166,12 +284,55 @@ export function markCacheEntry(filePath, rating) {
         const set = loadSensitiveSet();
         if (!set.has(filePath)) {
             set.add(filePath);
-            saveSensitiveSet();
+            scheduleSaveSensitiveSet();
         }
     }
 }
 
-function walkFiles(dir) {
+// Async directory walker for cache directories (never blocks GTK main thread)
+async function walkFilesAsync(dir, cancellable = null) {
+    const out = [];
+    const gdir = Gio.File.new_for_path(dir);
+    let en;
+    try {
+        en = await new Promise((resolve, reject) => {
+            gdir.enumerate_children_async(
+                'standard::name,standard::size,time::modified',
+                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+                GLib.PRIORITY_LOW,
+                cancellable,
+                (_src, res) => {
+                    try { resolve(gdir.enumerate_children_finish(res)); } catch (e) { reject(e); }
+                }
+            );
+        });
+    } catch {
+        return out;
+    }
+    try {
+        while (!cancellable?.is_cancelled()) {
+            const infos = await new Promise((resolve, reject) => {
+                en.next_files_async(64, GLib.PRIORITY_LOW, cancellable, (_src, res) => {
+                    try { resolve(en.next_files_finish(res)); } catch (e) { reject(e); }
+                });
+            });
+            if (!infos || infos.length === 0) break;
+            for (const info of infos) {
+                const p = GLib.build_filenamev([dir, info.get_name()]);
+                out.push({
+                    path: p,
+                    size: info.get_size(),
+                    mtime: info.get_modification_date_time()?.to_unix() ?? 0,
+                });
+            }
+        }
+    } catch {} finally {
+        try { en.close_async(GLib.PRIORITY_LOW, null, () => {}); } catch {}
+    }
+    return out;
+}
+
+function walkFilesSync(dir) {
     const out = [];
     if (!GLib.file_test(dir, GLib.FileTest.IS_DIR)) return out;
     try {
@@ -191,9 +352,18 @@ function walkFiles(dir) {
     return out;
 }
 
+function deleteFileAsync(path) {
+    return new Promise(resolve => {
+        const f = Gio.File.new_for_path(path);
+        f.delete_async(GLib.PRIORITY_LOW, null, (_src, res) => {
+            try { f.delete_finish(res); resolve(true); } catch { resolve(false); }
+        });
+    });
+}
+
 export function cacheStats() {
-    const thumbs = walkFiles(thumbsCacheDir());
-    const originals = walkFiles(originalsCacheDir());
+    const thumbs = walkFilesSync(thumbsCacheDir());
+    const originals = walkFilesSync(originalsCacheDir());
     let bytes = 0;
     for (const f of thumbs) bytes += f.size;
     for (const f of originals) bytes += f.size;
@@ -204,42 +374,118 @@ export function cacheStats() {
     };
 }
 
-let lastTrimMs = 0;
+export async function cacheStatsAsync(cancellable = null) {
+    const [thumbs, originals] = await Promise.all([
+        walkFilesAsync(thumbsCacheDir(), cancellable),
+        walkFilesAsync(originalsCacheDir(), cancellable),
+    ]);
+    let bytes = 0;
+    for (const f of thumbs) bytes += f.size;
+    for (const f of originals) bytes += f.size;
+    estimatedCacheBytes = bytes;
+    return {
+        bytes,
+        thumbnails: thumbs.length,
+        originals: originals.length,
+    };
+}
 
-export function trimCache(maxMib = 256, force = false) {
+let lastTrimMs = 0;
+let trimInFlight = false;
+let estimatedCacheBytes = -1;
+
+export function recordCacheWrite(bytes) {
+    if (estimatedCacheBytes >= 0 && bytes > 0)
+        estimatedCacheBytes += bytes;
+}
+
+export function trimCacheAsync(maxMib = 256, force = false) {
     const now = Date.now();
-    if (!force && now - lastTrimMs < 15000) return;
+    const maxBytes = Math.max(32, Number(maxMib) || 256) * 1024 * 1024;
+    if (trimInFlight) return Promise.resolve();
+    if (!force) {
+        if (estimatedCacheBytes >= 0 && estimatedCacheBytes <= maxBytes) return Promise.resolve();
+        if (now - lastTrimMs < 45000) return Promise.resolve();
+    }
     lastTrimMs = now;
-    const maxBytes = Math.max(32, maxMib) * 1024 * 1024;
-    const files = [...walkFiles(thumbsCacheDir()), ...walkFiles(originalsCacheDir())];
-    let total = files.reduce((acc, f) => acc + f.size, 0);
-    if (total <= maxBytes) return;
-    files.sort((a, b) => a.mtime - b.mtime);
+    trimInFlight = true;
+    return (async () => {
+        try {
+            const [thumbs, originals] = await Promise.all([
+                walkFilesAsync(thumbsCacheDir()),
+                walkFilesAsync(originalsCacheDir()),
+            ]);
+            const files = [...thumbs, ...originals];
+            let total = files.reduce((acc, f) => acc + f.size, 0);
+            estimatedCacheBytes = total;
+            if (total <= maxBytes) return;
+            files.sort((a, b) => a.mtime - b.mtime);
+            const sens = loadSensitiveSet();
+            let sensChanged = false;
+            for (const f of files) {
+                if (total <= maxBytes * 0.85) break;
+                if (await deleteFileAsync(f.path)) {
+                    total -= f.size;
+                    if (sens.delete(f.path)) sensChanged = true;
+                }
+            }
+            estimatedCacheBytes = total;
+            if (sensChanged) scheduleSaveSensitiveSet();
+        } finally {
+            trimInFlight = false;
+        }
+    })();
+}
+
+// Keep legacy sync export name delegating to async trim so no caller blocks UI
+export function trimCache(maxMib = 256, force = false) {
+    trimCacheAsync(maxMib, force).catch(() => {});
+}
+
+export async function clearThumbnailCacheAsync() {
+    let removed = 0;
     const sens = loadSensitiveSet();
     let sensChanged = false;
-    for (const f of files) {
-        if (total <= maxBytes * 0.85) break;
-        try {
-            Gio.File.new_for_path(f.path).delete(null);
-            total -= f.size;
+    const [thumbs, originals] = await Promise.all([
+        walkFilesAsync(thumbsCacheDir()),
+        walkFilesAsync(originalsCacheDir()),
+    ]);
+    for (const f of [...thumbs, ...originals]) {
+        if (await deleteFileAsync(f.path)) {
+            removed++;
             if (sens.delete(f.path)) sensChanged = true;
-        } catch {}
+        }
     }
-    if (sensChanged) saveSensitiveSet();
+    estimatedCacheBytes = 0;
+    if (sensChanged) scheduleSaveSensitiveSet();
+    return removed;
 }
 
 export function clearThumbnailCache() {
     let removed = 0;
     const sens = loadSensitiveSet();
     let sensChanged = false;
-    for (const f of [...walkFiles(thumbsCacheDir()), ...walkFiles(originalsCacheDir())]) {
+    for (const f of [...walkFilesSync(thumbsCacheDir()), ...walkFilesSync(originalsCacheDir())]) {
         try {
             Gio.File.new_for_path(f.path).delete(null);
             removed++;
             if (sens.delete(f.path)) sensChanged = true;
         } catch {}
     }
-    if (sensChanged) saveSensitiveSet();
+    estimatedCacheBytes = 0;
+    if (sensChanged) scheduleSaveSensitiveSet();
+    return removed;
+}
+
+export async function clearSensitiveCacheAsync() {
+    const sens = loadSensitiveSet();
+    let removed = 0;
+    for (const p of [...sens]) {
+        if (await deleteFileAsync(p)) removed++;
+        sens.delete(p);
+    }
+    estimatedCacheBytes = -1;
+    scheduleSaveSensitiveSet();
     return removed;
 }
 
@@ -255,7 +501,8 @@ export function clearSensitiveCache() {
         } catch {}
         sens.delete(p);
     }
-    saveSensitiveSet();
+    estimatedCacheBytes = -1;
+    scheduleSaveSensitiveSet();
     return removed;
 }
 
@@ -325,10 +572,22 @@ export function logDiag(scope, event, detail = '') {
         diagEvents.shift();
 }
 
+export async function exportDiagnosticsAsync(destPath) {
+    const payload = {
+        app: 'Duvar',
+        version: APP_VERSION,
+        exported_at: new Date().toISOString(),
+        cache: await cacheStatsAsync(),
+        events: diagEvents.slice(),
+    };
+    await writeFileAsync(destPath, JSON.stringify(payload, null, 2) + '\n');
+    return destPath;
+}
+
 export function exportDiagnostics(destPath) {
     const payload = {
         app: 'Duvar',
-        version: '0.7.1',
+        version: APP_VERSION,
         exported_at: new Date().toISOString(),
         cache: cacheStats(),
         events: diagEvents.slice(),
@@ -359,21 +618,36 @@ function secretSchema(Secret) {
     );
 }
 
-export async function loadWallhavenKey() {
+export async function loadWallhavenKey(timeoutMs = 1500) {
     const Secret = await getSecret();
     if (!Secret) return '';
     return new Promise(resolve => {
+        let settled = false;
+        const cancel = new Gio.Cancellable();
+        const tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
+            if (!settled) {
+                settled = true;
+                cancel.cancel();
+                resolve('');
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+        const finish = val => {
+            if (settled) return;
+            settled = true;
+            GLib.Source.remove(tid);
+            resolve(val || '');
+        };
         try {
-            Secret.password_lookup(secretSchema(Secret), {service: 'wallhaven'}, null, (_src, res) => {
+            Secret.password_lookup(secretSchema(Secret), {service: 'wallhaven'}, cancel, (_src, res) => {
                 try {
-                    const key = Secret.password_lookup_finish(res);
-                    resolve(key || '');
+                    finish(Secret.password_lookup_finish(res));
                 } catch {
-                    resolve('');
+                    finish('');
                 }
             });
         } catch {
-            resolve('');
+            finish('');
         }
     });
 }

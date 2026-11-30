@@ -128,11 +128,11 @@ Yiyecekler|food,fruit
 Spor|sport,sports
 Sualtı manzarası|underwater,coral reef`;
 
-const SENSITIVE_RAW = `Sanatsal nü|artistic nude,nude art,nude
-Yetişkin kadın portresi|mature female,adult woman
-Yetişkin erkek portresi|mature male,adult man
-Glamour|glamour,glamor
-Boudoir|boudoir
+const SENSITIVE_RAW = `Sanatsal nü|artistic nude,nude art,nude,fine art nude
+Yetişkin kadın portresi|woman,female portrait,mature female,adult woman,model
+Yetişkin erkek portresi|male portrait,mature male,adult man
+Glamour|glamour,glamor,model,fashion model
+Boudoir|boudoir,intimate portrait
 Yetişkin çift portresi|couple,adult couple
 Tek kişi|solo
 İki kişi|duo,2girls,2boys
@@ -148,7 +148,7 @@ Bodysuit|bodysuit
 Babydoll|babydoll,negligee
 Saten gecelik|nightgown,satin
 İpek kıyafet|silk,silk robe
-Bikini|bikini
+Bikini|bikini,swimwear
 Tek parça mayo|one piece swimsuit,swimsuit
 Plaj kıyafeti|beachwear,sarong
 Spor sütyeni|sports bra
@@ -208,7 +208,7 @@ Yumuşak ışık|soft lighting,soft light
 Sert ışık|hard lighting,dramatic lighting
 Renkli ışık|colored lighting,colored light
 Siyah beyaz çekim|monochrome,black and white
-Fotoğraf|photography,photo,realistic
+Fotoğraf|photography,photo,realistic,photorealistic,real
 Dijital resim|digital art,digital painting
 Anime çizimi|anime,anime style
 Yağlı boya stili|oil painting,oil on canvas
@@ -259,9 +259,14 @@ const GENERAL_TOPICS = buildTopics(false);
 const SENSITIVE_TOPICS = buildTopics(true);
 const GENERAL_IDS = new Set(GENERAL_TOPICS.map(t => t.id));
 const SENSITIVE_IDS = new Set(SENSITIVE_TOPICS.map(t => t.id));
+const TOPIC_BY_ID = new Map([...GENERAL_TOPICS, ...SENSITIVE_TOPICS].map(t => [t.id, t]));
 
 export function allTopics(sensitive) {
     return sensitive ? SENSITIVE_TOPICS : GENERAL_TOPICS;
+}
+
+export function topicById(id) {
+    return TOPIC_BY_ID.get(id) ?? null;
 }
 
 export function isValidTopicId(id, sensitive) {
@@ -281,6 +286,33 @@ export function topicSearchKey(value) {
         .replace(/_/g, ' ')
         .trim()
         .replace(/\s+/g, ' ');
+}
+
+/**
+ * Extracts primary English server-query terms from selected topics so remote APIs
+ * receive actual topic search terms instead of fetching unrelated pages and dropping them.
+ */
+export function selectedTopicQueryTerms(policy, maxTerms = 3) {
+    if (!policy) return [];
+    const wantSensitive = Boolean(policy.adult || policy.sketchy);
+    const wantGeneral = Boolean(policy.safe || policy.unknown);
+    const ids = [];
+    if (wantSensitive && Array.isArray(policy.sensitive_topics))
+        ids.push(...policy.sensitive_topics);
+    if (wantGeneral && Array.isArray(policy.general_topics))
+        ids.push(...policy.general_topics);
+    const out = [];
+    const seen = new Set();
+    for (const id of ids) {
+        const tp = TOPIC_BY_ID.get(id);
+        const primary = tp?.aliases?.[0]?.trim();
+        if (primary && !seen.has(primary)) {
+            seen.add(primary);
+            out.push(primary);
+            if (out.length >= maxTerms) break;
+        }
+    }
+    return out;
 }
 
 function itemSearchHaystack(item) {

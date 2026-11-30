@@ -162,7 +162,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     const hasPanelStyle = Boolean(schema?.has_key('palette-panel-style'));
     const hasCapsuleStrength = Boolean(schema?.has_key('palette-panel-capsule-strength'));
 
-    const page = new Adw.PreferencesPage({title: t('tabs.colors'), icon_name: 'applications-graphics-symbolic'});
+    const page = new Adw.PreferencesPage({name: 'colors', title: t('tabs.colors'), icon_name: 'applications-graphics-symbolic'});
     const subscriptions = [];
     const watch = (source, key, callback) =>
         subscriptions.push([source, source.connect(`changed::${key}`, callback)]);
@@ -184,14 +184,17 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     });
     settings.bind('palette-enabled', active, 'active', Gio.SettingsBindFlags.DEFAULT);
     const status = new Adw.ActionRow({title: t('colors.status_title')});
-    status.add_prefix(new Gtk.Image({icon_name: 'emblem-default-symbolic', css_classes: ['dim-label']}));
+    const statusIcon = new Gtk.Image({icon_name: 'object-select-symbolic', css_classes: ['dim-label']});
+    status.add_prefix(statusIcon);
     const updateStatus = () => {
         const txt = settings.get_string('palette-status');
+        const enabled = settings.get_boolean('palette-enabled');
+        statusIcon.icon_name = enabled ? 'object-select-symbolic' : 'dialog-information-symbolic';
         let label;
         if (txt && txt.startsWith('status:'))
             label = t(`status.${txt.slice(7)}`);
         else
-            label = txt || (settings.get_boolean('palette-enabled') ? t('common.active') : t('common.off'));
+            label = txt || (enabled ? t('common.active') : t('common.off'));
         status.subtitle = GLib.markup_escape_text(label, -1);
     };
     updateStatus();
@@ -236,7 +239,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     const pick = new Adw.ComboRow({title: t('colors.palette_row'), model, subtitle_lines: 2});
     const apply = new Adw.ButtonRow({
         title: t('colors.save_palette'),
-        start_icon_name: 'emblem-ok-symbolic',
+        start_icon_name: 'document-save-symbolic',
         sensitive: false,
         css_classes: ['suggested-action'],
     });

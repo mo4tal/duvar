@@ -99,7 +99,8 @@
     "clear_completed": "清除已完成",
     "retry_failed": "重试失败项",
     "cancel_all": "全部取消",
-    "refresh_downloads": "刷新已下载列表"
+    "refresh_downloads": "刷新已下载列表",
+    "queue_empty": "没有正在进行或等待中的下载。"
   },
   "filters": {
     "permissions_title": "内容权限",
@@ -128,7 +129,9 @@
     "orient_portrait": "纵向",
     "orient_square": "方形",
     "include_tags_label": "包含标签（逗号分隔）",
-    "exclude_tags_label": "排除标签（逗号分隔）"
+    "exclude_tags_label": "排除标签（逗号分隔）",
+    "allow_missing_dims_title": "显示缺少尺寸信息的图片",
+    "allow_missing_dims_desc": "启用分辨率筛选时，保留未预先提供尺寸数据的来源图片。"
   },
   "topics": {
     "general_tab": "通用 · 100",
@@ -186,7 +189,9 @@
     "export_diag": "导出诊断事件为 JSON",
     "export_diag_desc": "最近 256 条事件；不含图片与 API 密钥。",
     "shortcuts_title": "键盘与鼠标快捷键",
-    "shortcuts_desc": "Ctrl+F：搜索 · Ctrl+1–4：标签页 · 预览：滚轮缩放 · 拖动平移 · 右键菜单 · ←/→ 切换 · I：信息 · 0/1：适应/100%"
+    "shortcuts_desc": "Ctrl+F：搜索 · Ctrl+1–5：标签页 · 预览：滚轮缩放 · 拖动平移 · 右键菜单 · ←/→ 切换 · I：信息 · 0/1：适应/100%",
+    "cache_limit_title": "缓存大小上限（MiB）",
+    "cache_limit_desc": "缩放缩略图与原图缓存的最大磁盘占用。"
   },
   "about": {
     "row_title": "关于 Duvar",
@@ -195,13 +200,13 @@
     "credits_title": "灵感与生态",
     "ack_title": "开发说明",
     "ack_body": "通过 AI 辅助开发（vibe coding）工作流设计与验证",
-    "whats_new_intro": "Duvar 0.7.1 将全部 5 个标签页、12 个壁纸源、Pro Lightbox 与 OKLab 引擎整合为单个零二进制纯 GJS 包，可直接上架 extensions.gnome.org。",
-    "whats_new_1": "浅色和深色模式下均支持带环境色调的顶部栏悬浮玻璃胶囊，可实时调节风格与透明度",
-    "whats_new_2": "OKLab 主色聚类、16 分区顶部栏对比度分析，无需 User Themes 即可直接加载 Shell 样式表",
-    "whats_new_3": "基于 Soup 3 的纯 GJS 异步引擎，具备 8 槽 LIFO 缩略图池、180 项 LRU 缓存和无跳动平滑滚动",
-    "whats_new_4": "Pro Lightbox 支持以光标为中心的滚轮缩放、拖动平移、右键菜单和侧滑元数据抽屉",
-    "whats_new_5": "原创 Adwaita 风格应用图标以及带完整文档目录 locales 的 10 种内置语言",
-    "whats_new_6": "一键式推荐 GNOME 桌面配置脚本以及 Polkit 与 Shell 对话框样式修复"
+    "whats_new_intro": "Duvar 0.8.0 带来零卡顿异步缓存引擎、稳定滚动、真实人像 NSFW 来源修复以及焕然一新的 Adwaita 界面。",
+    "whats_new_1": "真实人像 NSFW 优化：Wallhaven 人物快捷切换、无密钥自动回退敏感级、Openverse 成人摄影、新增 Civitai 与服务端主题查询",
+    "whats_new_2": "完全异步磁盘缓存、预缩放缩略图存储、240 项内存 LRU、请求去重与 3 分钟搜索缓存",
+    "whats_new_3": "通过单一滚动区域与增量追加彻底修复排序及加载更多时的无限滚动失控",
+    "whats_new_4": "支持子目录的异步本地文件夹索引器、持久尺寸缓存与 Freedesktop 缩略图复用",
+    "whats_new_5": "精简探索工具栏、带缩略图的下载列表、分组来源管理、紧凑筛选器与可调缓存上限",
+    "whats_new_6": "修复 GNOME 51 Adwaita 中所有失效符号图标并加入自动图标校验"
   },
   "colors": {
     "group_theme_title": "壁纸自适应主题",
@@ -327,7 +332,22 @@
     "cap_no": "无",
     "cap_keyless": "免密钥",
     "cap_keyed": "需密钥",
-    "cap_wh_adult_key": "（成人分级需要 API 密钥）"
+    "cap_wh_adult_key": "（成人分级需要 API 密钥）",
+    "add_key_action": "添加密钥",
+    "badge_photo": "摄影",
+    "badge_hd": "分辨率",
+    "badge_cc": "开放许可",
+    "badge_wh_key": "NSFW 需 API 密钥",
+    "badge_local_recursive": "含子文件夹 · 已缓存",
+    "group_photo_title": "常规与摄影",
+    "group_photo_desc": "真实摄影与常规壁纸合集。",
+    "group_adult_title": "人像、成人与艺术",
+    "group_adult_desc": "支持敏感与成人分级的图片来源。",
+    "group_museum_title": "博物馆档案",
+    "group_museum_desc": "开放获取的博物馆藏品（需开启未分级权限）。",
+    "group_local_title": "本地图库",
+    "group_local_desc": "异步递归读取本地文件夹与子目录。",
+    "wh_top_range_title": "Wallhaven 热门时间范围"
   },
   "compat": {
     "no_sources": "未启用任何来源，请至少开启一个壁纸来源。",
@@ -335,6 +355,7 @@
     "no_dates": "不提供日期的来源（{sources}）将排在末尾。",
     "no_dims_tail": "不提供预设尺寸的来源（{sources}）将排在末尾。",
     "no_dims_hidden": "不提供预设尺寸的来源（{sources}）会在尺寸过滤时隐藏。",
-    "no_tags": "不提供标签的来源（{sources}）会在主题或标签规则下被排除。"
+    "no_tags": "不提供标签的来源（{sources}）会在主题或标签规则下被排除。",
+    "wh_adult_key_needed": "Wallhaven 成人（NSFW）分类需要免费 API 密钥；当前仅显示 SFW/敏感内容。"
   }
 }

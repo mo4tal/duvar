@@ -1,5 +1,6 @@
-// Pro Lightbox preview dialog: progressive thumb -> native pixels, cursor-anchored wheel zoom,
-// drag-to-pan, touch pinch zoom, right-click popover, <-/-> browsing, and OverlaySplitView drawer.
+// Pro Lightbox preview dialog: progressive thumb -> preview -> native pixels,
+// cursor-anchored wheel zoom, drag-to-pan, touch pinch zoom, right-click popover,
+// <-/-> browsing, lazy Wallhaven tag fetch, and OverlaySplitView drawer.
 import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
@@ -73,13 +74,6 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         show_sidebar: false,
         min_sidebar_width: 280,
         max_sidebar_width: 360,
-    });
-    infoToggle.connect('toggled', () => {
-        split.show_sidebar = infoToggle.active;
-    });
-    split.connect('notify::show-sidebar', () => {
-        if (infoToggle.active !== split.show_sidebar)
-            infoToggle.active = split.show_sidebar;
     });
 
     const drawerScroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, vexpand: true});
@@ -175,8 +169,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     });
     const lightBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
     lightBox.append(new Gtk.Image({icon_name: 'weather-clear-symbolic'}));
-    const lightLbl = new Gtk.Label({label: t('common.apply_light')});
-    lightBox.append(lightLbl);
+    lightBox.append(new Gtk.Label({label: t('common.apply_light')}));
     lightBtn.set_child(lightBox);
     lightBtn.tooltip_text = t('common.apply_light');
 
@@ -185,8 +178,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     });
     const darkBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
     darkBox.append(new Gtk.Image({icon_name: 'weather-clear-night-symbolic'}));
-    const darkLbl = new Gtk.Label({label: t('common.apply_dark')});
-    darkBox.append(darkLbl);
+    darkBox.append(new Gtk.Label({label: t('common.apply_dark')}));
     darkBtn.set_child(darkBox);
     darkBtn.tooltip_text = t('common.apply_dark');
 
@@ -215,7 +207,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     });
     const sourceBtn = new Gtk.Button({
         icon_name: 'external-link-symbolic',
-        tooltip_text: t('common.source'),
+        tooltip_text: t('common.open_source'),
         css_classes: ['circular', 'duvar-icon-btn'],
     });
 
@@ -239,9 +231,11 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     const updateZoomStatus = () => {
         if (nativeW <= 0 || nativeH <= 0) return;
         if (zoomFactor <= 0) {
+            zoomToggle.label = '100%';
             qualityLabel.label = t('lightbox.status_fit', {width: nativeW, height: nativeH});
         } else {
             const pct = Math.round(zoomFactor * 100);
+            zoomToggle.label = `${pct}%`;
             qualityLabel.label = t('lightbox.status_100', {width: nativeW, height: nativeH})
                 .replace('100%', `${pct}%`)
                 .replace('%100', `%${pct}`);
@@ -254,6 +248,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         zoomFactor = 0;
         syncingToggle = true;
         zoomToggle.active = false;
+        zoomToggle.label = '100%';
         syncingToggle = false;
         picture.set_size_request(-1, -1);
         picture.can_shrink = true;
@@ -399,8 +394,10 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
             }));
         };
         addMeta(t('common.source'), item.provider);
-        if (item.width > 0 && item.height > 0)
-            addMeta(t('lightbox.meta_resolution'), `${item.width} × ${item.height}`);
+        const dispW = nativeW || item.width;
+        const dispH = nativeH || item.height;
+        if (dispW > 0 && dispH > 0)
+            addMeta(t('lightbox.meta_resolution'), `${dispW} × ${dispH}`);
         addMeta(t('lightbox.meta_rating'), ratingLabel(item.rating, t));
         addMeta(t('lightbox.meta_author'), item.author);
         addMeta(t('lightbox.meta_license'), item.license);
@@ -410,9 +407,8 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         if (topics.length > 0) {
             drawerBox.append(new Gtk.Label({label: t('common.categories'), xalign: 0, css_classes: ['heading']}));
             const tf = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, column_spacing: 4, row_spacing: 4, css_classes: ['duvar-clean-flow']});
-            for (const tp of topics.slice(0, 12)) {
+            for (const tp of topics.slice(0, 12))
                 tf.append(new Gtk.Label({label: tp.title, css_classes: ['duvar-card-badge', 'osd']}));
-            }
             drawerBox.append(tf);
         }
 
@@ -430,6 +426,25 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
             drawerBox.append(flow);
         }
     };
+
+    const maybeLoadLazyTags = () => {
+        const item = currentItem();
+        if (!split.show_sidebar || !item || !item.id?.startsWith('wh:') || Array.isArray(item.tags))
+            return;
+        engine.fetchWallhavenTags(item, state.wallhavenKey, loadCancel).then(() => {
+            if (!closed && currentItem()?.id === item.id)
+                populateDrawer(item);
+        }).catch(() => {});
+    };
+
+    infoToggle.connect('toggled', () => {
+        split.show_sidebar = infoToggle.active;
+    });
+    split.connect('notify::show-sidebar', () => {
+        if (infoToggle.active !== split.show_sidebar)
+            infoToggle.active = split.show_sidebar;
+        if (split.show_sidebar) maybeLoadLazyTags();
+    });
 
     const syncFavoriteBtn = item => {
         const isFav = state.isFavorite(item.id);
@@ -540,13 +555,13 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         openFolderBtn.visible = Boolean(dl) || item.local;
         sourceBtn.visible = Boolean(item.landing && item.landing.startsWith('https://'));
 
-        populateDrawer(item);
-        resetFit();
         nativeW = 0;
         nativeH = 0;
+        populateDrawer(item);
+        resetFit();
         zoomToggle.sensitive = false;
 
-        // Show cached thumbnail immediately while full resolution loads
+        // Stage 1: Show cached thumbnail immediately
         const cachedThumb = engine.getCachedTexture(item.id);
         if (cachedThumb) picture.set_paintable(cachedThumb);
         else picture.set_paintable(null);
@@ -556,8 +571,20 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         spinner.spinning = true;
 
         const cancel = loadCancel = new Gio.Cancellable();
+        let originalLoaded = false;
+
+        // Stage 2: Fast progressive preview for large remote images
+        if (!item.local && item.preview_url && item.preview_url !== item.image) {
+            engine.loadPreview(item, cancel).then(prevTex => {
+                if (closed || cancel.is_cancelled() || originalLoaded || !prevTex) return;
+                picture.set_paintable(prevTex);
+            }).catch(() => {});
+        }
+
+        // Stage 3: Full-resolution native pixels
         engine.loadOriginal(item, cancel).then(tex => {
             if (closed || cancel.is_cancelled()) return;
+            originalLoaded = true;
             spinner.spinning = false;
             spinner.visible = false;
             picture.set_paintable(tex);
@@ -565,6 +592,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
             nativeH = tex.get_intrinsic_height();
             zoomToggle.sensitive = nativeW > 0 && nativeH > 0;
             updateZoomStatus();
+            populateDrawer(item);
             options.onLoaded?.(item, nativeW, nativeH);
         }).catch(err => {
             if (closed || cancel.is_cancelled()) return;
@@ -572,6 +600,8 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
             spinner.visible = false;
             qualityLabel.label = `${t('common.failed')}: ${err.message || err}`;
         });
+
+        maybeLoadLazyTags();
     };
 
     prevBtn.connect('clicked', () => {

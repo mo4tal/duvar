@@ -99,7 +99,8 @@
     "clear_completed": "Effacer les terminés",
     "retry_failed": "Réessayer les échecs",
     "cancel_all": "Tout annuler",
-    "refresh_downloads": "Actualiser les téléchargements"
+    "refresh_downloads": "Actualiser les téléchargements",
+    "queue_empty": "Aucun téléchargement actif ou en attente."
   },
   "filters": {
     "permissions_title": "Autorisations de contenu",
@@ -128,7 +129,9 @@
     "orient_portrait": "Portrait",
     "orient_square": "Carré",
     "include_tags_label": "Étiquettes incluses (séparées par des virgules)",
-    "exclude_tags_label": "Étiquettes exclues (séparées par des virgules)"
+    "exclude_tags_label": "Étiquettes exclues (séparées par des virgules)",
+    "allow_missing_dims_title": "Afficher les images sans dimensions connues",
+    "allow_missing_dims_desc": "Conserve les images des sources qui ne fournissent pas la résolution préalable."
   },
   "topics": {
     "general_tab": "Général · 100",
@@ -186,7 +189,9 @@
     "export_diag": "Exporter le diagnostic en JSON",
     "export_diag_desc": "256 derniers événements ; sans images ni clés API.",
     "shortcuts_title": "Raccourcis clavier et souris",
-    "shortcuts_desc": "Ctrl+F : chercher · Ctrl+1–4 : onglets · Aperçu : molette zoom · glisser · clic droit · ←/→ naviguer · I : infos · 0/1 : ajuster/100 %"
+    "shortcuts_desc": "Ctrl+F : chercher · Ctrl+1–5 : onglets · Aperçu : molette zoom · glisser déplacer · clic droit menu · ←/→ parcourir · I : infos · 0/1 : ajuster/100%",
+    "cache_limit_title": "Limite du cache (Mio)",
+    "cache_limit_desc": "Espace disque maximal pour les miniatures redimensionnées et le cache des originaux."
   },
   "about": {
     "row_title": "À propos de Duvar",
@@ -195,13 +200,13 @@
     "credits_title": "Inspiration et écosystème",
     "ack_title": "Note de conception",
     "ack_body": "Conçu et vérifié via un flux de développement assisté par IA (vibe coding)",
-    "whats_new_intro": "Duvar 0.7.1 réunit les 5 onglets, 12 sources, Pro Lightbox et le moteur OKLab dans un seul paquet pur GJS sans binaire prêt pour extensions.gnome.org.",
-    "whats_new_1": "Capsules de verre flottantes teintées en modes clair et sombre avec réglages en direct du style et de la densité",
-    "whats_new_2": "Moteur de couleur dominante OKLab, analyse de contraste en 16 zones et chargement direct des feuilles de style Shell sans User Themes",
-    "whats_new_3": "Moteur asynchrone pur GJS avec Soup 3, file LIFO à 8 emplacements, cache LRU de 180 textures et défilement fluide sans saut",
-    "whats_new_4": "Pro Lightbox avec zoom molette centré sur le curseur, glisser pour déplacer, menu contextuel et tiroir de métadonnées",
-    "whats_new_5": "Icône originale de style Adwaita et 10 langues intégrées dans un catalogue locales documenté",
-    "whats_new_6": "Script de configuration GNOME recommandé en une commande et correctifs d'affichage des dialogues Polkit et Shell"
+    "whats_new_intro": "Duvar 0.8.0 apporte un moteur de cache asynchrone sans blocage, un défilement stable, des correctifs pour les sources NSFW réelles et une interface Adwaita soignée.",
+    "whats_new_1": "Améliorations NSFW réelles : filtre rapide Personnes Wallhaven, repli Sensible sans clé, Openverse mature, Civitai et recherche de thèmes côté serveur",
+    "whats_new_2": "Cache disque asynchrone, miniatures pré-redimensionnées, LRU de 240 éléments, déduplication des requêtes et cache de recherche 3 min",
+    "whats_new_3": "Suppression de la boucle de défilement infini lors du tri ou de la pagination grâce à un défilement unique et un ajout incrémental",
+    "whats_new_4": "Indexeur local récursif asynchrone avec cache persistant des dimensions et réutilisation des miniatures Freedesktop",
+    "whats_new_5": "Barre Explorer clarifiée, Téléchargements avec miniatures, Sources groupées, Filtres compacts et limite de cache réglable",
+    "whats_new_6": "Correction de toutes les icônes symboliques cassées sous GNOME 51 Adwaita avec vérification automatique"
   },
   "colors": {
     "group_theme_title": "Thème issu du fond d’écran",
@@ -327,7 +332,22 @@
     "cap_no": "Non",
     "cap_keyless": "Sans clé",
     "cap_keyed": "Avec clé",
-    "cap_wh_adult_key": " (contenu explicite requiert une clé API)"
+    "cap_wh_adult_key": " (contenu explicite requiert une clé API)",
+    "add_key_action": "Ajouter une clé",
+    "badge_photo": "Photographie",
+    "badge_hd": "Dimensions",
+    "badge_cc": "Licence libre",
+    "badge_wh_key": "Clé API pour NSFW",
+    "badge_local_recursive": "Sous-dossiers · En cache",
+    "group_photo_title": "Général et photographie",
+    "group_photo_desc": "Photographies réelles et collections générales de fonds d’écran.",
+    "group_adult_title": "Portrait, adulte et art",
+    "group_adult_desc": "Sources prenant en charge les classifications Sensible et Adulte.",
+    "group_museum_title": "Archives de musées",
+    "group_museum_desc": "Œuvres de musées en libre accès (nécessite la permission Non classé).",
+    "group_local_title": "Collection locale",
+    "group_local_desc": "Analyse asynchrone et récursive de vos dossiers locaux.",
+    "wh_top_range_title": "Période Toplist Wallhaven"
   },
   "compat": {
     "no_sources": "Aucune source active ; activez au moins une source.",
@@ -335,6 +355,7 @@
     "no_dates": "Les sources sans date ({sources}) sont regroupées à la fin.",
     "no_dims_tail": "Les sources sans dimensions ({sources}) sont listées à la fin.",
     "no_dims_hidden": "Les sources sans dimensions ({sources}) sont masquées par les filtres de taille.",
-    "no_tags": "Les sources sans tags ({sources}) sont exclues par les règles de sujet ou tag."
+    "no_tags": "Les sources sans tags ({sources}) sont exclues par les règles de sujet ou tag.",
+    "wh_adult_key_needed": "Wallhaven Adulte (NSFW) nécessite une clé API gratuite ; résultats SFW/Sensibles affichés en attendant."
   }
 }

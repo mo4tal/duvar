@@ -1,19 +1,22 @@
-// Modal dialogs: 200-Topic Selector, 12-Source Manager (+ Wallhaven Keyring), and About Dialog.
+// Modal dialogs: 200-Topic Selector (batched), 13-Source Manager (4 groups + Wallhaven Keyring & TopRange), and About Dialog.
 import Adw from 'gi://Adw?version=1';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {allTopics, topicSearchKey} from './catalog.js';
-import {describeSource, sourceLabel, SOURCES} from './model.js';
+import {
+    APP_VERSION, describeSourceShort, sourceLabel, SOURCES,
+    WALLHAVEN_TOP_RANGES,
+} from './model.js';
 import {loadWallhavenKey, saveWallhavenKey} from './store.js';
 
-export const APP_VERSION = '0.7.1';
+export {APP_VERSION};
 
 export function openTopicsDialog(parent, state) {
     const {t, config} = state;
     const dialog = new Adw.Dialog({
         title: t('common.categories'),
-        content_width: 720,
-        content_height: 620,
+        content_width: 740,
+        content_height: 640,
     });
     const toolbar = new Adw.ToolbarView();
     const header = new Adw.HeaderBar();
@@ -21,6 +24,21 @@ export function openTopicsDialog(parent, state) {
     const switcher = new Adw.ViewSwitcher({stack, policy: Adw.ViewSwitcherPolicy.WIDE});
     header.set_title_widget(switcher);
     toolbar.add_top_bar(header);
+
+    let applyTimer = 0;
+    let dirty = false;
+    const scheduleApply = () => {
+        dirty = true;
+        if (applyTimer) GLib.Source.remove(applyTimer);
+        applyTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 260, () => {
+            applyTimer = 0;
+            if (dirty) {
+                dirty = false;
+                state.onConfigChanged(true);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    };
 
     const buildPane = sensitive => {
         const topics = allTopics(sensitive);
@@ -57,9 +75,17 @@ export function openTopicsDialog(parent, state) {
         box.append(controls);
 
         const bulk = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
-        const btnSelect = new Gtk.Button({label: t('topics.select_group'), css_classes: ['flat']});
-        const btnClear = new Gtk.Button({label: t('topics.clear_group'), css_classes: ['flat']});
-        const btnInvert = new Gtk.Button({label: t('topics.invert_group'), css_classes: ['flat']});
+        const mkBulkBtn = (iconName, label) => {
+            const btn = new Gtk.Button({css_classes: ['flat']});
+            const row = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
+            row.append(new Gtk.Image({icon_name: iconName}));
+            row.append(new Gtk.Label({label}));
+            btn.set_child(row);
+            return btn;
+        };
+        const btnSelect = mkBulkBtn('edit-select-all-symbolic', t('topics.select_group'));
+        const btnClear = mkBulkBtn('edit-clear-all-symbolic', t('topics.clear_group'));
+        const btnInvert = mkBulkBtn('view-refresh-symbolic', t('topics.invert_group'));
         const countLabel = new Gtk.Label({hexpand: true, xalign: 1, css_classes: ['dim-label', 'caption']});
         for (const w of [btnSelect, btnClear, btnInvert, countLabel]) bulk.append(w);
         box.append(bulk);
@@ -76,6 +102,7 @@ export function openTopicsDialog(parent, state) {
         scroll.set_child(flow);
         box.append(scroll);
 
+        let batchUpdating = false;
         const buttons = new Map();
         for (const topic of topics) {
             const btn = new Gtk.ToggleButton({
@@ -88,8 +115,10 @@ export function openTopicsDialog(parent, state) {
                 const idx = list.indexOf(topic.id);
                 if (btn.active && idx < 0) list.push(topic.id);
                 else if (!btn.active && idx >= 0) list.splice(idx, 1);
-                updateCount();
-                state.onConfigChanged(true);
+                if (!batchUpdating) {
+                    updateCount();
+                    scheduleApply();
+                }
             });
             buttons.set(topic.id, {btn, topic});
             flow.append(btn);
@@ -121,24 +150,23 @@ export function openTopicsDialog(parent, state) {
             updateCount();
         };
 
-        btnSelect.connect('clicked', () => {
-            for (const tp of visibleTopics()) {
-                const entry = buttons.get(tp.id);
-                if (entry && !entry.btn.active) entry.btn.active = true;
+        const runBulk = mutator => {
+            batchUpdating = true;
+            try {
+                for (const tp of visibleTopics()) {
+                    const entry = buttons.get(tp.id);
+                    if (entry) mutator(entry.btn);
+                }
+            } finally {
+                batchUpdating = false;
             }
-        });
-        btnClear.connect('clicked', () => {
-            for (const tp of visibleTopics()) {
-                const entry = buttons.get(tp.id);
-                if (entry && entry.btn.active) entry.btn.active = false;
-            }
-        });
-        btnInvert.connect('clicked', () => {
-            for (const tp of visibleTopics()) {
-                const entry = buttons.get(tp.id);
-                if (entry) entry.btn.active = !entry.btn.active;
-            }
-        });
+            updateCount();
+            scheduleApply();
+        };
+
+        btnSelect.connect('clicked', () => runBulk(b => { if (!b.active) b.active = true; }));
+        btnClear.connect('clicked', () => runBulk(b => { if (b.active) b.active = false; }));
+        btnInvert.connect('clicked', () => runBulk(b => { b.active = !b.active; }));
 
         search.connect('search-changed', applyFilter);
         groupDrop.connect('notify::selected', applyFilter);
@@ -148,50 +176,116 @@ export function openTopicsDialog(parent, state) {
     };
 
     stack.add_titled_with_icon(buildPane(false), 'general', t('topics.general_tab'), 'view-grid-symbolic');
-    stack.add_titled_with_icon(buildPane(true), 'sensitive', t('topics.sensitive_tab'), 'dialog-warning-symbolic');
+    stack.add_titled_with_icon(buildPane(true), 'sensitive', t('topics.sensitive_tab'), 'security-medium-symbolic');
+
+    dialog.connect('closed', () => {
+        if (applyTimer) {
+            GLib.Source.remove(applyTimer);
+            applyTimer = 0;
+        }
+        if (dirty) {
+            dirty = false;
+            state.onConfigChanged(true);
+        }
+    });
 
     toolbar.set_content(stack);
     dialog.set_child(toolbar);
     dialog.present(parent);
 }
 
+function sourceIconName(src) {
+    if (src.group === 'local') return 'folder-pictures-symbolic';
+    if (src.group === 'museum') return 'applications-graphics-symbolic';
+    if (src.group === 'adult_art') return src.realPhoto ? 'avatar-default-symbolic' : 'applications-graphics-symbolic';
+    return 'camera-photo-symbolic';
+}
+
 export function openSourcesDialog(parent, state) {
     const {t, config} = state;
     const dialog = new Adw.Dialog({
         title: t('settings.sources_row'),
-        content_width: 620,
-        content_height: 640,
+        content_width: 660,
+        content_height: 680,
     });
     const toolbar = new Adw.ToolbarView();
     const header = new Adw.HeaderBar();
     toolbar.add_top_bar(header);
 
+    // Adw.PreferencesPage already has its own internal ScrolledWindow — NEVER wrap in a second one!
     const page = new Adw.PreferencesPage();
 
-    // 1. All 12 Sources
-    const srcGroup = new Adw.PreferencesGroup({title: t('settings.sources_row')});
-    for (const src of SOURCES) {
-        const row = new Adw.SwitchRow({
-            title: GLib.markup_escape_text(sourceLabel(src, t), -1),
-            subtitle: GLib.markup_escape_text(describeSource(src, t), -1),
-            active: Boolean(config[src.key]),
-        });
-        row.connect('notify::active', () => {
-            config[src.key] = row.active;
-            state.onConfigChanged(true);
-        });
-        srcGroup.add(row);
-    }
-    page.add(srcGroup);
+    const groupDefs = [
+        ['photo', t('sources.group_photo_title'), t('sources.group_photo_desc')],
+        ['adult_art', t('sources.group_adult_title'), t('sources.group_adult_desc')],
+        ['museum', t('sources.group_museum_title'), t('sources.group_museum_desc')],
+        ['local', t('sources.group_local_title'), t('sources.group_local_desc')],
+    ];
 
-    // 2. Wallhaven Options & Keyring API Key
+    for (const [groupKey, title, description] of groupDefs) {
+        const list = SOURCES.filter(s => s.group === groupKey);
+        if (list.length === 0) continue;
+        const grp = new Adw.PreferencesGroup({title, description});
+        for (const src of list) {
+            const row = new Adw.SwitchRow({
+                title: GLib.markup_escape_text(sourceLabel(src, t), -1),
+                subtitle: GLib.markup_escape_text(describeSourceShort(src, t), -1),
+                active: Boolean(config[src.key]),
+            });
+            row.add_prefix(new Gtk.Image({icon_name: sourceIconName(src)}));
+            row.connect('notify::active', () => {
+                config[src.key] = row.active;
+                state.onConfigChanged(true);
+            });
+            grp.add(row);
+        }
+
+        // Inline Local Folder picker right beneath the Local source toggle
+        if (groupKey === 'local') {
+            const folderRow = new Adw.ActionRow({
+                title: t('settings.local_dir'),
+                subtitle: GLib.markup_escape_text(config.local_directory || t('settings.not_set'), -1),
+            });
+            folderRow.add_prefix(new Gtk.Image({icon_name: 'folder-open-symbolic'}));
+            const pickBtn = new Gtk.Button({
+                label: t('settings.pick_folder'),
+                valign: Gtk.Align.CENTER,
+            });
+            pickBtn.connect('clicked', () => {
+                const fd = new Gtk.FileDialog({title: t('settings.local_dir')});
+                fd.select_folder(parent, null, (_d, res) => {
+                    try {
+                        const folder = fd.select_folder_finish(res);
+                        const p = folder?.get_path();
+                        if (p) {
+                            config.local_directory = p;
+                            folderRow.subtitle = GLib.markup_escape_text(p, -1);
+                            state.engine?.invalidateLocalIndex();
+                            state.onConfigChanged(true);
+                        }
+                    } catch {}
+                });
+            });
+            folderRow.add_suffix(pickBtn);
+            grp.add(folderRow);
+        }
+
+        page.add(grp);
+    }
+
+    // Wallhaven Options & Keyring API Key
     const whGroup = new Adw.PreferencesGroup({
         title: 'Wallhaven',
         description: t('sources.wh_desc'),
     });
-    const catLabels = [t('sources.wh_cat_general'), t('sources.wh_cat_anime'), t('sources.wh_cat_people')];
-    catLabels.forEach((label, idx) => {
+    const catDefs = [
+        [t('sources.wh_cat_general'), 'image-x-generic-symbolic'],
+        [t('sources.wh_cat_anime'), 'applications-graphics-symbolic'],
+        [t('sources.wh_cat_people'), 'avatar-default-symbolic'],
+    ];
+    catDefs.forEach(([label, iconName], idx) => {
         const row = new Adw.SwitchRow({title: label, active: Boolean(config.categories[idx])});
+        row.add_prefix(new Gtk.Image({icon_name: iconName}));
         row.connect('notify::active', () => {
             config.categories[idx] = row.active;
             state.onConfigChanged(true);
@@ -209,6 +303,7 @@ export function openSourcesDialog(parent, state) {
         model: Gtk.StringList.new(whSorts.map(([, l]) => l)),
         selected: Math.max(0, whSorts.findIndex(([k]) => k === config.sort)),
     });
+    sortRow.add_prefix(new Gtk.Image({icon_name: 'view-sort-descending-symbolic'}));
     sortRow.connect('notify::selected', () => {
         const entry = whSorts[sortRow.selected];
         if (entry) {
@@ -218,10 +313,26 @@ export function openSourcesDialog(parent, state) {
     });
     whGroup.add(sortRow);
 
+    const topRangeRow = new Adw.ComboRow({
+        title: t('sources.wh_top_range_title'),
+        model: Gtk.StringList.new(WALLHAVEN_TOP_RANGES.map(r => r)),
+        selected: Math.max(0, WALLHAVEN_TOP_RANGES.indexOf(config.wallhaven_top_range || '1M')),
+    });
+    topRangeRow.add_prefix(new Gtk.Image({icon_name: 'document-open-recent-symbolic'}));
+    topRangeRow.connect('notify::selected', () => {
+        const val = WALLHAVEN_TOP_RANGES[topRangeRow.selected];
+        if (val) {
+            config.wallhaven_top_range = val;
+            state.onConfigChanged(true);
+        }
+    });
+    whGroup.add(topRangeRow);
+
     const keyRow = new Adw.PasswordEntryRow({
         title: t('sources.wh_key_title'),
         show_apply_button: true,
     });
+    keyRow.add_prefix(new Gtk.Image({icon_name: 'dialog-password-symbolic'}));
     loadWallhavenKey().then(k => {
         if (k) keyRow.text = k;
     }).catch(() => {});
@@ -229,6 +340,7 @@ export function openSourcesDialog(parent, state) {
         const val = keyRow.text.trim();
         saveWallhavenKey(val).then(ok => {
             state.wallhavenKey = val;
+            state.engine?.clearSearchCache();
             state.toast(t(ok ? 'sources.wh_key_saved' : 'sources.wh_key_unavailable'));
             state.onConfigChanged(true);
         });
@@ -236,9 +348,7 @@ export function openSourcesDialog(parent, state) {
     whGroup.add(keyRow);
     page.add(whGroup);
 
-    const scroll = new Gtk.ScrolledWindow({vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER});
-    scroll.set_child(page);
-    toolbar.set_content(scroll);
+    toolbar.set_content(page);
     dialog.set_child(toolbar);
     dialog.present(parent);
 }

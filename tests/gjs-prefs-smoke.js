@@ -88,12 +88,18 @@ app.connect('activate', () => {
                 'Gallery did not render 12 thumbnails'
             );
 
-            // 3. Verify sort persists to preferences.json & resets scroll
+            // 3. Verify sort persists to preferences.json, resets scroll & does NOT runaway-scroll
             const sorting = widgets(window).find(w => w instanceof Gtk.DropDown);
+            const exploreVadj = grid.get_parent().get_vadjustment();
             sorting.set_selected(2); // resolution
             await wait(() => readSavedConfig().gallery_order === 'resolution', 'Sort setting did not persist');
-            if (grid.get_parent().get_vadjustment().get_value() > 1)
-                throw new Error('Sort did not return to top');
+            await delay(350);
+            if (exploreVadj.get_value() > 1)
+                throw new Error(`Sort did not stay at top (value=${exploreVadj.get_value()})`);
+            sorting.set_selected(1); // newest
+            await delay(350);
+            if (exploreVadj.get_value() > 1)
+                throw new Error(`Second sort drifted downward (value=${exploreVadj.get_value()})`);
 
             // 4. Verify narrow responsive layout
             window.set_default_size(480, 700);
@@ -141,19 +147,52 @@ app.connect('activate', () => {
                     throw new Error(`Colors wallpaper row missing: ${title}`);
             }
 
-            // 8. Verify 12 Sources dialog
+            // 8. Verify 13 Sources dialog (4 grouped sections, no double ScrolledWindow, includes Civitai)
             const settingsPage = widgets(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Ayarlar');
             window.set_visible_page(settingsPage);
             await delay(100);
-            findButton(settingsPage, 'Görsel kaynakları').emit('clicked');
+            findButton(settingsPage, 'Kaynakları yönet').emit('clicked');
             await wait(() => window.get_visible_dialog() !== null, 'Sources dialog did not open');
             const sourcesDlg = window.get_visible_dialog();
             const srcTitles = widgets(sourcesDlg).filter(w => w instanceof Adw.SwitchRow).map(w => w.title);
-            for (const required of ['Wallhaven', 'Openverse', 'NASA', 'Bing', 'Wikimedia Commons', 'Yande.re', 'AIBooru', 'NekosAPI', 'Cleveland Museum of Art', 'The Met', 'Victoria and Albert Museum', 'Yerel klasör']) {
+            for (const required of ['Wallhaven', 'Openverse', 'NASA', 'Bing', 'Wikimedia Commons', 'Civitai', 'Yande.re', 'AIBooru', 'NekosAPI', 'Cleveland Museum of Art', 'The Met', 'Victoria and Albert Museum', 'Yerel klasör']) {
                 if (!srcTitles.includes(required)) throw new Error(`Missing source: ${required}`);
             }
+            const tbView = widgets(sourcesDlg).find(w => w instanceof Adw.ToolbarView);
+            if (!tbView || !(tbView.get_content() instanceof Adw.PreferencesPage))
+                throw new Error('Sources dialog ToolbarView content must be Adw.PreferencesPage directly (no outer ScrolledWindow)');
+            // Enable Yerel klasör while dialog is open, then close dialog
+            const localSwitch = widgets(sourcesDlg).find(w => w instanceof Adw.SwitchRow && w.title === 'Yerel klasör');
+            if (!localSwitch) throw new Error('Missing Yerel klasör switch');
+            localSwitch.set_active(true);
             sourcesDlg.close();
             await delay(150);
+
+            // 8b. Verify recursive local folder + scaled disk thumbnail cache & zero runaway scroll on Load More
+            const exploreTab = widgets(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Keşfet');
+            window.set_visible_page(exploreTab);
+            await delay(100);
+            const favBtn = widgets(exploreTab).find(w => w instanceof Gtk.ToggleButton && w.icon_name === 'starred-symbolic');
+            if (favBtn && favBtn.active) favBtn.set_active(false);
+            await wait(
+                () => grid.get_model().get_n_items() === 24,
+                `Expected first local page of 24 items, got ${grid.get_model().get_n_items()}`
+            );
+            // Click "Daha fazla sonuç yükle" to load page 2 (32 total) and verify scroll stability
+            const loadMore = findButton(exploreTab, 'Daha fazla sonuç yükle');
+            loadMore.emit('clicked');
+            await wait(
+                () => grid.get_model().get_n_items() === 32,
+                `Expected second local page (32 items total), got ${grid.get_model().get_n_items()}`
+            );
+            // Switch sort back to resolution -> scroll must stay pinned at 0, not runaway!
+            sorting.set_selected(2);
+            await delay(450);
+            if (exploreVadj.get_value() > 1)
+                throw new Error(`Local sort caused runaway scroll (value=${exploreVadj.get_value()})`);
+            // Restore favorites mode for step 9 topic/SFW checks
+            if (favBtn) favBtn.set_active(true);
+            await delay(200);
 
             // 9. Verify 200 Topics dialog + live topic filtering + SFW fail-closed hiding
             const explore = widgets(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Keşfet');

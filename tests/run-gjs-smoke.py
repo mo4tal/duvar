@@ -57,6 +57,15 @@ with tempfile.TemporaryDirectory(prefix="duvar-gjs-smoke-", dir=cache_parent) as
     prev_light.write_bytes(thumb.read_bytes())
     prev_dark.write_bytes(thumb.read_bytes())
 
+    # Populate recursive local folder fixture (32 images across root + 2 subfolders)
+    local_dir = home / "local-images"
+    (local_dir / "Portraits").mkdir(parents=True, exist_ok=True)
+    (local_dir / "Landscapes").mkdir(parents=True, exist_ok=True)
+    thumb_bytes = thumb.read_bytes()
+    for idx in range(32):
+        target_sub = local_dir if idx < 10 else (local_dir / "Portraits" if idx < 22 else local_dir / "Landscapes")
+        (target_sub / f"sample-{idx:02d}.png").write_bytes(thumb_bytes)
+
     favorites = [
         dict(
             id=f"fixture:{i}",
