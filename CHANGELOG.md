@@ -2,6 +2,11 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.8.2] — 2026-12-02
+
+### Fixed
+- **Double-Hover & Focus Wrapper Outlines (GTK4/Libadwaita & GNOME Shell):** Eliminated outer ghost-box highlights around clickable controls across the entire UI — hardened `flowbox.duvar-clean-flow > flowboxchild` and `.duvar-gallery-grid > child` CSS across all states (`:hover`, `:active`, `:hover:active`, `:focus`, `:focus-visible`, `:selected`, `:drop(active)`), disabled implicit `GtkFlowBoxChild` focus and `activate_on_single_click` in the 200-topic selector and Lightbox tag/topic drawers, disabled `GtkListItem` `selectable`/`focusable` on GridView cards and Rust ListView topic rows, removed the redundant nested `.flat` button inside the activatable **Sources** row, stripped implicit `GtkListBoxRow` wrappers inside `AdwExpanderRow`, and added St-compatible `.popup-inactive-menu-item` resets in `extension/palette.js` so non-reactive extension popup containers never receive double hover highlights.
+
 ## [0.8.1] — 2026-12-01
 
 ### Fixed
