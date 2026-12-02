@@ -169,9 +169,24 @@ if [[ -n ${DUVAR_STORE_ZIP:-} ]]; then
         dbus-update-activation-environment WAYLAND_DISPLAY GDK_BACKEND GTK_A11Y
     gnome-extensions prefs "$uuid"
     wait_for 'Keşfet' cat "$XDG_CACHE_HOME/prefs-page"
+    mkdir -p "$HOME/.gemini/config"
+    cat > "$HOME/.gemini/config/config.json" <<'JSON'
+{
+  "plugins": { "sample": { "enabled": true } },
+  "userSettings": {
+    "themeMode": "THEME_MODE_INHERIT",
+    "customThemeSeedsLight": { "preset": "One Light", "background": "#F5F5F5" },
+    "customThemeSeedsDark": {}
+  }
+}
+JSON
+    chmod 600 "$HOME/.gemini/config/config.json"
+    set_duvar palette-antigravity true
+    wait_for yes python3 -c 'import json,os,sys; p=sys.argv[1]; d=json.load(open(p)); us=d["userSettings"]; ok=(os.stat(p).st_mode&0o777)==0o600 and d["plugins"]["sample"]["enabled"] and us["customThemeSeedsDark"].get("preset")=="Default Dark" and us["customThemeSeedsLight"].get("preset")=="Default Light" and len(us["customThemeSeedsDark"].get("primary",""))==7; print("yes" if ok else "no")' "$HOME/.gemini/config/config.json"
     set_duvar palette-enabled false
     wait_for "$old_theme" theme
-    echo 'PASS: unified pure-GJS ZIP uses manual User Themes, clean defaults, wallpaper following and full 5-tab native-free preferences'
+    wait_for yes python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); us=d["userSettings"]; ok=us["customThemeSeedsLight"].get("preset")=="One Light" and us["customThemeSeedsDark"]=={}; print("yes" if ok else "no")' "$HOME/.gemini/config/config.json"
+    echo 'PASS: unified pure-GJS ZIP uses manual User Themes, clean defaults, wallpaper following, live Antigravity sync/restore and full 5-tab native-free preferences'
     exit 0
 fi
 set_duvar palette-gtk true

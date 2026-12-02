@@ -37,6 +37,7 @@ jobs:
         run: |
           gjs -m tests/gallery-unit.js
           gjs -m tests/palette-roles.js
+          gjs -m tests/antigravity-sync-test.js
           bash tests/palette-worker.sh
 
       - name: Validate GSettings schema & unified EGO ZIP (zero binaries)

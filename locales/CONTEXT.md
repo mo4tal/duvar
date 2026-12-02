@@ -25,6 +25,8 @@ Never use raw `&` in values (GTK/Libadwaita rows parse Pango markup). Keep `{pla
 | `colors.adwaita_desc` | `colors` | `GTK 4.12+ · Kullanıcı CSS’sine geri alınabilir bir bağlantı ekler.` | `GTK 4.12+ · Adds a clean, reversible import to your user GTK 4 CSS.` |
 | `colors.adwaita_refresh_desc` | `colors` | `Yüksek kontrastı anlık açıp kapatarak açık pencereleri tazeler.` | `Briefly pulses high-contrast mode to reload CSS in already-open Libadwaita apps.` |
 | `colors.adwaita_refresh_title` | `colors` | `Açık libadwaita pencerelerini yenile` | `Live-Refresh Open Libadwaita Windows` |
+| `colors.antigravity_desc` | `colors` | `~/.gemini/config/config.json · 10 renk karakteri ve kontrast garantisiyle açık/koyu tema tohumlarını canlı eşitler.` | `~/.gemini/config/config.json · Live-syncs light and dark theme seeds across all 10 color characters with contrast guarantees.` |
+| `colors.antigravity_title` | `colors` | `Antigravity App’i renklendir` | `Theme Antigravity App` |
 | `colors.adwaita_title` | `colors` | `Libadwaita uygulamalarını renklendir` | `Theme Libadwaita Applications` |
 | `colors.analyzing` | `colors` | `Açık ve koyu görseller inceleniyor…` | `Analyzing light and dark wallpapers…` |
 | `colors.capsule_strength_title` | `colors` | `Kapsül cam yoğunluğu` | `Capsule Glass Density` |

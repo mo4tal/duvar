@@ -12,10 +12,12 @@ for (let i = 0; i < 256; i++) {
 const BUCKETS = 72;
 const HIST_BINS = 128;
 const TOP_SLICES = 16;
-const SLICE_HIST_BINS = 32;
+const SLICE_HIST_BINS = 64;
 const KERNEL = [0.15, 0.45, 0.80, 1.0, 0.80, 0.45, 0.15];
 const MAX_XML_BYTES = 512 * 1024;
 const round3 = v => Math.round(v * 1000) / 1000;
+// Perceptual sqrt-luma binning gives 4x higher resolution in dark/mid zones where WCAG contrast is sharpest.
+const lumaToBin = (lum, bins) => Math.min(bins - 1, Math.floor(Math.sqrt(Math.max(0, Math.min(1, lum))) * bins));
 
 function rgbToOklab(lr, lg, lb) {
     const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
@@ -28,20 +30,45 @@ function rgbToOklab(lr, lg, lb) {
     ];
 }
 
-function oklabToHslHue(L, a, b) {
+function oklabToLin(L, a, b) {
     const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
     const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
     const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
     const l = l_ * l_ * l_;
     const m = m_ * m_ * m_;
     const s = s_ * s_ * s_;
+    return [
+        +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ];
+}
+
+function oklabToHslHue(L, a, b) {
+    const C = Math.hypot(a, b);
+    if (C < 1e-6) return null;
+    const inGamut = (r, g, bl) => r >= -1e-4 && r <= 1.0001 && g >= -1e-4 && g <= 1.0001 && bl >= -1e-4 && bl <= 1.0001;
+    let [lr, lg, lb] = oklabToLin(L, a, b);
+    // Only binary-search chroma inward when the averaged centroid actually clips outside sRGB.
+    if (!inGamut(lr, lg, lb)) {
+        const refL = Math.max(0.18, Math.min(0.88, L));
+        let lo = 0;
+        let hi = 1;
+        for (let k = 0; k < 12; k++) {
+            const mid = (lo + hi) * 0.5;
+            const [tr, tg, tb] = oklabToLin(refL, a * mid, b * mid);
+            if (inGamut(tr, tg, tb)) lo = mid;
+            else hi = mid;
+        }
+        [lr, lg, lb] = oklabToLin(refL, a * lo, b * lo);
+    }
     const linToSrgb = v => {
         const c = Math.max(0, Math.min(1, v));
         return c <= 0.0031308 ? 12.92 * c : 1.055 * (c ** (1 / 2.4)) - 0.055;
     };
-    const r = linToSrgb(+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
-    const g = linToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
-    const bl = linToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
+    const r = linToSrgb(lr);
+    const g = linToSrgb(lg);
+    const bl = linToSrgb(lb);
     const max = Math.max(r, g, bl);
     const min = Math.min(r, g, bl);
     const d = max - min;
@@ -56,8 +83,10 @@ function histQuantile(hist, total, q, offset = 0, bins = HIST_BINS) {
     let acc = 0;
     for (let i = 0; i < bins; i++) {
         acc += hist[offset + i];
-        if (acc >= target)
-            return (i + 0.5) / bins;
+        if (acc >= target) {
+            const sq = (i + 0.5) / bins;
+            return sq * sq;
+        }
     }
     return 1;
 }
@@ -160,13 +189,19 @@ function analyzeImage(path) {
     const sliceHist = new Uint16Array(TOP_SLICES * SLICE_HIST_BINS);
     const sliceSum = new Float64Array(TOP_SLICES);
     const sliceCount = new Uint32Array(TOP_SLICES);
+    const sliceMin = new Float64Array(TOP_SLICES).fill(1);
+    const sliceMax = new Float64Array(TOP_SLICES).fill(0);
     const zoneSum = [0, 0, 0];
     const zoneCount = [0, 0, 0];
 
     let samples = 0;
     let sceneLumaSum = 0;
+    let sceneMin = 1;
+    let sceneMax = 0;
     let topSamples = 0;
     let topLumaSum = 0;
+    let topMin = 1;
+    let topMax = 0;
     let chromatic = 0;
     let chromaSum = 0;
 
@@ -188,21 +223,27 @@ function analyzeImage(path) {
 
             samples++;
             sceneLumaSum += lum;
-            const bin = Math.min(HIST_BINS - 1, (lum * HIST_BINS) | 0);
+            if (lum < sceneMin) sceneMin = lum;
+            if (lum > sceneMax) sceneMax = lum;
+            const bin = lumaToBin(lum, HIST_BINS);
             sceneHist[bin]++;
 
             if (inTop) {
                 topSamples++;
                 topLumaSum += lum;
+                if (lum < topMin) topMin = lum;
+                if (lum > topMax) topMax = lum;
                 topHist[bin]++;
                 const zone = x < z1 ? 0 : x < z2 ? 1 : 2;
                 zoneSum[zone] += lum;
                 zoneCount[zone]++;
                 const slice = Math.min(TOP_SLICES - 1, Math.floor((x * TOP_SLICES) / w));
-                const sBin = Math.min(SLICE_HIST_BINS - 1, (lum * SLICE_HIST_BINS) | 0);
+                const sBin = lumaToBin(lum, SLICE_HIST_BINS);
                 sliceHist[slice * SLICE_HIST_BINS + sBin]++;
                 sliceSum[slice] += lum;
                 sliceCount[slice]++;
+                if (lum < sliceMin[slice]) sliceMin[slice] = lum;
+                if (lum > sliceMax[slice]) sliceMax[slice] = lum;
             }
 
             const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
@@ -238,21 +279,23 @@ function analyzeImage(path) {
         }
     }
 
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const sceneMean = samples ? sceneLumaSum / samples : 0.5;
-    const sceneP15 = histQuantile(sceneHist, samples, 0.15);
-    const sceneP85 = histQuantile(sceneHist, samples, 0.85);
+    const sceneP15 = samples ? clamp(histQuantile(sceneHist, samples, 0.15), sceneMin, sceneMean) : sceneMean;
+    const sceneP85 = samples ? clamp(histQuantile(sceneHist, samples, 0.85), sceneMean, sceneMax) : sceneMean;
     const topMean = topSamples ? topLumaSum / topSamples : sceneMean;
-    const topP15 = topSamples ? histQuantile(topHist, topSamples, 0.15) : sceneP15;
-    const topP85 = topSamples ? histQuantile(topHist, topSamples, 0.85) : sceneP85;
+    const topP15 = topSamples ? clamp(histQuantile(topHist, topSamples, 0.15), topMin, topMean) : sceneP15;
+    const topP85 = topSamples ? clamp(histQuantile(topHist, topSamples, 0.85), topMean, topMax) : sceneP85;
     const zones = [0, 1, 2].map(i => round3(zoneCount[i] ? zoneSum[i] / zoneCount[i] : topMean));
     const bins = Array.from({length: TOP_SLICES}, (_, s) => {
         const c = sliceCount[s];
         if (!c) return [round3(topMean), round3(topP15), round3(topP85)];
         const off = s * SLICE_HIST_BINS;
+        const m = sliceSum[s] / c;
         return [
-            round3(sliceSum[s] / c),
-            round3(histQuantile(sliceHist, c, 0.15, off, SLICE_HIST_BINS)),
-            round3(histQuantile(sliceHist, c, 0.85, off, SLICE_HIST_BINS)),
+            round3(m),
+            round3(clamp(histQuantile(sliceHist, c, 0.15, off, SLICE_HIST_BINS), sliceMin[s], m)),
+            round3(clamp(histQuantile(sliceHist, c, 0.85, off, SLICE_HIST_BINS), m, sliceMax[s])),
         ];
     });
     const spread = round3(Math.max(0, topP85 - topP15, Math.max(...zones) - Math.min(...zones)));
@@ -260,7 +303,11 @@ function analyzeImage(path) {
     let hue = null;
     let dominantChroma = 0;
 
-    if (samples > 0 && chromatic > 0 && !(chromatic < samples * 0.035 && chromaSum < 0.011 * samples)) {
+    // Preserve vivid minimal/AMOLED dark accents (>=0.8% rich chroma) while keeping noisy grayscale neutral.
+    const meanChromaticC = chromatic > 0 ? chromaSum / chromatic : 0;
+    const hasRichMinimalAccent = chromatic >= samples * 0.008 && meanChromaticC >= 0.09;
+    if (samples > 0 && chromatic > 0 &&
+        (!(chromatic < samples * 0.035 && chromaSum < 0.011 * samples) || hasRichMinimalAccent)) {
         const half = (KERNEL.length - 1) >> 1;
         let bestIdx = -1;
         let bestScore = 0;

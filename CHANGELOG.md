@@ -2,6 +2,23 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.9.0] — 2026-12-02
+
+### Added
+- **Native Antigravity App OKLCH Color Engine (`palette-antigravity`):** Added opt-in live theme synchronization for **Antigravity App** right inside **Colors → Application Layers & Automation** (`palette-prefs.js` + `extension.js`), with zero background daemon. Computes character-faithful `customThemeSeedsLight` and `customThemeSeedsDark` (`background`, `primary`, `foregroundOverride`, `primaryForegroundOverride`, `codeForegroundOverride`, `preset`) for `~/.gemini/config/config.json` across all **10 Duvar characters** (`Dengeli` through `Mono`).
+- **Closed-Loop Antigravity Onyx Contrast Solver (`antigravitySeeds` / `antigravityDerived`):** Models Antigravity’s exact `color-mix()` Onyx elevation & typography formulas (`--sidebar`, `--card`, `--secondary`, `--onyx-key`, `--secondary-foreground`, `--muted-foreground`) in both Default and Strong contrast modes, enforcing WCAG AAA body contrast (`>= 12:1` on canvas, `>= 10.5:1` on cards), AA+ muted text (`>= 4.5:1`), AA+ primary accents (`>= 4.8:1` on canvas, `>= 5.2:1` with button text), and AA+ inline code legibility (`>= 4.8:1` on code pills) across **7,220 verified palettes** (`360 hues + neutral × 10 characters × 2 modes`).
+- **Safe, Reversible Config Synchronization:** Uses atomic `0600` writes with symlink refusal, preserves all sibling `config.json` entries (`plugins`, `sidecars`, `permissionGrants`, etc.), detects key-order changes from Go’s `encoding/json` via canonical comparison, respects manual theme switches made inside Antigravity Settings, and cleanly restores prior user seeds when disabled.
+- **Optional CLI Companion (`integrations/antigravity-sync.js`):** Lightweight pure-GJS CLI sharing `extension/palette.js` as single source of truth (`--print`, `--once`, `--restore`).
+- **Expanded Verification Suite:** Added `tests/antigravity-sync-test.js`, extended `tests/palette-roles.js` with full 7,220-palette Antigravity contrast assertions, added AMOLED minimal-accent and dark-slice monotonicity tests to `tests/palette-worker.sh`, and added live Antigravity sync/restore checks inside headless GNOME Shell 51 (`tests/palette-shell-smoke.sh`).
+
+### Changed
+- **Upgraded General OKLab Palette Algorithm (`paletteRevision = 13`):**
+  - Replaced linear luminance histogram bins in `extension/palette-worker.js` with perceptual `sqrt(luma)` histograms (`128` scene/top bins, `64` per-slice bins) clamped by tracked per-slice `min`/`max`, eliminating low-luma quantile overestimation (`p15 > mean`) on dark wallpapers.
+  - Made `oklabToHslHue` gamut-aware via binary-search chroma reduction only when averaged centroids fall outside sRGB, preventing hue rotation on extreme dark/bright wallpapers while keeping in-gamut hues exact.
+  - Preserved vivid minimal/AMOLED dark wallpaper accents (`>= 0.8%` area with `meanChromaticC >= 0.09`) instead of collapsing them to neutral gray.
+  - Added explicit safety bounds to the contrast loop in `colors()` and lifted dark-mode blue/indigo `accentFillFor()` fills above WCAG `3:1` UI component contrast against dark surfaces while preserving `>= 4.55:1` white label contrast.
+- **Documentation & Localization:** Updated all 10 locale catalogs (`333 keys × 10 languages`), refreshed `README.md` and `README.tr.md` (including fixing the 13-source count and documenting Antigravity App integration).
+
 ## [0.8.2] — 2026-12-02
 
 ### Fixed

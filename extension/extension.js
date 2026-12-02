@@ -6,8 +6,9 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {
-    blurAccentCss, colors, gtkCss, nativeAccent, normalizePanelOptions, paletteRevision,
-    panelSliceMode, profiles, shellCss, validAnalysis, validColors, validHues, wallpaperPair,
+    antigravitySeeds, blurAccentCss, colors, gtkCss, nativeAccent, normalizePanelOptions,
+    paletteRevision, panelSliceMode, profiles, shellCss, validAnalysis, validColors, validHues,
+    wallpaperPair,
 } from './palette.js';
 import {requestUserTheme} from './user-theme-policy.js';
 
@@ -32,6 +33,7 @@ export default class Duvar extends Extension {
         this._a11y = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.interface'});
         this._hasAccent = Boolean(iface.settings_schema?.has_key('accent-color'));
         this._hasPrimaryColor = Boolean(bg.settings_schema?.has_key('primary-color'));
+        this._hasAntigravity = Boolean(settings.settings_schema?.has_key('palette-antigravity'));
         this._systemMenu = Main.panel.statusArea.quickSettings;
         this._systemMenu?.add_style_class_name('duvar-system-menu');
         const context = St.ThemeContext.get_for_stage(global.stage);
@@ -67,6 +69,7 @@ export default class Duvar extends Extension {
                 [bg, bg.connect(`changed::${key}`, () => this._scheduleWallpaper())]),
             [settings, settings.connect('changed::palette-gtk', schedule)],
             [settings, settings.connect('changed::palette-adwaita', schedule)],
+            ...(this._hasAntigravity ? [[settings, settings.connect('changed::palette-antigravity', schedule)]] : []),
             [settings, settings.connect('changed::palette-panel-style', schedule)],
             [settings, settings.connect('changed::palette-panel-capsule-strength', schedule)],
             [settings, settings.connect('changed::palette-colors', schedule)],
@@ -387,6 +390,7 @@ export default class Duvar extends Extension {
         this._syncAdwaita(null, 'light', refresh);
         const record = this._ownership();
         if (!record) return;
+        this._syncAntigravity(null, record);
         const theme = this._themeSettings();
         if (theme && record.appliedTheme && theme.get_string('name') === record.appliedTheme)
             this._setString(theme, 'name', record.theme);
@@ -394,6 +398,117 @@ export default class Duvar extends Extension {
             this._setString(this._iface, 'accent-color', record.accent);
         this._restoreGtk(record);
         this._setString(this._settings, 'palette-ownership', '');
+    }
+
+    _antigravityConfigPath() {
+        return GLib.build_filenamev([GLib.get_home_dir(), '.gemini', 'config', 'config.json']);
+    }
+
+    _syncAntigravity(pair, record) {
+        const path = this._antigravityConfigPath();
+        const file = Gio.File.new_for_path(path);
+        let rawBytes;
+        try {
+            const info = file.query_info('standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+            if (info.get_file_type() !== Gio.FileType.REGULAR) return false;
+            const [, bytes] = file.load_contents(null);
+            rawBytes = bytes;
+        } catch (error) {
+            if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND)) {
+                if (!pair && record) {
+                    delete record.antigravityPrev;
+                    delete record.antigravityApplied;
+                    this._antigravityKey = null;
+                }
+                return false;
+            }
+            console.error('Duvar Antigravity config read:', error);
+            return false;
+        }
+        let config;
+        try {
+            config = JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(rawBytes));
+            if (!config || typeof config !== 'object' || Array.isArray(config)) return false;
+        } catch (error) {
+            console.error('Duvar Antigravity config parse:', error);
+            return false;
+        }
+
+        const canon = obj => {
+            if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return '{}';
+            const keys = Object.keys(obj).sort();
+            return JSON.stringify(Object.fromEntries(keys.map(k => [k, obj[k]])));
+        };
+        const sameJson = (a, b) => canon(a) === canon(b);
+        const writeAtomic0600 = obj => {
+            const content = `${JSON.stringify(obj, null, 2)}\n`;
+            this._writingFiles++;
+            try {
+                if (typeof GLib.file_set_contents_full === 'function')
+                    return GLib.file_set_contents_full(path, content, GLib.FileSetContentsFlags.NONE, 0o600);
+                const ok = GLib.file_set_contents(path, content);
+                return ok;
+            } finally {
+                this._writingFiles--;
+            }
+        };
+
+        const us = (config.userSettings && typeof config.userSettings === 'object' && !Array.isArray(config.userSettings))
+            ? config.userSettings
+            : null;
+
+        if (!pair) {
+            const applied = record?.antigravityApplied;
+            const prev = record?.antigravityPrev;
+            if (applied && us) {
+                let changed = false;
+                if (sameJson(us.customThemeSeedsLight, applied.light)) {
+                    if (prev?.hasLight) us.customThemeSeedsLight = prev.light;
+                    else us.customThemeSeedsLight = {};
+                    changed = true;
+                }
+                if (sameJson(us.customThemeSeedsDark, applied.dark)) {
+                    if (prev?.hasDark) us.customThemeSeedsDark = prev.dark;
+                    else us.customThemeSeedsDark = {};
+                    changed = true;
+                }
+                if (changed) writeAtomic0600(config);
+            }
+            if (record) {
+                delete record.antigravityPrev;
+                delete record.antigravityApplied;
+            }
+            this._antigravityKey = null;
+            return true;
+        }
+
+        const nextSeeds = {
+            light: antigravitySeeds(pair.light, false),
+            dark: antigravitySeeds(pair.dark, true),
+        };
+        const nextKey = JSON.stringify(nextSeeds);
+        if (!config.userSettings || typeof config.userSettings !== 'object' || Array.isArray(config.userSettings))
+            config.userSettings = {};
+        const targetUs = config.userSettings;
+        if (this._antigravityKey === nextKey &&
+            sameJson(targetUs.customThemeSeedsLight, nextSeeds.light) &&
+            sameJson(targetUs.customThemeSeedsDark, nextSeeds.dark))
+            return true;
+
+        if (record && !record.antigravityApplied) {
+            record.antigravityPrev = {
+                hasLight: Object.prototype.hasOwnProperty.call(targetUs, 'customThemeSeedsLight'),
+                light: targetUs.customThemeSeedsLight ?? {},
+                hasDark: Object.prototype.hasOwnProperty.call(targetUs, 'customThemeSeedsDark'),
+                dark: targetUs.customThemeSeedsDark ?? {},
+            };
+        }
+        targetUs.customThemeSeedsLight = nextSeeds.light;
+        targetUs.customThemeSeedsDark = nextSeeds.dark;
+        writeAtomic0600(config);
+        if (record) record.antigravityApplied = nextSeeds;
+        this._antigravityKey = nextKey;
+        return true;
     }
 
     _syncAdwaita(pair, mode = 'light', refresh = true, refreshDelay = 0) {
@@ -739,6 +854,13 @@ export default class Duvar extends Extension {
                 return GLib.SOURCE_REMOVE;
             });
         }
+        const useAntigravity = this._hasAntigravity && s.get_boolean('palette-antigravity');
+        const ownershipNow = this._ownership() ?? {...record, appliedTheme: name, appliedAccent};
+        const prevAgJson = JSON.stringify([ownershipNow.antigravityPrev, ownershipNow.antigravityApplied]);
+        this._syncAntigravity(useAntigravity ? pair : null, ownershipNow);
+        if (JSON.stringify([ownershipNow.antigravityPrev, ownershipNow.antigravityApplied]) !== prevAgJson)
+            this._setString(s, 'palette-ownership', JSON.stringify(ownershipNow));
+
         if (s.get_boolean('palette-adwaita')) {
             const gtk4Missing = !GLib.file_test(
                 GLib.build_filenamev([GLib.get_user_config_dir(), 'gtk-4.0', 'duvar-palette.css']),
@@ -943,5 +1065,7 @@ export default class Duvar extends Extension {
         this._a11y = null;
         this._pair = null;
         this._appliedPair = null;
+        this._antigravityKey = null;
+        this._hasAntigravity = false;
     }
 }

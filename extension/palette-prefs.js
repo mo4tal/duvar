@@ -297,11 +297,19 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     });
     settings.bind('palette-adwaita-refresh', refresh, 'active', Gio.SettingsBindFlags.DEFAULT);
     settings.bind('palette-adwaita', refresh, 'sensitive', Gio.SettingsBindFlags.GET);
+    const hasAntigravity = Boolean(schema?.has_key('palette-antigravity'));
+    const antigravity = new Adw.SwitchRow({
+        title: t('colors.antigravity_title'),
+        subtitle: t('colors.antigravity_desc'),
+        sensitive: hasAntigravity,
+    });
+    if (hasAntigravity)
+        settings.bind('palette-antigravity', antigravity, 'active', Gio.SettingsBindFlags.DEFAULT);
     const options = new Adw.PreferencesGroup({
         title: t('colors.layers_group_title'),
         description: t('colors.layers_group_desc'),
     });
-    for (const row of [follow, gtkTheme, adwaita, refresh]) options.add(row);
+    for (const row of [follow, gtkTheme, adwaita, refresh, antigravity]) options.add(row);
     page.add(options);
 
     // 7. Language selector for standalone (pure-JS / EGO store) preferences window

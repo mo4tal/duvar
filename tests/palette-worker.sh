@@ -33,6 +33,12 @@ printf '250 250 250\n%.0s' {1..16} >> "$t/white.ppm"
         printf '242 244 248\n%.0s' {1..4}
     done
 } > "$t/split.ppm"
+# Minimal AMOLED wallpaper: 98% pure black + 2% vivid cyan must preserve cyan hue instead of collapsing neutral.
+{
+    printf 'P3\n100 1\n255\n'
+    printf '0 0 0\n%.0s' {1..98}
+    printf '0 210 240\n%.0s' {1..2}
+} > "$t/amoled.ppm"
 cat > "$t/timed.xml" <<EOF
 <background>
   <static>
@@ -45,20 +51,22 @@ out=$(gjs -m "$root/extension/palette-worker.js" \
     "file://$t/mixed.ppm" "file://$t/dark.ppm" "file://$t/mixed.ppm" \
     "file://$t/dark-forest.ppm" "file://$t/neutral.ppm" \
     "file://$t/black.ppm" "file://$t/white.ppm" "file://$t/split.ppm" \
-    "file://$t/timed.xml" "color:#208060")
+    "file://$t/timed.xml" "color:#208060" "file://$t/amoled.ppm")
 python - "$out" <<'PY'
 import json, sys
-light, dark, again, forest, neutral, black, white, split, timed, solid = json.loads(sys.argv[1])
+light, dark, again, forest, neutral, black, white, split, timed, solid, amoled = json.loads(sys.argv[1])
 assert 145 <= light["hue"] <= 175, light
 assert 245 <= dark["hue"] <= 275, dark
 assert light == again, (light, again)
 assert 175 <= forest["hue"] <= 210 and forest["top"]["luma"] < 0.05, forest
 assert neutral["hue"] is None, neutral
 assert black["hue"] is None and black["top"]["luma"] < 0.01 and black["scene"]["luma"] < 0.01, black
+assert all(b[1] <= b[0] <= b[2] and b[2] < 0.01 for b in black["top"]["bins"]), black["top"]["bins"]
 assert white["hue"] is None and white["top"]["luma"] > 0.94 and white["scene"]["luma"] > 0.94, white
 assert split["top"]["zones"][0] < 0.03 and split["top"]["zones"][2] > 0.85 and split["top"]["spread"] >= 0.80, split
 assert len(split["top"]["bins"]) == 16 and split["top"]["bins"][0][0] < 0.03 and split["top"]["bins"][15][0] > 0.85, split
 assert 245 <= timed["hue"] <= 275, timed
 assert 150 <= solid["hue"] <= 170 and solid["top"]["spread"] == 0 and len(solid["top"]["bins"]) == 16, solid
-print(f"PASS: OKLab dominant hues ({light['hue']:.1f}°, {dark['hue']:.1f}°, forest {forest['hue']:.1f}°), spatial luminance, XML & solid color")
+assert amoled["hue"] is not None and 175 <= amoled["hue"] <= 205, amoled
+print(f"PASS: OKLab dominant hues ({light['hue']:.1f}°, {dark['hue']:.1f}°, forest {forest['hue']:.1f}°, amoled {amoled['hue']:.1f}°), perceptual luminance, XML & solid color")
 PY

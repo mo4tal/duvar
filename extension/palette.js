@@ -15,7 +15,7 @@ const characters = [
     ['Mono', 'Renksiz yüzey ve kontroller; ayrımı ton farkı sağlar.', 0, 0, 0, 0, 9, 91, .11],
 ];
 export const profiles = characters.map(([name, description]) => [name, description]);
-export const paletteRevision = 12;
+export const paletteRevision = 13;
 export const PANEL_STYLES = [
     ['capsule', 'Yüzen kapsül', 'Açık ve koyu temada her üst panel öğesini uyumlu cam kapsül içine alır.'],
     ['smart', 'Akıllı kapsül', 'Temiz bölgelerde uyarlanabilir mürekkep, karmaşık bölgelerde otomatik kapsül kullanır.'],
@@ -95,13 +95,69 @@ function hsl(h, s, l) {
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const mix = (base, tint, strength) => `#${rgb(base).map((v, i) =>
     Math.round(v + (rgb(tint)[i] - v) * strength).toString(16).padStart(2, '0')).join('')}`;
+const srgbToLin = v => {
+    const c = Math.max(0, Math.min(1, v));
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
 const linToSrgb = v => {
     const c = Math.max(0, Math.min(1, v));
     return c <= 0.0031308 ? 12.92 * c : 1.055 * (c ** (1 / 2.4)) - 0.055;
 };
+const hexFromLin = (lr, lg, lb) => `#${[lr, lg, lb].map(c =>
+    Math.round(linToSrgb(c) * 255).toString(16).padStart(2, '0')).join('')}`;
+const hexToOklab = hex => {
+    const [lr, lg, lb] = rgb(hex).map(v => srgbToLin(v / 255));
+    const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+    const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+    const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+    return [
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    ];
+};
+const oklabToLin = (L, a, b) => {
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s = s_ * s_ * s_;
+    return [
+        +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ];
+};
+const inGamut = (r, g, b) =>
+    r >= -1e-4 && r <= 1.0001 && g >= -1e-4 && g <= 1.0001 && b >= -1e-4 && b <= 1.0001;
+// Constant-lightness, constant-hue binary-search gamut mapping prevents hue rotation
+// when generating high-chroma OKLCH accents or deeply tinted dark/light surfaces.
+function oklchToHex(L, C, hRad) {
+    const clampedL = Math.max(0, Math.min(1, L));
+    if (C <= 1e-5) {
+        const g = Math.round(linToSrgb(clampedL * clampedL * clampedL) * 255)
+            .toString(16).padStart(2, '0');
+        return `#${g}${g}${g}`;
+    }
+    const cosH = Math.cos(hRad);
+    const sinH = Math.sin(hRad);
+    let [r, g, b] = oklabToLin(clampedL, C * cosH, C * sinH);
+    if (inGamut(r, g, b))
+        return hexFromLin(r, g, b);
+    let lo = 0;
+    let hi = C;
+    for (let k = 0; k < 14; k++) {
+        const mid = (lo + hi) * 0.5;
+        const [mr, mg, mb] = oklabToLin(clampedL, mid * cosH, mid * sinH);
+        if (inGamut(mr, mg, mb)) lo = mid;
+        else hi = mid;
+    }
+    [r, g, b] = oklabToLin(clampedL, lo * cosH, lo * sinH);
+    return hexFromLin(r, g, b);
+}
 const luminance = hex => rgb(hex).reduce((sum, value, i) => {
-    const v = value / 255;
-    return sum + [0.2126, 0.7152, 0.0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    return sum + [0.2126, 0.7152, 0.0722][i] * srgbToLin(value / 255);
 }, 0);
 const contrastLuma = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
 
@@ -128,12 +184,22 @@ function solveAlpha(surfaceHex, inkHex, bgLuma, minRatio, minAlpha, maxAlpha) {
 
 const rgba = (hex, opacity) => `rgba(${rgb(hex).join(',')},${Number(opacity.toFixed(2))})`;
 
-function accentFillFor(h, s, i) {
-    let lightness = i === 1 ? 62 : i === 7 ? 56 : 60;
+function accentFillFor(h, s, i, surface = null) {
+    let lightness = i === 1 ? 64 : i === 7 ? 58 : 62;
     let fill = hsl(h, s, lightness);
     while (lightness > 16 && contrast(fill, '#f5f5f5') < 4.55) {
         lightness -= 1;
         fill = hsl(h, s, lightness);
+    }
+    // Lift dark-mode blue/indigo accent fills slightly when they have text headroom
+    // so filled buttons clear WCAG 3:1 UI component contrast over deep dark surfaces.
+    if (surface) {
+        while (lightness < 72 && contrast(fill, surface) < 3.15) {
+            const candidate = hsl(h, s, lightness + 1);
+            if (contrast(candidate, '#f5f5f5') < 4.55) break;
+            lightness += 1;
+            fill = candidate;
+        }
     }
     return fill;
 }
@@ -152,11 +218,12 @@ export function colors(hueOrAnalysis, i, dark) {
     let lightness = dark ? (i === 1 ? 75 : i === 7 ? 64 : 68) : (i === 1 ? 40 : i === 7 ? 31 : 36);
     const s = neutral ? 0 : saturation;
     let accent = hsl(h, s, lightness);
-    while (Math.min(contrast(accent, surface), contrast(accent, inverse)) < (dark ? 5.0 : 4.9)) {
+    while (lightness > 6 && lightness < 96 &&
+        Math.min(contrast(accent, surface), contrast(accent, inverse)) < (dark ? 5.0 : 4.9)) {
         lightness += dark ? 1 : -1;
         accent = hsl(h, s, lightness);
     }
-    const accentBg = dark ? accentFillFor(h, s, i) : accent;
+    const accentBg = dark ? accentFillFor(h, s, i, surface) : accent;
     return {
         accent, accentBg, surface,
         text: dark ? '#f5f5f5' : '#191919', profile: i,
@@ -1116,4 +1183,184 @@ export function nativeAccent(hex) {
     return [[14, 'red'], [43, 'orange'], [67, 'yellow'], [163, 'green'],
         [200, 'teal'], [254, 'blue'], [308, 'purple'], [344, 'pink'], [360, 'red']]
         .find(([limit]) => hue < limit)[1];
+}
+
+// Per-character OKLCH recipe for Antigravity App's Onyx custom-theme seed engine.
+// Ordered identically to `characters` (0: Dengeli .. 9: Mono):
+// [darkBgL, darkBgC, lightBgL, lightBgC, darkFgC, lightFgC, darkPriL, darkPriC, lightPriL, lightPriC, codeHueDeg]
+const ANTIGRAVITY_CHARACTERS = [
+    [0.194, 0.012, 0.954, 0.0085, 0.008, 0.009, 0.74, 0.125, 0.45, 0.118, +24], // 0: Dengeli
+    [0.214, 0.014, 0.960, 0.0105, 0.011, 0.012, 0.78, 0.090, 0.49, 0.082, -24], // 1: Pastel
+    [0.190, 0.017, 0.948, 0.0120, 0.010, 0.011, 0.74, 0.165, 0.46, 0.152, +30], // 2: Canlı
+    [0.208, 0.018, 0.944, 0.0135, 0.013, 0.015, 0.75, 0.105, 0.46, 0.098, +34], // 3: Toprak
+    [0.192, 0.014, 0.956, 0.0090, 0.010, 0.011, 0.75, 0.132, 0.45, 0.122, -28], // 4: Serin
+    [0.204, 0.017, 0.948, 0.0130, 0.012, 0.014, 0.76, 0.135, 0.46, 0.124, +28], // 5: Sıcak
+    [0.202, 0.014, 0.950, 0.0095, 0.009, 0.011, 0.74, 0.138, 0.45, 0.126, -30], // 6: Analog
+    [0.168, 0.014, 0.938, 0.0110, 0.007, 0.009, 0.71, 0.145, 0.41, 0.135, +22], // 7: Derin
+    [0.204, 0.008, 0.954, 0.0050, 0.005, 0.006, 0.75, 0.055, 0.46, 0.050, +16], // 8: Yumuşak
+    [0.184, 0.000, 0.954, 0.0000, 0.000, 0.000, 0.76, 0.000, 0.40, 0.000,   0], // 9: Mono
+];
+
+// Antigravity strips seeds that literally match its built-in legacy/default literals
+// when preset is Default Light / Default Dark. Nudge 1 LSB if an exact collision ever occurs.
+const ANTIGRAVITY_SENTINELS = new Set([
+    '#f9f9f9', '#101010', '#007acc', '#cccccc',
+    '#ffffff', '#0a0a0c', '#2f75c3', '#070708', '#2f71e3',
+]);
+function avoidAntigravitySentinel(hex, neutral) {
+    if (!ANTIGRAVITY_SENTINELS.has(hex)) return hex;
+    const [r, g, b] = rgb(hex);
+    const step = r > 128 ? -1 : 1;
+    const nr = Math.max(0, Math.min(255, r + step));
+    const ng = neutral ? nr : Math.max(0, Math.min(255, g + step));
+    const nb = neutral ? nr : Math.max(0, Math.min(255, b + step));
+    return `#${[nr, ng, nb].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+// Simulate Antigravity's exact Onyx CSS color-mix surface & text derivations
+// (both Default Contrast and Strong Contrast modes) for closed-loop contrast solving.
+export function antigravityDerived(seeds, dark, strong = false) {
+    const bg = seeds.background;
+    const fg = seeds.foregroundOverride;
+    const pri = seeds.primary;
+    const priFg = seeds.primaryForegroundOverride;
+    const codeFg = seeds.codeForegroundOverride;
+    if (dark) {
+        const sidebar = mix(bg, '#ffffff', strong ? 0.046 : 0.040);
+        const card = mix(bg, '#ffffff', strong ? 0.066 : 0.048);
+        const raised = mix(bg, '#ffffff', strong ? 0.070 : 0.056);
+        const secondary = mix(bg, '#ffffff', strong ? 0.115 : 0.075);
+        const selected = mix(bg, '#ffffff', strong ? 0.110 : 0.096);
+        const key = mix(bg, '#ffffff', strong ? 0.130 : 0.114);
+        const secondaryFg = mix(bg, fg, strong ? 0.91 : 0.73);
+        const mutedFg = mix(bg, fg, strong ? 0.65 : 0.51);
+        const placeholder = mix(bg, fg, strong ? 0.52 : 0.37);
+        return {
+            background: bg, sidebar, card, raised, secondary, selected, key,
+            foreground: fg, secondaryFg, mutedFg, placeholder,
+            primary: pri, primaryFg: priFg, codeFg,
+        };
+    }
+    const sidebar = mix(bg, '#0a0a0c', strong ? 0.048 : 0.020);
+    const card = mix('#ffffff', bg, 0.30);
+    const raised = card;
+    const secondary = mix(bg, '#0a0a0c', strong ? 0.095 : 0.060);
+    const selected = mix(sidebar, fg, strong ? 0.100 : 0.065);
+    const key = card;
+    const secondaryFg = mix(bg, fg, strong ? 0.88 : 0.78);
+    const mutedFg = mix(bg, fg, strong ? 0.70 : 0.57);
+    const placeholder = mix(bg, fg, strong ? 0.57 : 0.45);
+    return {
+        background: bg, sidebar, card, raised, secondary, selected, key,
+        foreground: fg, secondaryFg, mutedFg, placeholder,
+        primary: pri, primaryFg: priFg, codeFg,
+    };
+}
+
+export function antigravitySeeds(tokens, dark) {
+    if (!validColors(tokens)) throw new Error('Invalid Antigravity palette');
+    const pIdx = Number.isInteger(tokens.profile) && ANTIGRAVITY_CHARACTERS[tokens.profile]
+        ? tokens.profile : 0;
+    const isNeutral = pIdx === 9 ||
+        (/^#(..)\1\1$/.test(tokens.accent) && /^#(..)\1\1$/.test(tokens.surface));
+    const [
+        darkBgL, darkBgC, lightBgL, lightBgC,
+        darkFgC, lightFgC,
+        darkPriL, darkPriC, lightPriL, lightPriC,
+        codeHueDeg,
+    ] = ANTIGRAVITY_CHARACTERS[pIdx];
+
+    const [, aA, aB] = hexToOklab(tokens.accent);
+    const accentHue = Math.hypot(aA, aB) > 1e-4 ? Math.atan2(aB, aA) : 0;
+    const groundSrc = isHex(tokens.dye) && !/^#(..)\1\1$/.test(tokens.dye) ? tokens.dye : tokens.surface;
+    const [, gA, gB] = hexToOklab(groundSrc);
+    const groundHue = Math.hypot(gA, gB) > 1e-4 ? Math.atan2(gB, gA) : accentHue;
+
+    // 1. Canvas background: preserve character lightness & perceptually uniform OKLab chroma.
+    const bgL = dark ? darkBgL : lightBgL;
+    const bgC = isNeutral ? 0 : (dark ? darkBgC : lightBgC);
+    const background = avoidAntigravitySentinel(oklchToHex(bgL, bgC, groundHue), isNeutral);
+
+    // Precompute Antigravity's derived surfaces in both default & strong contrast modes.
+    const dummy = {
+        background, foregroundOverride: dark ? '#f5f5f5' : '#191919',
+        primary: tokens.accent, primaryForegroundOverride: dark ? '#141414' : '#fafafa',
+        codeForegroundOverride: tokens.accent,
+    };
+    const surfDef = antigravityDerived(dummy, dark, false);
+    const surfStr = antigravityDerived(dummy, dark, true);
+
+    // 2. Foreground: subtle character-tinted ink solved against Antigravity's 51%/57% muted-foreground mix.
+    const fgC = isNeutral ? 0 : (dark ? darkFgC : lightFgC);
+    let fgL = dark ? (pIdx === 1 || pIdx === 3 || pIdx === 8 ? 0.942 : 0.954)
+        : (pIdx === 7 ? 0.175 : pIdx === 3 || pIdx === 5 ? 0.215 : 0.195);
+    let foregroundOverride = oklchToHex(fgL, fgC, groundHue);
+    for (let step = 0; step < 32; step++) {
+        const d = antigravityDerived({...dummy, foregroundOverride}, dark, false);
+        const s = antigravityDerived({...dummy, foregroundOverride}, dark, true);
+        const ok = contrast(foregroundOverride, d.background) >= 12.0 &&
+            contrast(foregroundOverride, d.card) >= 10.5 &&
+            contrast(foregroundOverride, d.key) >= 9.0 &&
+            contrast(foregroundOverride, s.secondary) >= 9.0 &&
+            contrast(d.secondaryFg, d.card) >= 7.0 &&
+            contrast(d.mutedFg, d.background) >= 4.55 &&
+            contrast(d.mutedFg, d.card) >= 4.00;
+        if (ok) break;
+        fgL = dark ? Math.min(0.992, fgL + 0.005) : Math.max(0.08, fgL - 0.005);
+        foregroundOverride = oklchToHex(fgL, fgC, groundHue);
+    }
+    foregroundOverride = avoidAntigravitySentinel(foregroundOverride, isNeutral);
+
+    // 3. Primary + primaryForegroundOverride: luminous dark / jewel light primary
+    //    clearing >=4.8:1 on canvas, >=4.5:1 on cards & sidebar, AND >=5.2:1 with button text.
+    const priC = isNeutral ? 0 : (dark ? darkPriC : lightPriC);
+    const primaryForegroundOverride = avoidAntigravitySentinel(
+        dark
+            ? oklchToHex(0.145, isNeutral ? 0 : Math.min(0.012, bgC), groundHue)
+            : oklchToHex(0.985, isNeutral ? 0 : 0.005, groundHue),
+        isNeutral,
+    );
+    let priL = dark ? darkPriL : lightPriL;
+    let primary = oklchToHex(priL, priC, accentHue);
+    for (let step = 0; step < 48; step++) {
+        const ok = contrast(primary, surfDef.background) >= (dark ? 5.2 : 4.8) &&
+            contrast(primary, surfDef.sidebar) >= 4.5 &&
+            contrast(primary, surfDef.card) >= (dark ? 4.6 : 5.2) &&
+            contrast(primary, surfStr.card) >= 4.4 &&
+            contrast(primary, primaryForegroundOverride) >= 5.2;
+        if (ok) break;
+        priL = dark ? Math.min(0.90, priL + 0.006) : Math.max(0.22, priL - 0.006);
+        primary = oklchToHex(priL, priC, accentHue);
+    }
+    primary = avoidAntigravitySentinel(primary, isNeutral);
+
+    // 4. Code foreground: character-harmonized inline code ink readable on canvas, cards & --secondary code pills.
+    const codeHue = pIdx === 6
+        ? groundHue + (codeHueDeg * Math.PI) / 180
+        : accentHue + (codeHueDeg * Math.PI) / 180;
+    const codeC = isNeutral ? 0 : Math.min(0.145, priC * 0.88);
+    let codeL = dark ? (pIdx === 1 ? 0.83 : pIdx === 7 ? 0.77 : 0.80)
+        : (pIdx === 7 ? 0.38 : 0.43);
+    if (isNeutral) codeL = dark ? 0.82 : 0.36;
+    let codeForegroundOverride = oklchToHex(codeL, codeC, codeHue);
+    for (let step = 0; step < 44; step++) {
+        const ok = contrast(codeForegroundOverride, surfDef.background) >= (dark ? 6.0 : 5.0) &&
+            contrast(codeForegroundOverride, surfDef.card) >= (dark ? 5.2 : 5.6) &&
+            contrast(codeForegroundOverride, surfDef.secondary) >= 4.8 &&
+            contrast(codeForegroundOverride, surfStr.secondary) >= 4.5 &&
+            codeForegroundOverride !== foregroundOverride;
+        if (ok) break;
+        codeL = dark ? Math.min(0.92, codeL + 0.006) : Math.max(0.20, codeL - 0.006);
+        codeForegroundOverride = oklchToHex(codeL, codeC, codeHue);
+    }
+    codeForegroundOverride = avoidAntigravitySentinel(codeForegroundOverride, isNeutral);
+
+    return {
+        background,
+        primary,
+        foregroundOverride,
+        primaryForegroundOverride,
+        codeForegroundOverride,
+        preset: dark ? 'Default Dark' : 'Default Light',
+    };
 }

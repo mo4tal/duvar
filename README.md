@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://github.com/mo4tal/duvar">
-  <img src="docs/banner.svg" alt="Duvar — Adaptive OKLab Color Engine & Native Rust Wallpaper Gallery for GNOME" width="100%" />
+  <img src="docs/banner.svg" alt="Duvar — Adaptive OKLab Color Engine & Pure-GJS Wallpaper Gallery for GNOME" width="100%" />
 </a>
 
 <br /><br />
@@ -19,7 +19,7 @@
 
 <br />
 
-[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-12-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
+[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-13-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
 
 </div>
 
@@ -47,10 +47,11 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
   <img src="docs/screenshots/en/colors.png" alt="Duvar Colors Tab — Live Light & Dark Top-Bar Capsule Previews" width="900" />
 </div>
 
-- **Perceptual OKLab clustering & 16-slice luminance profiling:** Analyzes light and dark wallpapers independently in an isolated subprocess (`palette-worker.js`) and profiles the exact brightness distribution across the top bar.
+- **Perceptual OKLab clustering & 16-slice luminance profiling:** Analyzes light and dark wallpapers independently in an isolated subprocess (`palette-worker.js`) using perceptual `sqrt`-luminance histograms, gamut-safe centroid hue mapping, and minimal AMOLED neon accent preservation.
 - **Floating glass top-bar capsules:** Wraps top-bar items in subtle, ambient-tinted glass pills in both Light and Dark modes. Switch live between **Floating Capsule**, **Smart Capsule**, **Top Scrim**, and **Plain Ink** — plus **Subtle**, **Balanced**, or **Crisp** glass density.
 - **Works with or without User Themes:** Loads GNOME Shell CSS directly via `St.Theme.load_stylesheet`, and seamlessly cooperates when User Themes or Blur my Shell are active.
-- **10 curated palette characters & layered theming:** Styles GNOME Shell, GTK 3/4, optional Libadwaita (`@media (prefers-color-scheme: dark)`), and optional Ghostty terminal themes (`integrations/`).
+- **10 curated palette characters & layered theming:** Styles GNOME Shell, GTK 3/4, optional Libadwaita (`@media (prefers-color-scheme: dark)`), **native Antigravity App live themes**, and optional Ghostty terminal themes (`integrations/`).
+- **Native Antigravity App OKLCH color engine:** Enable **Colors → Theme Antigravity App** (`palette-antigravity`) to live-sync `customThemeSeedsLight` and `customThemeSeedsDark` in `~/.gemini/config/config.json` with zero background daemon. A closed-loop contrast solver models Antigravity’s Onyx derived surfaces (`--sidebar`, `--card`, `--secondary`, `--muted-foreground`) across all **10 Duvar characters** (7,220 verified palettes in both Default and Strong contrast), writes atomically with `0600` permissions while preserving sibling config keys, and cleanly restores prior seeds when disabled.
 
 <br />
 
@@ -154,13 +155,13 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 12 Official Sources
+## 🌐 13 Official Sources
 
 Duvar connects exclusively to documented, official APIs and respects `Retry-After` cooldowns:
 
 - **Photography & General:** Wallhaven, Openverse, NASA Images, Bing Daily, Wikimedia Commons, Local Folder
 - **Open-Access Museums:** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF)
-- **Illustration *(off by default)*:** Yande.re, AIBooru, NekosAPI
+- **Illustration & AI *(off by default)*:** Civitai, Yande.re, AIBooru, NekosAPI
 
 Full capability matrix & safety contracts: [**docs/SOURCES.md**](docs/SOURCES.md)
 
@@ -193,7 +194,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 ```sh
 # Full verification suite:
-gjs -m tests/gallery-unit.js && gjs -m tests/palette-roles.js && bash tests/palette-worker.sh
+gjs -m tests/gallery-unit.js && gjs -m tests/palette-roles.js && gjs -m tests/antigravity-sync-test.js && bash tests/palette-worker.sh
 python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.shell-extension.zip bash tests/palette-shell-smoke.sh
 ```
 
@@ -208,13 +209,13 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Packaging, release verification & EGO store instructions (TR / EN) |
 | [**docs/SOURCES.md**](docs/SOURCES.md) | All 13 wallpaper provider API contracts & fail-closed safety policies |
 | [**CHANGELOG.md**](CHANGELOG.md) | Version history and release highlights |
-| [**integrations/**](integrations/) | Optional Ghostty terminal live palette sync (`ghostty-sync.py` + systemd unit) |
+| [**integrations/**](integrations/) | Optional Antigravity CLI seed helper (`antigravity-sync.js`) & Ghostty terminal palette sync (`ghostty-sync.py` + systemd unit) |
 
 ---
 
 <div align="center">
 <sub>
-Duvar 0.8.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
+Duvar 0.9.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
 Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Designed and verified through an AI-assisted development (vibe coding) workflow · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

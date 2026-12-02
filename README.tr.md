@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://github.com/mo4tal/duvar">
-  <img src="docs/banner.svg" alt="Duvar — GNOME Shell 51 için OKLab Renk Motoru ve Rust Duvar Kâğıdı Galerisi" width="100%" />
+  <img src="docs/banner.svg" alt="Duvar — GNOME Shell 51 için OKLab Renk Motoru ve Saf GJS Duvar Kâğıdı Galerisi" width="100%" />
 </a>
 
 <br /><br />
@@ -19,7 +19,7 @@
 
 <br />
 
-[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-12-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Derleme](#-kaynaktan-derleme)
+[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-13-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
 
 </div>
 
@@ -47,10 +47,11 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
   <img src="docs/screenshots/tr/colors.png" alt="Duvar Renkler Sekmesi — Canlı Açık ve Koyu Kapsül Önizlemesi" width="900" />
 </div>
 
-- **OKLab baskın renk kümeleme ve 16 dilimli üst şerit analizi:** Açık ve koyu duvar kâğıtlarını ayrı bir süreçte (`palette-worker.js`) inceleyerek üst panel boyunca parlaklık dağılımını ölçer.
+- **OKLab baskın renk kümeleme ve 16 dilimli üst şerit analizi:** Açık ve koyu duvar kâğıtlarını ayrı bir süreçte (`palette-worker.js`) algısal karekök parlaklık histogramları, gamut-korumalı renk açısı dönüşümü ve minimal AMOLED neon vurgu algılamasıyla inceler.
 - **Yüzen cam kapsüller:** Hem açık hem koyu temada üst panel öğelerini ortam tonlu, zarif cam kapsüller içine alır. **Yüzen kapsül**, **Akıllı kapsül**, **Üst perde** ve **Sade mürekkep** stilleri ile **Hafif / Dengeli / Belirgin** yoğunluk canlı önizlemeyle anında değişir.
 - **User Themes olmadan da çalışır:** GNOME Shell stilini `St.Theme.load_stylesheet` üzerinden doğrudan uygular; User Themes veya Blur my Shell açıksa onlarla kusursuz uyumlu çalışır.
-- **10 renk karakteri & katmanlı uyum:** GNOME Shell, GTK 3/4, isteğe bağlı Libadwaita (`@media (prefers-color-scheme: dark)`) ve isteğe bağlı Ghostty terminal temaları (`integrations/`).
+- **10 renk karakteri & katmanlı uyum:** GNOME Shell, GTK 3/4, isteğe bağlı Libadwaita (`@media (prefers-color-scheme: dark)`), **yerel Antigravity App canlı tema desteği** ve isteğe bağlı Ghostty terminal temaları (`integrations/`).
+- **Antigravity App için yerel OKLCH renk motoru:** **Renkler → Antigravity App’i renklendir** (`palette-antigravity`) anahtarı açıldığında `~/.gemini/config/config.json` içindeki `customThemeSeedsLight` ve `customThemeSeedsDark` tohumlarını arka plan servisi olmadan canlı eşitler. Antigravity’nin Onyx türetilmiş katmanlarını (`--sidebar`, `--card`, `--secondary`, `--muted-foreground`) simüle eden kapalı döngü WCAG AA/AAA kontrast çözücüsüyle **10 Duvar karakterinin tamamını** (normal ve yüksek kontrastta 7.220 palet) doğrular; `0600` izinli atomik yazımla diğer ayarları korur ve kapatıldığında eski tema tohumlarını geri yükler.
 
 <br />
 
@@ -153,11 +154,11 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 12 Resmi Kaynak
+## 🌐 13 Resmi Kaynak
 
 - **Fotoğraf & Genel:** Wallhaven, Openverse, NASA Images, Bing Daily, Wikimedia Commons, Yerel Klasör
 - **Açık Erişim Müzeler:** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF)
-- **İllüstrasyon *(varsayılan kapalı)*:** Yande.re, AIBooru, NekosAPI
+- **İllüstrasyon & Yapay Zekâ *(varsayılan kapalı)*:** Civitai, Yande.re, AIBooru, NekosAPI
 
 Ayrıntılı kaynak sözleşmeleri: [**docs/SOURCES.md**](docs/SOURCES.md)
 
@@ -199,13 +200,13 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Ayrıntılı paketleme, doğrulama ve EGO mağaza rehberi (TR / EN) |
 | [**docs/SOURCES.md**](docs/SOURCES.md) | 13 kaynak API sözleşmesi ve güvenlik politikası |
 | [**CHANGELOG.md**](CHANGELOG.md) | Sürüm geçmişi ve yenilikler |
-| [**integrations/**](integrations/) | İsteğe bağlı Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
+| [**integrations/**](integrations/) | İsteğe bağlı Antigravity CLI tohum aracı (`antigravity-sync.js`) ve Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
 
 ---
 
 <div align="center">
 <sub>
-Duvar 0.8.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+Duvar 0.9.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>

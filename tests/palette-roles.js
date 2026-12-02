@@ -1,7 +1,7 @@
 import {
-    CAPSULE_STRENGTHS, PANEL_STYLES, blurAccentCss, capsuleAlphas, colors, contrast,
-    gtkCss, layers, nativeAccent, opticalProfile, panelSliceMode, profiles, shellCss,
-    validAnalysis, validHues,
+    CAPSULE_STRENGTHS, PANEL_STYLES, antigravityDerived, antigravitySeeds, blurAccentCss,
+    capsuleAlphas, colors, contrast, gtkCss, layers, nativeAccent, opticalProfile, panelSliceMode,
+    profiles, shellCss, validAnalysis, validHues,
 } from '../extension/palette.js';
 
 for (const [hex, expected] of [['#2c607d', 'blue'], ['#bea4df', 'purple'],
@@ -62,6 +62,49 @@ for (const hue of [null, ...Array.from({length: 360}, (_, i) => i)]) {
             if ((hue === null || c.profile === 9) &&
                 [c.surface, c.accent, ...Object.values(l)].some(hex => !/^#(..)\1\1$/.test(hex)))
                 throw new Error(`Non-neutral role at hue ${hue}, profile ${c.profile}`);
+            if (dark && contrast(l.accentBg, c.surface) < 3.0)
+                throw new Error(`Low dark accentBg/surface contrast ${contrast(l.accentBg, c.surface)} at hue ${hue}, profile ${c.profile}`);
+        }
+        // Exhaustive Antigravity App OKLCH seed verification across all 10 profiles x 2 modes x (360 hues + neutral).
+        const agSentinels = new Set(['#f9f9f9', '#101010', '#007acc', '#cccccc', '#ffffff', '#0a0a0c', '#2f75c3', '#070708', '#2f71e3']);
+        const agAll = all.map(c => antigravitySeeds(c, dark));
+        if (hue !== null && new Set(agAll.map(s => JSON.stringify(s))).size !== profiles.length)
+            throw new Error(`Repeated Antigravity profile at hue ${hue}, dark=${dark}`);
+        for (let idx = 0; idx < agAll.length; idx++) {
+            const s = agAll[idx];
+            const expectedPreset = dark ? 'Default Dark' : 'Default Light';
+            if (s.preset !== expectedPreset)
+                throw new Error(`Unexpected Antigravity preset ${s.preset} (dark=${dark})`);
+            for (const key of ['background', 'primary', 'foregroundOverride', 'primaryForegroundOverride', 'codeForegroundOverride']) {
+                if (!/^#[0-9a-f]{6}$/.test(s[key]))
+                    throw new Error(`Invalid Antigravity hex ${key}=${s[key]}`);
+                if (agSentinels.has(s[key]))
+                    throw new Error(`Antigravity sentinel collision ${key}=${s[key]} at hue ${hue}, profile ${idx}`);
+                if ((hue === null || idx === 9) && !/^#(..)\1\1$/.test(s[key]))
+                    throw new Error(`Non-neutral Antigravity ${key}=${s[key]} at hue ${hue}, profile ${idx}`);
+            }
+            const d = antigravityDerived(s, dark, false);
+            const str = antigravityDerived(s, dark, true);
+            for (const [label, fg, bg, min] of [
+                ['ag.fg/bg', d.foreground, d.background, 12.0],
+                ['ag.fg/card', d.foreground, d.card, 10.5],
+                ['ag.fg/key', d.foreground, d.key, 9.0],
+                ['ag.secFg/card', d.secondaryFg, d.card, 7.0],
+                ['ag.mutedFg/bg', d.mutedFg, d.background, 4.5],
+                ['ag.mutedFg/card', d.mutedFg, d.card, 4.0],
+                ['ag.pri/bg', d.primary, d.background, 4.8],
+                ['ag.pri/card', d.primary, d.card, 4.6],
+                ['ag.pri/sidebar', d.primary, d.sidebar, 4.5],
+                ['ag.pri/priFg', d.primary, d.primaryFg, 5.2],
+                ['ag.code/bg', d.codeFg, d.background, 5.0],
+                ['ag.code/card', d.codeFg, d.card, 5.2],
+                ['ag.code/sec', d.codeFg, d.secondary, 4.8],
+                ['ag.code/strSec', str.codeFg, str.secondary, 4.5],
+            ]) {
+                const ratio = contrast(fg, bg);
+                if (ratio < min)
+                    throw new Error(`${label} ${ratio.toFixed(2)} < ${min} at hue ${hue}, profile ${idx}, dark=${dark}`);
+            }
         }
     }
 }
@@ -238,4 +281,4 @@ for (const dark of [false, true]) {
         }
     }
 }
-print('PASS: 10 profiles × 2 modes × (360 hues + neutral), extreme wallpaper contrast, dialog entries, GTK3/GTK4/Adw tokens and BMS compatibility');
+print('PASS: 10 profiles × 2 modes × (360 hues + neutral), Antigravity OKLCH seeds (7,220 palettes), extreme wallpaper contrast, dialog entries, GTK3/GTK4/Adw tokens and BMS compatibility');
