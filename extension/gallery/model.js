@@ -1,13 +1,14 @@
-// Core data model, fail-closed content policy, 187-source registry (+ custom Reddit), and discovery-aware sorting.
+// Core data model, fail-closed content policy, 187-source registry (+ custom Reddit), and ultra-fast Yin-Yang discovery ranking.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
 import {dedupeWallpapers} from './discovery.js';
+import {enrichWallpaper, expandQueryContext} from './matcher.js';
 import {
     makeCustomRedditSource, normalizeSubredditName,
     SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES,
 } from './sources-catalog.js';
 
 export {makeCustomRedditSource, normalizeSubredditName, SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
-export const APP_VERSION = '0.12.0';
+export const APP_VERSION = '0.13.0';
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
@@ -425,7 +426,7 @@ export function describeSource(source, t = null) {
         `Erişim: ${access}${extra}`;
 }
 
-function desktopQualityScore(item, display) {
+function desktopQualityScore(item, meta, display) {
     let score = 0;
     const w = item.width || 0;
     const h = item.height || 0;
@@ -433,15 +434,22 @@ function desktopQualityScore(item, display) {
     const screenH = display?.height || 1080;
     const screenRatio = display?.ratio || (screenW / screenH);
 
-    if (w >= 3840 && h >= 2160) score += 24;
-    else if (w >= 2560 && h >= 1440) score += 18;
-    else if (w >= 1920 && h >= 1080) score += 12;
-    else if (w >= 1280 && h >= 720) score += 5;
-    else if (w > 0 && h > 0 && Math.max(w, h) < 800) score -= 22;
+    if (w >= 3840 && h >= 2160) score += 26;
+    else if (w >= 2560 && h >= 1440) score += 20;
+    else if (w >= 1920 && h >= 1080) score += 13;
+    else if (w >= 1280 && h >= 720) score += 6;
+    else if (w > 0 && h > 0 && Math.max(w, h) < 800) score -= 24;
+    else if (meta?.hintDims) {
+        // Gentle inferred resolution tier bonus for sparse-metadata sources (never overrides verified pixels)
+        const hw = meta.hintDims.width;
+        if (hw >= 3840) score += 10;
+        else if (hw >= 2560) score += 7;
+        else if (hw >= 1920) score += 4;
+    }
 
-    if (w > 0 && h > 0) {
-        if (w >= screenW && h >= screenH) score += 10;
-        const ratio = w / h;
+    const ratio = (w > 0 && h > 0) ? (w / h) : (meta?.aspectRatio || 0);
+    if (w > 0 && h > 0 && w >= screenW && h >= screenH) score += 10;
+    if (ratio > 0) {
         const ratioDiff = Math.abs(ratio - screenRatio);
         if (ratioDiff <= 0.18) score += 12;
         else if (ratio >= 1.25 && ratio <= 2.6) score += 6;
@@ -450,42 +458,47 @@ function desktopQualityScore(item, display) {
     return score;
 }
 
-function recommendedScore(item, idx, queryNorm, queryTokens, opts) {
-    let score = -idx * 0.15 + desktopQualityScore(item, opts.display);
+function recommendedScore(item, meta, idx, queryCtx, opts) {
+    let score = -idx * 0.14 + desktopQualityScore(item, meta, opts.display);
     if (opts.memory) {
         score += opts.memory.affinityBonus(item);
         score += opts.memory.noveltyDelta(item.id, opts.nowSec, opts.respectSession !== false);
     }
-    if (queryTokens.length > 0) {
-        const titleNorm = normalizeTag(item.title);
-        const authorNorm = normalizeTag(item.author);
-        const tagList = Array.isArray(item.tags) ? item.tags.map(normalizeTag).filter(Boolean) : [];
-        const tagJoined = tagList.join(' ');
-        let matchedTokens = 0;
-        if (titleNorm.includes(queryNorm)) score += 42;
-        if (tagJoined.includes(queryNorm)) score += 36;
-        for (const tok of queryTokens) {
-            let hit = false;
-            if (titleNorm.includes(tok)) {
-                score += new RegExp(`(?:^|\\s)${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|\\s)`).test(titleNorm) ? 18 : 10;
-                hit = true;
+    if (queryCtx && queryCtx.tokens.length > 0) {
+        const titleFold = meta.titleFold;
+        const authorFold = meta.authorFold;
+        const tokenSet = meta.tokens;
+        let matchedRaw = 0;
+        let matchedExpanded = 0;
+
+        if (titleFold.includes(queryCtx.raw)) score += 44;
+        for (const tok of queryCtx.tokens) {
+            if (tokenSet.has(tok)) {
+                score += 20;
+                matchedRaw++;
+            } else if (titleFold.includes(tok)) {
+                score += 14;
+                matchedRaw++;
+            } else if (authorFold.includes(tok)) {
+                score += 6;
+                matchedRaw++;
             }
-            if (tagList.includes(tok)) {
-                score += 16;
-                hit = true;
-            } else if (tagJoined.includes(tok)) {
-                score += 8;
-                hit = true;
-            }
-            if (!hit && authorNorm.includes(tok)) {
-                score += 5;
-                hit = true;
-            }
-            if (hit) matchedTokens++;
         }
-        if (matchedTokens === queryTokens.length) score += 16;
-        else if (matchedTokens === 0 && !item._serverMatchedQuery) score -= 28;
-        else if (matchedTokens === 0 && item._serverMatchedQuery) score += 12;
+        // Bilingual TR<->EN & semantic synonym expansion (catches "dağ" -> "mountain", "uzay" -> "nebula", etc.)
+        for (const exp of queryCtx.expandedTokens) {
+            if (tokenSet.has(exp)) matchedExpanded++;
+        }
+        if (matchedExpanded > 0)
+            score += Math.min(24, matchedExpanded * 8);
+        if (matchedRaw === queryCtx.tokens.length) score += 18;
+        else if (matchedRaw === 0 && matchedExpanded === 0 && !item._serverMatchedQuery) score -= 30;
+        else if (matchedRaw === 0 && matchedExpanded === 0 && item._serverMatchedQuery) score += 10;
+    }
+    // Slight freshness bonus for items uploaded within the last 14 days
+    if (item.created_at > 0 && opts.nowSec > 0) {
+        const ageDays = (opts.nowSec - item.created_at) / 86400;
+        if (ageDays >= 0 && ageDays <= 14)
+            score += Math.max(0, 6 - ageDays * 0.4);
     }
     return score;
 }
@@ -495,25 +508,77 @@ export function sortWallpapers(items, order, seed = 1, query = '', opts = {}) {
     const nowSec = opts.nowSec || Math.floor(Date.now() / 1000);
     const display = opts.display || null;
     const respectSession = opts.respectSession !== false;
+    const localInventory = opts.localInventory || null;
+    const localActive = Boolean(opts.localActive);
+    const visualCache = opts.visualCache || null;
     const isSeen = item => {
         if (!memory) return false;
         return respectSession && typeof memory.hasSeenBeforeSession === 'function'
             ? memory.hasSeenBeforeSession(item.id)
             : memory.hasSeen(item.id);
     };
+
     let list = dedupeWallpapers(items);
+
+    // Enrich metadata once per item (memoized, <0.015 ms/item) & match remote items against Local Inventory in O(1)
+    const metaById = new Map();
+    const localByPath = new Map();
+    if (localActive) {
+        for (const it of list) {
+            if (it.local && it.image?.startsWith('file://'))
+                localByPath.set(it.image, it);
+        }
+    }
+    const filtered = [];
+    for (const item of list) {
+        const vis = visualCache ? (visualCache.get(item.id) || null) : null;
+        const meta = enrichWallpaper(item, vis);
+        metaById.set(item.id, meta);
+
+        if (!item.local && localInventory && localInventory.size > 0) {
+            const match = localInventory.matchRemoteItem(item, meta?.dhash64 || item._dhash64 || '');
+            if (match?.entry) {
+                item._ownedLocal = {
+                    path: match.entry.path,
+                    uri: match.entry.uri,
+                    reason: match.reason,
+                    distance: match.distance,
+                };
+                // If Local folder is active in this Explore view and the exact local copy is already present,
+                // keep the instant local card and merge rich remote tags/author into it instead of duplicating!
+                if (localActive && match.entry.uri && localByPath.has(match.entry.uri)) {
+                    const localItem = localByPath.get(match.entry.uri);
+                    if (localItem && Array.isArray(item.tags) && item.tags.length > 0 && !localItem._mergedRemoteTags) {
+                        localItem._mergedRemoteTags = true;
+                        const locMeta = metaById.get(localItem.id) || enrichWallpaper(localItem);
+                        if (locMeta) {
+                            for (const tg of item.tags.slice(0, 16)) locMeta.tokens.add(normalizeTag(tg));
+                            locMeta.tokenList = [...locMeta.tokens];
+                        }
+                    }
+                    continue;
+                }
+            } else if (item._ownedLocal) {
+                item._ownedLocal = null;
+            }
+        }
+        filtered.push(item);
+    }
+    list = filtered;
+
     if (opts.hideSeen && memory)
         list = list.filter(item => !isSeen(item));
     const unseenRank = item => (memory ? (isSeen(item) ? 0 : 1) : 0);
 
     if (order === 'source') {
-        const queryNorm = normalizeTag(query);
-        const queryTokens = queryNorm ? queryNorm.split(' ').filter(Boolean) : [];
+        const queryCtx = expandQueryContext(query);
         const scored = list.map((item, idx) => ({
             item,
             idx,
             group: String(item.provider || '').split('/')[0].trim() || 'other',
-            score: recommendedScore(item, idx, queryNorm, queryTokens, {memory, nowSec, display, respectSession}),
+            score: recommendedScore(item, metaById.get(item.id) || enrichWallpaper(item), idx, queryCtx, {
+                memory, nowSec, display, respectSession,
+            }),
         }));
         const buckets = new Map();
         for (const entry of scored) {

@@ -319,6 +319,10 @@ function itemSearchHaystack(item) {
     const parts = [item.title || ''];
     if (Array.isArray(item.tags))
         parts.push(...item.tags);
+    // Include semantic/bilingual inferred tokens for SFW & local files (never bypasses sensitive verification)
+    const adult = item.rating === 'adult' || item.rating === 'sketchy';
+    if (!adult && Array.isArray(item._meta?.tokenList))
+        parts.push(...item._meta.tokenList);
     return ` ${words(parts.join(' '))} `;
 }
 

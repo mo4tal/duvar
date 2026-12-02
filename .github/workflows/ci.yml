@@ -36,6 +36,7 @@ jobs:
       - name: Pure-GJS gallery, palette & worker tests
         run: |
           gjs -m tests/gallery-unit.js
+          gjs -m tests/yin-yang-audit.js
           gjs -m tests/palette-roles.js
           gjs -m tests/antigravity-sync-test.js
           bash tests/palette-worker.sh

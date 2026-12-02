@@ -102,6 +102,10 @@ flowbox.duvar-clean-flow > flowboxchild:drop(active) {
     background-color: rgba(224, 27, 36, 0.88);
     color: #ffffff;
 }
+.duvar-badge-owned {
+    background-color: rgba(46, 194, 126, 0.90);
+    color: #072214;
+}
 .duvar-card-osd-btn {
     min-width: 30px;
     min-height: 30px;
@@ -272,7 +276,16 @@ export function populateGallery(window, settings, extPath) {
             if (!destroyed) window.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
         },
         isFavorite: id => config.favorites.some(f => f.id === id),
-        findDownloaded: id => downloadedById.get(id) ?? null,
+        findDownloaded: id => {
+            const hit = downloadedById.get(id);
+            if (hit) return hit;
+            if (engine.localInventory.size > 0) {
+                const invHit = engine.localInventory.matchRemoteItem({id});
+                if (invHit?.entry?.path && GLib.file_test(invHit.entry.path, GLib.FileTest.IS_REGULAR))
+                    return {path: invHit.entry.path, item: {id}};
+            }
+            return null;
+        },
         toggleFavorite(item) {
             const idx = config.favorites.findIndex(f => f.id === item.id);
             let added = false;
@@ -587,6 +600,17 @@ export function populateGallery(window, settings, extPath) {
         });
         ov.add_overlay(badge);
 
+        const ownedBadge = new Gtk.Label({
+            label: t('explore.owned_local'),
+            halign: Gtk.Align.START,
+            valign: Gtk.Align.END,
+            margin_bottom: 7,
+            margin_start: 7,
+            visible: false,
+            css_classes: ['osd', 'duvar-card-badge', 'duvar-badge-owned'],
+        });
+        ov.add_overlay(ownedBadge);
+
         const fav = new Gtk.ToggleButton({
             icon_name: 'non-starred-symbolic',
             halign: Gtk.Align.END,
@@ -628,7 +652,7 @@ export function populateGallery(window, settings, extPath) {
         card.append(btnBar);
         listItem.set_child(card);
 
-        listItem._refs = {pic, badge, fav, titleLbl, subLbl, lightBtn, darkBtn, cancel: null, item: null, syncingFav: false};
+        listItem._refs = {pic, badge, ownedBadge, fav, titleLbl, subLbl, lightBtn, darkBtn, cancel: null, item: null, syncingFav: false};
 
         fav.connect('toggled', () => {
             const refs = listItem._refs;
@@ -642,7 +666,12 @@ export function populateGallery(window, settings, extPath) {
             const item = listItem._refs.item;
             if (!item) return;
             const dl = state.findDownloaded(item.id);
-            const localUri = item.local ? item.image : dl ? Gio.File.new_for_path(dl.path).get_uri() : null;
+            const ownedUri = item._ownedLocal?.path && GLib.file_test(item._ownedLocal.path, GLib.FileTest.IS_REGULAR)
+                ? (item._ownedLocal.uri || Gio.File.new_for_path(item._ownedLocal.path).get_uri())
+                : null;
+            const localUri = item.local
+                ? item.image
+                : ownedUri || (dl ? Gio.File.new_for_path(dl.path).get_uri() : null);
             if (localUri) {
                 applyWallpaper(localUri, target);
                 memory.recordEngagement(item, SeenFlag.APPLIED, 8);
@@ -699,6 +728,9 @@ export function populateGallery(window, settings, extPath) {
         const cancel = refs.cancel = new Gio.Cancellable();
         engine.loadThumbnail(item, cancel).then(tex => {
             if (destroyed || cancel.is_cancelled() || refs.item?.id !== item.id) return;
+            // Live dHash match discovered after thumbnail decode: immediately show "On disk" badge!
+            if (!item.local && item._ownedLocal && refs.ownedBadge)
+                refs.ownedBadge.visible = true;
             schedulePaint(refs, item.id, tex);
         }).catch(() => {});
     };
@@ -725,12 +757,13 @@ export function populateGallery(window, settings, extPath) {
         const item = rowObj?.item;
         refs.item = item;
         if (!item) return;
-        if (!showingFavorites && !item.local)
+        if (!showingFavorites)
             memory.recordSeen(item);
 
         refs.titleLbl.label = item.title || item.provider || 'Duvar';
         const dims = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : '';
         refs.subLbl.label = dims ? `${item.provider} · ${dims}` : item.provider;
+        refs.ownedBadge.visible = Boolean(!item.local && (item._ownedLocal || downloadedById.has(item.id)));
 
         // Clean non-redundant rating badge with semantic colors
         refs.badge.remove_css_class('duvar-badge-sketchy');
@@ -873,6 +906,9 @@ export function populateGallery(window, settings, extPath) {
             memory: showingFavorites ? null : memory,
             display: displayMetrics,
             hideSeen: !showingFavorites && Boolean(config.behavior.hide_seen),
+            localInventory: showingFavorites ? null : engine.localInventory,
+            localActive: !showingFavorites && Boolean(config.local),
+            visualCache: engine._visualCache,
         });
     };
 
@@ -1003,6 +1039,9 @@ export function populateGallery(window, settings, extPath) {
                     memory,
                     display: displayMetrics,
                     hideSeen: Boolean(config.behavior.hide_seen),
+                    localInventory: engine.localInventory,
+                    localActive: Boolean(config.local),
+                    visualCache: engine._visualCache,
                 });
                 const newRows = [];
                 for (const it of sortedTail) {
@@ -1074,6 +1113,7 @@ export function populateGallery(window, settings, extPath) {
                 activeWorkers < MAX_CONCURRENT_SEARCHES && pending.length > 0) {
                 const {src, cur, nextPage} = pending.shift();
                 activeWorkers++;
+                config._randomSeed = randomSeed;
                 engine.search(src.id, config, nextPage, state.wallhavenKey, cancel).then(batch => {
                     if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
                     cur.loading = false;
@@ -1319,9 +1359,48 @@ export function populateGallery(window, settings, extPath) {
         let child;
         while ((child = dlListBox.get_first_child()) !== null) dlListBox.remove(child);
         const q = dlSearch.text.trim().toLowerCase();
-        const valid = downloads.filter(d => {
-            if (!d?.path || !downloadedById.has(d.item?.id)) return false;
-            if (!policyAccepts(config.policy, d.item)) return false;
+        // Merge Duvar-tracked downloads with manually dropped wallpapers sitting inside download_directory
+        const trackedPaths = new Set();
+        const combined = [];
+        for (const d of downloads) {
+            if (!d?.path || !downloadedById.has(d.item?.id)) continue;
+            trackedPaths.add(d.path);
+            combined.push(d);
+        }
+        for (const f of engine.getDownloadFolderFiles()) {
+            if (!f?.path || trackedPaths.has(f.path)) continue;
+            if (!GLib.file_test(f.path, GLib.FileTest.IS_REGULAR)) continue;
+            const uri = f.uri || Gio.File.new_for_path(f.path).get_uri();
+            combined.push({
+                item: {
+                    id: `dl_local:${f.path}`,
+                    provider: t('sources.local_folder'),
+                    title: f.relPath || f.name,
+                    thumbnail: uri,
+                    preview_url: uri,
+                    image: uri,
+                    landing: uri,
+                    rating: Rating.UNKNOWN,
+                    tags: null,
+                    width: f.width || 0,
+                    height: f.height || 0,
+                    bytes: f.size || 0,
+                    author: f.folder || '',
+                    license: 'Kişisel dosya',
+                    local: true,
+                    created_at: f.mtime || 0,
+                },
+                path: f.path,
+                width: f.width || 0,
+                height: f.height || 0,
+                bytes: f.size || 0,
+                downloaded_at: f.mtime || 0,
+                manualDrop: true,
+            });
+        }
+        const valid = combined.filter(d => {
+            if (!d?.path) return false;
+            if (!d.manualDrop && !policyAccepts(config.policy, d.item)) return false;
             if (!q) return true;
             return (d.item.title || '').toLowerCase().includes(q) ||
                 (d.item.provider || '').toLowerCase().includes(q);
@@ -1410,7 +1489,10 @@ export function populateGallery(window, settings, extPath) {
             btnTrash.connect('clicked', () => {
                 try {
                     const token = trashFile(rec.path);
-                    state.removeDownloadRecord(rec.item.id);
+                    engine.localInventory.removePath(rec.path);
+                    engine.invalidateLocalIndex();
+                    if (!rec.manualDrop) state.removeDownloadRecord(rec.item.id);
+                    else renderDownloads();
                     const undoT = new Adw.Toast({
                         title: t('lightbox.toast_trashed'),
                         button_label: t('common.undo'),
@@ -1419,7 +1501,9 @@ export function populateGallery(window, settings, extPath) {
                     undoT.connect('button-clicked', () => {
                         try {
                             restoreTrashedFile(token);
-                            state.restoreDownloadRecord(rec);
+                            engine.invalidateLocalIndex();
+                            if (!rec.manualDrop) state.restoreDownloadRecord(rec);
+                            syncDirectoryWatchers();
                             state.toast(t('lightbox.toast_restored'));
                         } catch (e) { state.toast(e.message); }
                     });
@@ -1742,7 +1826,8 @@ export function populateGallery(window, settings, extPath) {
                     if (p) {
                         config[field] = p;
                         row.subtitle = GLib.markup_escape_text(p, -1);
-                        if (field === 'local_directory') engine.invalidateLocalIndex();
+                        engine.invalidateLocalIndex();
+                        syncDirectoryWatchers();
                         state.onConfigChanged(field === 'local_directory');
                     }
                 } catch {}
@@ -2097,12 +2182,46 @@ export function populateGallery(window, settings, extPath) {
     window.connect('close-request', () => { cleanup(); return false; });
     window.connect('destroy', cleanup);
 
+    // Live directory inventory & Gio.FileMonitor watcher for local_directory + download_directory
+    const syncDirectoryWatchers = () => {
+        if (destroyed) return;
+        const dlDir = config.download_directory || defaultDownloadDir();
+        const dirs = [dlDir];
+        if (config.local_directory && config.local_directory !== dlDir)
+            dirs.push(config.local_directory);
+        engine.refreshLocalInventoryAsync(config.local_directory, dlDir, downloads).then(() => {
+            if (destroyed) return;
+            renderDownloads();
+            if (!showingFavorites && exploreStore.get_n_items() > 0 && !isUserScrolling)
+                renderExploreGrid(false);
+        }).catch(() => {});
+        engine.watchDirectories(dirs, () => {
+            if (destroyed) return;
+            engine.refreshLocalInventoryAsync(config.local_directory, dlDir, downloads).then(() => {
+                if (destroyed) return;
+                renderDownloads();
+                if (!showingFavorites && config.local) {
+                    const cur = cursors.get('Yerel');
+                    if (cur) {
+                        cur.page = 0;
+                        cur.exhausted = false;
+                        cur.failed = false;
+                    }
+                    startFreshSearch();
+                } else if (!showingFavorites && exploreStore.get_n_items() > 0 && !isUserScrolling) {
+                    renderExploreGrid(false);
+                }
+            }).catch(() => {});
+        });
+    };
+
     // Load optional Reddit OAuth2 credentials from GNOME Keyring in background
     loadRedditAuth().catch(() => null).then(auth => {
         if (destroyed || !auth) return;
         state.redditAuth = auth;
         engine.setRedditAuth(auth);
     });
+    syncDirectoryWatchers();
 
     // Startup: only wait briefly (<=1.5s) for keyring when Wallhaven Adult is active;
     // otherwise start searching immediately at 0ms while loading keyring in background.

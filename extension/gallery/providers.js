@@ -10,6 +10,9 @@ import Soup from 'gi://Soup?version=3.0';
 import {searchExtraSource} from './adapters-extra.js';
 import {selectedTopicQueryTerms} from './catalog.js';
 import {
+    enrichWallpaper, expandQueryContext, extractVisualSignature, LocalInventoryIndex,
+} from './matcher.js';
+import {
     APP_VERSION, findSourceById, parseDimension, parseTerms, policyAccepts, Rating,
     urlExtension, wallhavenPurity,
 } from './model.js';
@@ -631,8 +634,14 @@ export class GalleryEngine {
         this._thumbPending = new Map(); // id -> {promise, callers, innerCancel}
         this._origPending = new Map();
         this._localScanCache = null; // {root, scannedAt, files}
+        this._dirScanCache = new Map(); // dir -> {scannedAt, files}
         this._localDimIndex = null;
         this._localDimLoadPromise = null;
+        this.localInventory = new LocalInventoryIndex();
+        this._visualCache = new Map(); // itemId -> visual signature (dhash64, mood, colorTag, aspectRatio)
+        this._downloadFiles = [];
+        this._dirMonitors = [];
+        this._watchDebounceTimer = 0;
         this._destroyed = false;
     }
 
@@ -687,6 +696,183 @@ export class GalleryEngine {
 
     invalidateLocalIndex() {
         this._localScanCache = null;
+        this._dirScanCache.clear();
+    }
+
+    stopWatchers() {
+        if (this._watchDebounceTimer) {
+            GLib.Source.remove(this._watchDebounceTimer);
+            this._watchDebounceTimer = 0;
+        }
+        for (const mon of this._dirMonitors) {
+            try { mon.cancel(); } catch {}
+        }
+        this._dirMonitors = [];
+    }
+
+    watchDirectories(dirs, onChanged) {
+        this.stopWatchers();
+        if (this._destroyed || !Array.isArray(dirs) || typeof onChanged !== 'function') return;
+        const unique = [...new Set(dirs.filter(d => typeof d === 'string' && d.startsWith('/') && GLib.file_test(d, GLib.FileTest.IS_DIR)))];
+        const watchTargets = [...unique];
+        // Also monitor up to 12 immediate subdirectories so drops into subfolders trigger live updates
+        for (const root of unique) {
+            if (watchTargets.length >= 16) break;
+            try {
+                const en = Gio.File.new_for_path(root).enumerate_children('standard::name,standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+                let info;
+                while ((info = en.next_file(null)) !== null && watchTargets.length < 16) {
+                    const name = info.get_name();
+                    if (!name || name.startsWith('.') || info.get_file_type() !== Gio.FileType.DIRECTORY) continue;
+                    const sub = GLib.build_filenamev([root, name]);
+                    if (!watchTargets.includes(sub)) watchTargets.push(sub);
+                }
+                en.close(null);
+            } catch {}
+        }
+        const scheduleTrigger = () => {
+            if (this._destroyed) return;
+            if (this._watchDebounceTimer) GLib.Source.remove(this._watchDebounceTimer);
+            this._watchDebounceTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 450, () => {
+                this._watchDebounceTimer = 0;
+                if (this._destroyed) return GLib.SOURCE_REMOVE;
+                this.invalidateLocalIndex();
+                try { onChanged(); } catch {}
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        for (const dir of watchTargets) {
+            try {
+                const mon = Gio.File.new_for_path(dir).monitor_directory(Gio.FileMonitorFlags.NONE, null);
+                mon.connect('changed', (_m, file, _other, evType) => {
+                    if (evType === Gio.FileMonitorEvent.CREATED ||
+                        evType === Gio.FileMonitorEvent.DELETED ||
+                        evType === Gio.FileMonitorEvent.MOVED_IN ||
+                        evType === Gio.FileMonitorEvent.MOVED_OUT ||
+                        evType === Gio.FileMonitorEvent.CHANGES_DONE_HINT) {
+                        const base = file?.get_basename?.() || '';
+                        if (base.startsWith('.')) return;
+                        scheduleTrigger();
+                    }
+                });
+                this._dirMonitors.push(mon);
+            } catch {}
+        }
+    }
+
+    _recordDecodedVisual(item, pixbuf) {
+        if (!item?.id || !pixbuf) return null;
+        const sig = extractVisualSignature(pixbuf);
+        if (!sig) return null;
+        if (this._visualCache.size >= 2000) {
+            const oldest = this._visualCache.keys().next().value;
+            this._visualCache.delete(oldest);
+        }
+        this._visualCache.set(item.id, sig);
+        item._dhash64 = sig.dhash64;
+        enrichWallpaper(item, sig);
+
+        if (item.local && item.image?.startsWith('file://')) {
+            try {
+                const path = Gio.File.new_for_uri(item.image).get_path();
+                if (path) {
+                    this.localInventory.updateVisual(path, sig);
+                    if (this._localDimIndex && this._localDimIndex[path]) {
+                        const rec = this._localDimIndex[path];
+                        if (rec.dhash64 !== sig.dhash64) {
+                            rec.dhash64 = sig.dhash64;
+                            rec.mood = sig.mood;
+                            rec.colorTag = sig.colorTag;
+                            scheduleSaveLocalIndex(this._localDimIndex);
+                        }
+                    }
+                }
+            } catch {}
+        } else if (!item.local && !item._ownedLocal && this.localInventory.size > 0) {
+            const match = this.localInventory.matchRemoteItem(item, sig.dhash64);
+            if (match?.entry) {
+                item._ownedLocal = {
+                    path: match.entry.path,
+                    uri: match.entry.uri,
+                    reason: match.reason,
+                    distance: match.distance,
+                };
+            }
+        }
+        return sig;
+    }
+
+    getDownloadFolderFiles() {
+        return this._downloadFiles;
+    }
+
+    async refreshLocalInventoryAsync(localDir, downloadDir, downloads = [], cancellable = null) {
+        const dimIndex = await this._ensureLocalDimIndex(cancellable);
+        const entries = [];
+        const dlByPath = new Map();
+        for (const d of (Array.isArray(downloads) ? downloads : [])) {
+            if (d?.path) dlByPath.set(d.path, d);
+        }
+        const scanOne = async (dir, sourceKind) => {
+            if (!dir || !dir.startsWith('/') || !GLib.file_test(dir, GLib.FileTest.IS_DIR))
+                return [];
+            const files = await this._scanDirFilesAsync(dir, cancellable);
+            const list = [];
+            for (const f of files) {
+                const cached = dimIndex[f.path];
+                const validCache = cached && cached.mtime === f.mtime && cached.size === f.size ? cached : null;
+                const dl = dlByPath.get(f.path) || null;
+                const uri = Gio.File.new_for_path(f.path).get_uri();
+                const entry = {
+                    path: f.path,
+                    uri,
+                    name: f.name,
+                    relPath: f.relPath,
+                    folder: f.folder,
+                    ext: f.ext,
+                    mtime: f.mtime,
+                    size: f.size,
+                    width: validCache?.w || dl?.width || 0,
+                    height: validCache?.h || dl?.height || 0,
+                    dhash64: validCache?.dhash64 || '',
+                    mood: validCache?.mood || '',
+                    colorTag: validCache?.colorTag || '',
+                    remoteId: dl?.item?.id || '',
+                    sourceKind,
+                };
+                entries.push(entry);
+                list.push(entry);
+            }
+            return list;
+        };
+
+        const dlFiles = await scanOne(downloadDir || defaultDownloadDir(), 'download');
+        if (localDir && localDir !== (downloadDir || defaultDownloadDir()))
+            await scanOne(localDir, 'local');
+
+        // Also index any tracked Duvar downloads residing outside the current download_directory
+        for (const d of (Array.isArray(downloads) ? downloads : [])) {
+            if (!d?.path || !GLib.file_test(d.path, GLib.FileTest.IS_REGULAR)) continue;
+            entries.push({
+                path: d.path,
+                uri: Gio.File.new_for_path(d.path).get_uri(),
+                name: GLib.path_get_basename(d.path),
+                relPath: GLib.path_get_basename(d.path),
+                folder: '',
+                ext: (d.path.split('.').pop() || 'jpg').toLowerCase(),
+                mtime: d.downloaded_at || 0,
+                size: d.bytes || 0,
+                width: d.width || 0,
+                height: d.height || 0,
+                dhash64: dimIndex[d.path]?.dhash64 || '',
+                remoteId: d.item?.id || '',
+                sourceKind: 'download',
+            });
+        }
+
+        this._downloadFiles = dlFiles;
+        this.localInventory.replaceAll(entries);
+        return {count: this.localInventory.size, downloadFiles: dlFiles};
     }
 
     clearLru() {
@@ -695,6 +881,7 @@ export class GalleryEngine {
 
     destroy() {
         this._destroyed = true;
+        this.stopWatchers();
         if (this._encodeIdleId) {
             GLib.Source.remove(this._encodeIdleId);
             this._encodeIdleId = 0;
@@ -1061,6 +1248,7 @@ export class GalleryEngine {
             try {
                 const stream = await openFileStreamAsync(existingDisk, innerCancel);
                 const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+                this._recordDecodedVisual(item, pixbuf);
                 const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
                 this._putLru(item.id, tex);
                 return tex;
@@ -1076,6 +1264,7 @@ export class GalleryEngine {
                 try {
                     const stream = await openFileStreamAsync(fdThumb, innerCancel);
                     const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+                    this._recordDecodedVisual(item, pixbuf);
                     const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
                     this._putLru(item.id, tex);
                     return tex;
@@ -1084,6 +1273,7 @@ export class GalleryEngine {
             // Stream-decode directly from disk without copying 25MB into JS memory
             const stream = await openFileStreamAsync(item.thumbnail, innerCancel);
             const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+            this._recordDecodedVisual(item, pixbuf);
             const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
             this._putLru(item.id, tex);
             this._persistScaledThumbAsync(keyHash, pixbuf, item.rating);
@@ -1094,6 +1284,7 @@ export class GalleryEngine {
         const bytes = await this.fetchBytes(item.thumbnail, 10 * 1024 * 1024, innerCancel);
         const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
         const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+        this._recordDecodedVisual(item, pixbuf);
         const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
         this._putLru(item.id, tex);
         if (bytes.get_size() <= RAW_THUMB_SAVE_LIMIT) {
@@ -1892,14 +2083,11 @@ export class GalleryEngine {
         return this._localDimLoadPromise;
     }
 
-    async _scanLocalDirAsync(root, cancellable) {
+    async _scanDirFilesAsync(root, cancellable) {
         const now = Date.now();
-        if (this._localScanCache &&
-            this._localScanCache.root === root &&
-            now - this._localScanCache.scannedAt < LOCAL_SCAN_TTL_MS) {
-            return this._localScanCache.files;
-        }
-
+        const hit = this._dirScanCache.get(root);
+        if (hit && now - hit.scannedAt < LOCAL_SCAN_TTL_MS)
+            return hit.files;
         const files = [];
         const queue = [{dirPath: root, relPrefix: '', depth: 0}];
 
@@ -1967,8 +2155,13 @@ export class GalleryEngine {
             }
         }
 
+        this._dirScanCache.set(root, {scannedAt: Date.now(), files});
         this._localScanCache = {root, scannedAt: Date.now(), files};
         return files;
+    }
+
+    async _scanLocalDirAsync(root, cancellable) {
+        return this._scanDirFilesAsync(root, cancellable);
     }
 
     async _searchLocal(config, page, cancellable) {
@@ -1981,15 +2174,31 @@ export class GalleryEngine {
             this._ensureLocalDimIndex(cancellable),
         ]);
 
-        const needle = config.query.trim().toLowerCase();
+        const queryCtx = expandQueryContext(config.query);
         const fmtList = Array.isArray(config.policy.formats) ? config.policy.formats : [];
         let filtered = allFiles.filter(f => {
-            if (needle && !f.relPath.toLowerCase().includes(needle)) return false;
             if (fmtList.length > 0 && !fmtList.includes(f.ext)) return false;
+            if (queryCtx && queryCtx.tokens.length > 0) {
+                const cached = dimIndex[f.path];
+                const meta = enrichWallpaper({
+                    id: `local_probe:${f.path}`,
+                    provider: 'Yerel',
+                    title: f.relPath,
+                    author: f.folder || '',
+                    image: f.path,
+                    local: true,
+                    width: cached?.w || 0,
+                    height: cached?.h || 0,
+                }, cached?.dhash64 ? {dhash64: cached.dhash64, mood: cached.mood, colorTag: cached.colorTag} : null);
+                const hitRaw = meta.titleFold.includes(queryCtx.raw) ||
+                    queryCtx.tokens.some(t => meta.tokens.has(t) || meta.titleFold.includes(t));
+                const hitExp = queryCtx.expandedTokens.some(t => meta.tokens.has(t));
+                if (!hitRaw && !hitExp) return false;
+            }
             return true;
         });
 
-        // Sort BEFORE slicing so page 1 actually shows newest / highest-res / widest files!
+        // Sort BEFORE slicing so page 1 actually shows newest / highest-res / widest / shuffled files!
         const order = config.gallery_order || 'source';
         const getDim = f => {
             const c = dimIndex[f.path];
@@ -2021,7 +2230,8 @@ export class GalleryEngine {
                 return rb - ra;
             });
         } else if (order === 'random') {
-            filtered = filtered.slice().sort((a, b) => deterministicHash(a.path, 73) - deterministicHash(b.path, 73));
+            const rSeed = Number(config._randomSeed) || 73;
+            filtered = filtered.slice().sort((a, b) => deterministicHash(a.path, rSeed) - deterministicHash(b.path, rSeed));
         } else {
             filtered = filtered.slice().sort((a, b) => a.relPath.localeCompare(b.relPath));
         }
@@ -2038,10 +2248,16 @@ export class GalleryEngine {
             if (cancellable?.is_cancelled()) break;
             let width = 0;
             let height = 0;
+            let dhash64 = '';
+            let mood = '';
+            let colorTag = '';
             const cached = getDim(f);
             if (cached) {
                 width = cached.w;
                 height = cached.h;
+                dhash64 = cached.dhash64 || '';
+                mood = cached.mood || '';
+                colorTag = cached.colorTag || '';
             } else {
                 // Header-only read, yielding every 4 files so GTK frame clock stays 60fps
                 if (headerReads > 0 && headerReads % 4 === 0)
@@ -2074,7 +2290,25 @@ export class GalleryEngine {
                 license: 'Kişisel dosya',
                 local: true,
                 created_at: f.mtime,
+                _dhash64: dhash64,
             };
+            enrichWallpaper(item, dhash64 ? {dhash64, mood, colorTag, aspectRatio: width > 0 && height > 0 ? width / height : 0} : null);
+            this.localInventory.upsert({
+                path: f.path,
+                uri,
+                name: f.name,
+                relPath: f.relPath,
+                folder: f.folder,
+                ext: f.ext,
+                mtime: f.mtime,
+                size: f.size,
+                width,
+                height,
+                dhash64,
+                mood,
+                colorTag,
+                sourceKind: 'local',
+            });
             if (policyAccepts(config.policy, item)) items.push(item);
             else rejected++;
         }

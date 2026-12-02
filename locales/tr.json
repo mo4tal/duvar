@@ -401,11 +401,12 @@
   "sources.reddit_oauth_login": "Reddit ile Bağlan",
   "sources.reddit_oauth_disconnect": "Bağlantıyı kes",
   "sources.reddit_oauth_need_id": "Önce Reddit Client ID gir.",
-  "about.whats_new_intro": "Duvar 0.12.0 — 187+ Kaynak, Reddit (50 SFW + 50 NSFW + Özel + OAuth2) ve Donmayan Akıcı Kaydırma:",
-  "about.whats_new_1": "Reddit entegrasyonu: 50 SFW + 50 NSFW hazır subreddit, kullanıcıların kendi r/subreddit kaynaklarını ekleyebilmesi, hesapsız Arctic Shift desteği ve isteğe bağlı GNOME Keyring korumalı Reddit OAuth2 hesap bağlantısı.",
-  "about.whats_new_2": "Akıcı ve donmayan kaydırma: kaydırma sırasında duraklayan önizleme kodlama kuyruğu, kare bütçeli yumuşak görsel açılımı ve arka planda sıkıştırılmış önizlemelerin ana iş parçacığını kilitlemeden önbelleklenmesi.",
-  "about.whats_new_3": "Tıklanan görsel ve sonsuz kaydırma düzeltmeleri: kart aktivasyonu doğrudan ekrandaki sırayı açar; oturum içi görülen kayıtları sabitleyerek kaydırma sırasında listelerin yerinden sıçramasını ve takılmasını önler.",
-  "about.whats_new_4": "Daha temiz arayüz: uzun kaynak listeleri Ayarlar, Filtreler ve Keşfet çubuklarında kompakt özetlere dönüştürüldü; ayna kaynaklar (MD5 içerik parmak iziyle) ve DeviantArt 403 hız sınırı giderildi.",
-  "about.whats_new_5": "Detaylı kaynak açıklamaları: Kaynaklar penceresindeki 187+ kaynağın tamamı ne içerdiğini ve canlı/statik durumunu açıkça gösterir.",
-  "about.whats_new_6": "Saf GJS mimarisi: 0 ikili dosya, 5 GB Keşif Belleği, 200 konu ve 10 dilde tam uyumlu GNOME Shell 51 deneyimi."
+  "about.whats_new_intro": "Duvar 0.13.0 — Yin ve Yang Eşleştirme Motoru, 64-bit dHash ve Canlı Yerel Klasör Entegrasyonu:",
+  "about.whats_new_1": "Yerel klasör tam entegrasyonu: Keşif Belleği (görülenleri gizle, yenilik puanı, ilgi profili), iki dilli TR/EN arama ve 200 konu filtresi artık yerel duvar kâğıtları için de çalışır.",
+  "about.whats_new_2": "Canlı klasör izleyicisi (Gio.FileMonitor): yerel klasöre veya indirme klasörüne elle duvar kâğıdı eklediğinde ya da sildiğinde Duvar bunu otomatik algılar; İndirilenler sekmesi elle atılan dosyaları da yan dosya yazmadan gösterir.",
+  "about.whats_new_3": "O(1) Yerel Envanter ve 64-bit Görsel dHash eşleştirme: Keşfet’te çıkan uzak görseller yerel klasöründeki dosyalarla dosya adı/ID, MD5 ve görsel dHash (Hamming <= 6) üzerinden milisaniyenin altında eşleşir.",
+  "about.whats_new_4": "Çift kayıt önleme ve anında uygulama: Yerel kaynak açıkken uzak kopyalar tekilleştirilir; kapalıyken 'Yerelde var' rozeti görünür ve tekrar indirmeden anında uygulanır.",
+  "about.whats_new_5": "Ultra hızlı akıllı zenginleştirme: Eksik boyut/etiketli kaynaklar için iki dilli kavram haritası, kaynak öncülleri ve çözümlenen önizlemeden otomatik renk/parlaklık/en-boy çıkarımı (2.000 öğe < 5 ms).",
+  "about.whats_new_6": "Saf GJS mimarisi: 0 ikili dosya, 187+ kaynak (Reddit 50 SFW + 50 NSFW + Özel + OAuth2), 5 GB Keşif Belleği ve 10 dilde tam doğrulama.",
+  "explore.owned_local": "Yerelde var"
 }

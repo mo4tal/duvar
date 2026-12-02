@@ -230,7 +230,11 @@ export class DiscoveryMemory {
     }
 
     _isSensitiveItem(item) {
-        return item && item.rating && item.rating !== 'safe';
+        if (!item) return false;
+        // User's own local wallpaper folder items carry Rating.UNKNOWN by default and are not sensitive remote feeds
+        if (item.local && item.provider === 'Yerel' && item.rating === 'unknown')
+            return false;
+        return Boolean(item.rating && item.rating !== 'safe');
     }
 
     recordSeen(item, nowSec = Math.floor(Date.now() / 1000)) {
@@ -299,13 +303,18 @@ export class DiscoveryMemory {
                 const cur = Number(this._affinity.providers[prov]) || 0;
                 this._affinity.providers[prov] = Math.min(100, cur + weight);
             }
-            const bucket = aspectBucket(item.width, item.height);
+            const bucket = aspectBucket(item.width, item.height) !== 'unknown'
+                ? aspectBucket(item.width, item.height)
+                : (item._meta?.aspectBucket || 'unknown');
             if (bucket !== 'unknown') {
                 const cur = Number(this._affinity.aspects[bucket]) || 0;
                 this._affinity.aspects[bucket] = Math.min(100, cur + weight);
             }
-            if (Array.isArray(item.tags)) {
-                for (const raw of item.tags.slice(0, 8)) {
+            const tagSource = (Array.isArray(item.tags) && item.tags.length > 0)
+                ? item.tags
+                : (Array.isArray(item._meta?.tokenList) ? item._meta.tokenList : []);
+            if (tagSource.length > 0) {
+                for (const raw of tagSource.slice(0, 8)) {
                     const tg = String(raw || '').trim().toLowerCase().replace(/_/g, ' ');
                     if (tg.length < 2 || tg.length > 36) continue;
                     const cur = Number(this._affinity.tags[tg]) || 0;
@@ -335,12 +344,17 @@ export class DiscoveryMemory {
         const prov = String(item.provider || '').split('/')[0].trim();
         if (prov && this._affinity.providers[prov])
             score += Math.min(8, Math.log2(1 + this._affinity.providers[prov]) * 2.2);
-        const bucket = aspectBucket(item.width, item.height);
+        const bucket = aspectBucket(item.width, item.height) !== 'unknown'
+            ? aspectBucket(item.width, item.height)
+            : (item._meta?.aspectBucket || 'unknown');
         if (bucket !== 'unknown' && this._affinity.aspects[bucket])
             score += Math.min(5, Math.log2(1 + this._affinity.aspects[bucket]) * 1.4);
-        if (Array.isArray(item.tags) && item.tags.length > 0) {
+        const tagSource = (Array.isArray(item.tags) && item.tags.length > 0)
+            ? item.tags
+            : (Array.isArray(item._meta?.tokenList) ? item._meta.tokenList : []);
+        if (tagSource.length > 0) {
             let tagHits = 0;
-            for (const raw of item.tags.slice(0, 16)) {
+            for (const raw of tagSource.slice(0, 16)) {
                 const tg = String(raw || '').trim().toLowerCase().replace(/_/g, ' ');
                 const w = this._affinity.tags[tg];
                 if (w) tagHits += Math.min(4, Math.log2(1 + w));

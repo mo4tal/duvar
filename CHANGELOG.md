@@ -2,6 +2,20 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.13.0] — 2026-12-03
+
+### Added
+- **Yin-Yang Ultra-Fast Semantic Enrichment & 64-bit Perceptual dHash Engine (`extension/gallery/matcher.js`):**
+  - Extracts a 64-bit perceptual difference hash (`dhash64`), brightness mood (`amoled` / `dark` / `mid` / `light`), dominant color family, and exact aspect ratio directly from already-decoded thumbnail pixbufs (~0.05 ms, zero extra I/O).
+  - Enriches sparse-metadata wallpapers (GitHub repos, Lemmy, ArtStation, Reddit, NASA/ESA, Picsum, Local folders) via a precompiled O(1) bilingual TR↔EN concept ontology, source-domain priors, and dimension hints — without mutating verified pixel facts or weakening fail-closed NSFW safety.
+- **O(1) Local Inventory Matcher & Live Folder Watchers (`matcher.js`, `providers.js`, `ui.js`):**
+  - Indexes both `local_directory` and `download_directory` across 5 O(1) tiers (exact `remoteId`, canonical filename/provider tokens like `wallhaven-xxxxxx`, MD5/SHA1 hashes, normalized stem+dimensions, and 8×8-bit pigeonhole 64-bit dHash buckets for Hamming ≤ 6).
+  - Watches `local_directory` and `download_directory` live with `Gio.FileMonitor` (450 ms debounce): manually dropping, renaming, or deleting wallpapers automatically updates Explore ownership badges, Local results, and the Downloads tab (zero sidecar `.json` files written into user folders).
+  - Deduplicates remote/local overlaps when Local is active (merging rich remote tags onto the instant local card), or displays an **"On disk" / "Yerelde var"** badge and applies the local file instantly without re-downloading.
+- **Full Local Folder Feature Parity (`discovery.js`, `catalog.js`, `providers.js`, `ui.js`):**
+  - Local wallpapers now participate fully in `DiscoveryMemory` (persisted seen-decay, Hide seen, and local affinity), bilingual TR↔EN search, 200-topic filtering, and monitor-aware ranking.
+- **Exhaustive Audit & Latency Benchmark Suite (`tests/yin-yang-audit.js`):** Added to GitHub Actions CI, verifying dHash resize invariance, 5-tier Local Inventory matching, live `Gio.FileMonitor`, bilingual local parity, and low-millisecond scale performance on 2,000 items.
+
 ## [0.12.0] — 2026-12-02
 
 ### Added

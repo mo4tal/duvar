@@ -401,11 +401,12 @@
   "sources.reddit_oauth_login": "Mit Reddit verbinden",
   "sources.reddit_oauth_disconnect": "Trennen",
   "sources.reddit_oauth_need_id": "Bitte zuerst eine Reddit Client ID eingeben.",
-  "about.whats_new_intro": "Duvar 0.12.0 — 187+ Sources, Reddit (50 SFW + 50 NSFW + Custom + OAuth2) and Freeze-Free Scrolling:",
-  "about.whats_new_1": "Reddit integration: 50 SFW + 50 NSFW built-in subreddits, custom user-added r/subreddits, zero-login Arctic Shift fallback and optional GNOME Keyring-backed Reddit OAuth2 account login.",
-  "about.whats_new_2": "Butter-smooth scrolling: scroll-aware deferred thumbnail loading, frame-budgeted opacity reveal and zero-main-thread disk caching for compact remote thumbnails.",
-  "about.whats_new_3": "Exact card clicks and stable infinite scroll: Lightbox reads directly from the displayed GridView model, while session-frozen novelty prevents mid-scroll jumping and lockups.",
-  "about.whats_new_4": "Cleaner UI and smarter dedupe: concise source summaries in Settings/Filters/Explore, cross-provider MD5 mirror deduplication and per-host throttling fixing DeviantArt 403 bursts.",
-  "about.whats_new_5": "Clear per-source descriptions: every one of the 187+ sources explains what it contains along with Live/Static and SFW/NSFW badges.",
-  "about.whats_new_6": "Pure GJS architecture: zero binaries, 5 GB Discovery Memory, 200 topics and 10 built-in languages for GNOME Shell 51."
+  "about.whats_new_intro": "Duvar 0.13.0 — Yin-Yang Semantic Matcher, 64-bit Perceptual dHash and Live Local Folder Integration:",
+  "about.whats_new_1": "Full local-folder parity: Discovery Memory (seen-decay, hide-seen, local affinity), bilingual TR/EN search and 200 topic filters now apply identically to local wallpapers.",
+  "about.whats_new_2": "Live filesystem watchers (Gio.FileMonitor): manually dropping or removing wallpapers in your local or download folder updates Duvar automatically with zero sidecar files.",
+  "about.whats_new_3": "Sub-millisecond O(1) Local Inventory and 64-bit perceptual dHash matching: matches remote Explore items against local files by ID tokens, MD5 hashes, stem+dimensions and visual dHash.",
+  "about.whats_new_4": "Zero-duplicate UX and instant apply: deduplicates local/remote overlaps when Local is active, or shows an 'On disk' badge and applies the local copy instantly without re-downloading.",
+  "about.whats_new_5": "Ultra-fast sparse-metadata enrichment: bilingual concept ontology, source-domain priors and thumbnail visual mood/color/aspect inference (< 5 ms for 2,000 items).",
+  "about.whats_new_6": "Pure GJS architecture: zero binaries, 187+ sources (Reddit 50 SFW + 50 NSFW + Custom + OAuth2), 5 GB Discovery Memory and 10 languages.",
+  "explore.owned_local": "Lokal vorhanden"
 }
