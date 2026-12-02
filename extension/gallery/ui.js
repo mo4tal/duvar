@@ -31,22 +31,38 @@ const GALLERY_CSS = `
 .duvar-gallery-grid > child,
 .duvar-gallery-grid > child:hover,
 .duvar-gallery-grid > child:active,
-.duvar-gallery-grid > child:focus {
+.duvar-gallery-grid > child:hover:active,
+.duvar-gallery-grid > child:focus,
+.duvar-gallery-grid > child:focus-visible,
+.duvar-gallery-grid > child:selected {
     padding: 5px;
     border-radius: 14px;
+    background: transparent;
     background-color: transparent;
+    background-image: none;
+    border: none;
     outline: none;
     box-shadow: none;
 }
 flowbox.duvar-clean-flow > flowboxchild,
 flowbox.duvar-clean-flow > flowboxchild:hover,
 flowbox.duvar-clean-flow > flowboxchild:active,
-flowbox.duvar-clean-flow > flowboxchild:focus {
+flowbox.duvar-clean-flow > flowboxchild:hover:active,
+flowbox.duvar-clean-flow > flowboxchild:focus,
+flowbox.duvar-clean-flow > flowboxchild:focus-visible,
+flowbox.duvar-clean-flow > flowboxchild:selected,
+flowbox.duvar-clean-flow > flowboxchild:drop(active) {
+    background: transparent;
     background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
     box-shadow: none;
     outline: none;
     padding: 0;
     margin: 0;
+    min-width: 0;
+    min-height: 0;
 }
 .duvar-card {
     border-radius: 13px;
@@ -508,6 +524,8 @@ export function populateGallery(window, settings, extPath) {
 
     const factorySignals = [];
     factorySignals.push(factory.connect('setup', (_f, listItem) => {
+        listItem.selectable = false;
+        listItem.focusable = false;
         const card = new Gtk.Box({
             orientation: Gtk.Orientation.VERTICAL,
             spacing: 5,
@@ -1135,22 +1153,22 @@ export function populateGallery(window, settings, extPath) {
             const btnFolder = new Gtk.Button({
                 icon_name: 'folder-open-symbolic',
                 tooltip_text: t('common.open_folder'),
-                css_classes: ['flat'],
+                css_classes: ['flat', 'circular'],
             });
             const btnLight = new Gtk.Button({
                 icon_name: 'weather-clear-symbolic',
                 tooltip_text: t('common.apply_light'),
-                css_classes: ['flat'],
+                css_classes: ['flat', 'circular'],
             });
             const btnDark = new Gtk.Button({
                 icon_name: 'weather-clear-night-symbolic',
                 tooltip_text: t('common.apply_dark'),
-                css_classes: ['flat'],
+                css_classes: ['flat', 'circular'],
             });
             const btnTrash = new Gtk.Button({
                 icon_name: 'user-trash-symbolic',
                 tooltip_text: t('common.trash'),
-                css_classes: ['flat'],
+                css_classes: ['flat', 'circular'],
             });
             const uri = Gio.File.new_for_path(rec.path).get_uri();
             btnFolder.connect('clicked', () => {
@@ -1469,14 +1487,13 @@ export function populateGallery(window, settings, extPath) {
         activatable: true,
     });
     sourcesRow.add_prefix(new Gtk.Image({icon_name: 'network-server-symbolic'}));
-    const openSourcesBtn = new Gtk.Button({
+    const manageHint = new Gtk.Label({
         label: t('common.manage_sources'),
         valign: Gtk.Align.CENTER,
-        css_classes: ['flat'],
+        css_classes: ['dim-label', 'caption'],
     });
-    openSourcesBtn.connect('clicked', () => openSourcesDialog(window, state));
     sourcesRow.connect('activated', () => openSourcesDialog(window, state));
-    sourcesRow.add_suffix(openSourcesBtn);
+    sourcesRow.add_suffix(manageHint);
     sourcesRow.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
     colGroup.add(sourcesRow);
     settingsPage.add(colGroup);

@@ -177,6 +177,9 @@ pub(super) fn show(state: &Rc<State>) {
         let selection_filter = filter.clone();
         factory.connect_setup(move |_, object| {
             let row = object.downcast_ref::<gtk::ListItem>().unwrap();
+            row.set_activatable(false);
+            row.set_selectable(false);
+            row.set_focusable(false);
             let check = gtk::CheckButton::new();
             check.set_height_request(44);
             check.set_margin_start(12);

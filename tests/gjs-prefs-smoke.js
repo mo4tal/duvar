@@ -151,7 +151,11 @@ app.connect('activate', () => {
             const settingsPage = widgets(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Ayarlar');
             window.set_visible_page(settingsPage);
             await delay(100);
-            findButton(settingsPage, 'Kaynakları yönet').emit('clicked');
+            const sourcesRow = widgets(settingsPage).find(w =>
+                w instanceof Adw.ActionRow && w.activatable &&
+                widgets(w).some(c => c instanceof Gtk.Label && c.label === 'Kaynakları yönet'));
+            if (!sourcesRow) throw new Error('Missing activatable row: Kaynakları yönet');
+            sourcesRow.activate();
             await wait(() => window.get_visible_dialog() !== null, 'Sources dialog did not open');
             const sourcesDlg = window.get_visible_dialog();
             const srcTitles = widgets(sourcesDlg).filter(w => w instanceof Adw.SwitchRow).map(w => w.title);

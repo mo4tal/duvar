@@ -406,15 +406,31 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         const topics = matchedTopics(item);
         if (topics.length > 0) {
             drawerBox.append(new Gtk.Label({label: t('common.categories'), xalign: 0, css_classes: ['heading']}));
-            const tf = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, column_spacing: 4, row_spacing: 4, css_classes: ['duvar-clean-flow']});
-            for (const tp of topics.slice(0, 12))
-                tf.append(new Gtk.Label({label: tp.title, css_classes: ['duvar-card-badge', 'osd']}));
+            const tf = new Gtk.FlowBox({
+                selection_mode: Gtk.SelectionMode.NONE,
+                activate_on_single_click: false,
+                column_spacing: 4,
+                row_spacing: 4,
+                css_classes: ['duvar-clean-flow'],
+            });
+            for (const tp of topics.slice(0, 12)) {
+                const badge = new Gtk.Label({label: tp.title, css_classes: ['duvar-card-badge', 'osd']});
+                tf.append(badge);
+                const fc = badge.get_parent();
+                if (fc) fc.focusable = false;
+            }
             drawerBox.append(tf);
         }
 
         if (Array.isArray(item.tags) && item.tags.length > 0) {
             drawerBox.append(new Gtk.Label({label: t('filters.tag_rules'), xalign: 0, css_classes: ['heading']}));
-            const flow = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, column_spacing: 4, row_spacing: 4, css_classes: ['duvar-clean-flow']});
+            const flow = new Gtk.FlowBox({
+                selection_mode: Gtk.SelectionMode.NONE,
+                activate_on_single_click: false,
+                column_spacing: 4,
+                row_spacing: 4,
+                css_classes: ['duvar-clean-flow'],
+            });
             for (const tag of item.tags.slice(0, 32)) {
                 const chip = new Gtk.Button({label: tag, css_classes: ['pill', 'flat']});
                 chip.connect('clicked', () => {
@@ -422,6 +438,8 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
                     state.searchByTag(tag);
                 });
                 flow.append(chip);
+                const fc = chip.get_parent();
+                if (fc) fc.focusable = false;
             }
             drawerBox.append(flow);
         }

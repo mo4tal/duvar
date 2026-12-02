@@ -993,6 +993,11 @@ pub(super) fn queue_controls(state: &Rc<State>, row: &adw::ExpanderRow) {
         }
     }
     row.add_row(&controls);
+    if let Some(lr) = controls.parent().and_downcast::<gtk::ListBoxRow>() {
+        lr.set_activatable(false);
+        lr.set_selectable(false);
+        lr.set_focusable(false);
+    }
     let search = gtk::SearchEntry::builder()
         .placeholder_text("Kuyrukta ara…")
         .text(&state.config.borrow().behavior.queue_query)
@@ -1007,6 +1012,11 @@ pub(super) fn queue_controls(state: &Rc<State>, row: &adw::ExpanderRow) {
         }
     });
     row.add_row(&search);
+    if let Some(lr) = search.parent().and_downcast::<gtk::ListBoxRow>() {
+        lr.set_activatable(false);
+        lr.set_selectable(false);
+        lr.set_focusable(false);
+    }
     let status = adw::ComboRow::builder()
         .title("Kuyruk durumu")
         .model(&gtk::StringList::new(&[

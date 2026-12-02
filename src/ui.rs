@@ -57,22 +57,38 @@ const GALLERY_CSS: &str = r#"
 .duvar-gallery-grid > child,
 .duvar-gallery-grid > child:hover,
 .duvar-gallery-grid > child:active,
-.duvar-gallery-grid > child:focus {
+.duvar-gallery-grid > child:hover:active,
+.duvar-gallery-grid > child:focus,
+.duvar-gallery-grid > child:focus-visible,
+.duvar-gallery-grid > child:selected {
     padding: 5px;
     border-radius: 14px;
+    background: transparent;
     background-color: transparent;
+    background-image: none;
+    border: none;
     outline: none;
     box-shadow: none;
 }
 flowbox.duvar-clean-flow > flowboxchild,
 flowbox.duvar-clean-flow > flowboxchild:hover,
 flowbox.duvar-clean-flow > flowboxchild:active,
-flowbox.duvar-clean-flow > flowboxchild:focus {
+flowbox.duvar-clean-flow > flowboxchild:hover:active,
+flowbox.duvar-clean-flow > flowboxchild:focus,
+flowbox.duvar-clean-flow > flowboxchild:focus-visible,
+flowbox.duvar-clean-flow > flowboxchild:selected,
+flowbox.duvar-clean-flow > flowboxchild:drop(active) {
+    background: transparent;
     background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
     box-shadow: none;
     outline: none;
     padding: 0;
     margin: 0;
+    min-width: 0;
+    min-height: 0;
 }
 .duvar-card {
     border-radius: 12px;
@@ -2304,6 +2320,8 @@ fn gallery(state: &Rc<State>, model: &gio::ListStore, downloaded: bool) -> gtk::
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, object| {
         let row = object.downcast_ref::<gtk::ListItem>().unwrap();
+        row.set_selectable(false);
+        row.set_focusable(false);
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.add_css_class("duvar-card");
         card.set_width_request(200);

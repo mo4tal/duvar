@@ -93,6 +93,7 @@ export function openTopicsDialog(parent, state) {
         const scroll = new Gtk.ScrolledWindow({vexpand: true, hscrollbar_policy: Gtk.PolicyType.NEVER});
         const flow = new Gtk.FlowBox({
             selection_mode: Gtk.SelectionMode.NONE,
+            activate_on_single_click: false,
             homogeneous: false,
             column_spacing: 6,
             row_spacing: 6,
@@ -122,6 +123,8 @@ export function openTopicsDialog(parent, state) {
             });
             buttons.set(topic.id, {btn, topic});
             flow.append(btn);
+            const fc = btn.get_parent();
+            if (fc) fc.focusable = false;
         }
 
         const visibleTopics = () => {
