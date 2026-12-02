@@ -200,13 +200,13 @@
     "credits_title": "Esinlenme ve ekosistem",
     "ack_title": "Üretim notu",
     "ack_body": "Yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlandı ve doğrulandı",
-    "whats_new_intro": "Duvar 0.9.0; Antigravity App için yerel OKLab renk motoru entegrasyonu ve geliştirilmiş genel palet/kontrast algoritması ile gelir.",
-    "whats_new_1": "Antigravity App canlı tema desteği: 10 renk karakterinin tamamı için OKLCH tabanlı arka plan, metin, vurgu ve satır içi kod renkleri",
-    "whats_new_2": "Antigravity’nin Onyx katmanlarına özel kapalı döngü WCAG AA/AAA kontrast çözücü (normal ve yüksek kontrast kiplerinde 7.220 palet doğrulaması)",
-    "whats_new_3": "Güvenli ve geri alınabilir eşitleme: 0600 atomik yazım, diğer ayarları koruma ve kapatıldığında eski tema tohumlarını geri yükleme",
-    "whats_new_4": "Geliştirilmiş OKLab analiz motoru: algısal karekök parlaklık histogramı, gamut-korumalı renk açısı ve minimal AMOLED vurguları",
-    "whats_new_5": "Koyu temada mavi/mor düğme dolguları için WCAG 3:1 yüzey kontrast iyileştirmesi ve sınırlı güvenli kontrast döngüsü",
-    "whats_new_6": "İsteğe bağlı CLI köprüsü (integrations/antigravity-sync.js) ve eksiksiz otomatik doğrulama testleri"
+    "whats_new_intro": "Duvar 0.10.0; sıfır titreşimli ve daha akıcı koyu/açık tema geçişleri, temiz Libadwaita satır görünümü, yenilenen Keşfet arama/sıralama motoru ve 4 yeni anahtarsız SFW kaynağı sunar.",
+    "whats_new_1": "Sıfır titreşimli tema geçişi: koyu/açık geçişinde gtk-theme anında (0 ms) eşitlenir; Antigravity/Electron, Qt ve GTK uygulamalarında titreme giderildi",
+    "whats_new_2": "Daha akıcı geçiş mimarisi: renk şeması değişiminde önceden hazırlanan Direct Shell sayfaları, sıfır disk I/O hızlı yolları ve yüksek öncelikli (PRIORITY_HIGH_IDLE) güncelleme",
+    "whats_new_3": "Temiz vanilla Libadwaita görünümü: AdwSpinRow ve AdwEntryRow arkasında oluşan fazla açık gri arka plan kutusu kaldırıldı",
+    "whats_new_4": "Yenilenen Keşfet arama ve sıralama: sıralama değişiminde gerçek sunucu taraflı yeniden sorgu, Wallhaven tam dizin relevance araması ve Enter ile anında arama",
+    "whats_new_5": "Akıllı Önerilen sıralama: arama terimi alaka puanı, 4K/HD duvar kâğıdı kalite bonusu ve çoklu kaynak adil harmanlama (round-robin)",
+    "whats_new_6": "4 yeni anahtarsız SFW duvar kâğıdı kaynağı (toplam 17): Lorem Picsum, iNaturalist (v2), Konachan (SFW) ve Safebooru"
   },
   "colors": {
     "group_theme_title": "Duvar kâğıdından tema",

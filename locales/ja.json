@@ -200,13 +200,13 @@
     "credits_title": "インスピレーションとエコシステム",
     "ack_title": "開発ノート",
     "ack_body": "AI支援開発（vibe coding）ワークフローで設計・検証されました",
-    "whats_new_intro": "Duvar 0.9.0 では Antigravity App 向けのネイティブ OKLab 配色連携と、基本パレット/コントラストアルゴリズムの強化を追加しました。",
-    "whats_new_1": "Antigravity App ライブテーマ対応：全10キャラクターに応じた OKLCH 背景・文字・アクセント・インラインコード配色",
-    "whats_new_2": "Antigravity Onyx 派生サーフェス向けの閉ループ WCAG AA/AAA コントラスト最適化（7,220 パレット検証済み）",
-    "whats_new_3": "安全かつ復元可能な同期：0600 アトミック書き込みで他の設定を保持し、無効化時に元のテーマを復元",
-    "whats_new_4": "OKLab 解析の強化：知覚平方根輝度ヒストグラム、色域クリップ防止の色相変換、AMOLED 極小アクセント検出",
-    "whats_new_5": "ダークモードの青・インディゴ系アクセント面の視認性向上（背景比 3:1 以上）とループ境界保護",
-    "whats_new_6": "任意利用の CLI ツール（integrations/antigravity-sync.js）と自動検証テストの拡充"
+    "whats_new_intro": "Duvar 0.10.0 では、ちらつきのない滑らかなライト/ダーク切替、すっきりした Libadwaita 表示、刷新された検索・並び替えエンジン、API キー不要の新しい SFW ソース 4 件を追加しました。",
+    "whats_new_1": "ちらつきのないテーマ切替：color-scheme と同時に 0 ms で gtk-theme を同期し、Antigravity/Electron・Qt・GTK アプリの明暗フラッシュを解消",
+    "whats_new_2": "高速な切替パイプライン：事前生成した Direct Shell スタイル、ディスク I/O ゼロの高速経路、PRIORITY_HIGH_IDLE による優先更新",
+    "whats_new_3": "純正 Libadwaita の見た目：AdwSpinRow と AdwEntryRow の背後に描画されていた不要な灰色背景を削除",
+    "whats_new_4": "検索と並び替えの刷新：並び替え変更時にサーバー API を再取得し、Wallhaven 検索で全インデックス relevance を使用、Enter キーで即時検索",
+    "whats_new_5": "スマートな「おすすめ」順位：検索語の一致度、HD/4K 解像度ボーナス、複数ソースの均等なラウンドロビン混在を統合",
+    "whats_new_6": "API キー不要の SFW ソースを 4 件追加（計 17 件）：Lorem Picsum、iNaturalist (v2)、Konachan (SFW)、Safebooru"
   },
   "colors": {
     "group_theme_title": "壁紙からテーマを生成",

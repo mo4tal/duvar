@@ -200,13 +200,13 @@
     "credits_title": "Inspiración y ecosistema",
     "ack_title": "Nota de desarrollo",
     "ack_body": "Diseñado y verificado con un flujo de desarrollo asistido por IA (vibe coding)",
-    "whats_new_intro": "Duvar 0.9.0 añade integración nativa del motor de color OKLab para Antigravity App y mejoras al algoritmo general de paletas.",
-    "whats_new_1": "Tematización en vivo para Antigravity App: fondo, texto, acento y código en línea en OKLCH para los 10 caracteres de Duvar",
-    "whats_new_2": "Solucionador de contraste WCAG AA/AAA adaptado a las superficies Onyx de Antigravity (7.220 paletas verificadas)",
-    "whats_new_3": "Sincronización segura y reversible: escritura atómica 0600 que preserva el resto de ajustes y restaura los temas previos",
-    "whats_new_4": "Motor OKLab mejorado: histogramas perceptuales de luminancia, tono sin recorte de gama y detección de acentos AMOLED",
-    "whats_new_5": "Mejor contraste en rellenos azules/índigo en modo oscuro (>= 3:1 sobre superficie) y bucles de contraste acotados",
-    "whats_new_6": "Utilidad CLI opcional (integrations/antigravity-sync.js) y pruebas automatizadas ampliadas"
+    "whats_new_intro": "Duvar 0.10.0 ofrece transiciones oscuro/claro sin parpadeos y más fluidas, filas Libadwaita más limpias, búsqueda y ordenación renovadas en Explorar y 4 nuevas fuentes SFW sin clave API.",
+    "whats_new_1": "Cambio de tema sin parpadeos: gtk-theme se sincroniza al instante (0 ms) con color-scheme, eliminando destellos en Antigravity/Electron, Qt y GTK",
+    "whats_new_2": "Transiciones más rápidas: hojas Direct Shell pregeneradas, rutas rápidas sin E/S de disco y planificación PRIORITY_HIGH_IDLE",
+    "whats_new_3": "Estilo Libadwaita limpio: se eliminó la caja gris opaca detrás de AdwSpinRow y AdwEntryRow",
+    "whats_new_4": "Búsqueda y ordenación renovadas: cambiar el orden vuelve a consultar las APIs del servidor, Wallhaven usa relevance en todo el índice y Enter busca al instante",
+    "whats_new_5": "Clasificación Recomendada inteligente: combina relevancia de búsqueda, bonificación HD/4K y mezcla equilibrada entre múltiples fuentes",
+    "whats_new_6": "4 nuevas fuentes SFW sin clave API (17 en total): Lorem Picsum, iNaturalist (v2), Konachan (SFW) y Safebooru"
   },
   "colors": {
     "group_theme_title": "Tema desde el fondo",

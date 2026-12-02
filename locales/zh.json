@@ -200,13 +200,13 @@
     "credits_title": "灵感与生态",
     "ack_title": "开发说明",
     "ack_body": "通过 AI 辅助开发（vibe coding）工作流设计与验证",
-    "whats_new_intro": "Duvar 0.9.0 新增 Antigravity App 原生 OKLab 色彩引擎集成，并全面升级通用调色板与对比度算法。",
-    "whats_new_1": "Antigravity App 实时主题同步：覆盖全部 10 种 Duvar 风格的 OKLCH 背景、正文、强调色与行内代码配色",
-    "whats_new_2": "针对 Antigravity Onyx 派生层级的闭环 WCAG AA/AAA 对比度求解器（已验证全部 7,220 组调色板）",
-    "whats_new_3": "安全可逆同步：0600 原子写入，完整保留其余配置项并在关闭时自动还原原有主题种子",
-    "whats_new_4": "升级 OKLab 图像分析：感知平方根亮度直方图、防色域裁切色相映射与极简 AMOLED 点缀色识别",
-    "whats_new_5": "提升深色模式蓝/靛强调填充对比度（相对背景 >= 3:1）并增加对比度循环边界保护",
-    "whats_new_6": "新增可选命令行桥接工具（integrations/antigravity-sync.js）并扩展自动化测试"
+    "whats_new_intro": "Duvar 0.10.0 带来无闪烁且更流畅的深浅主题切换、更纯净的原生 Libadwaita 控件外观、全面升级的探索搜索与排序引擎，以及 4 个免 API 密钥的 SFW 壁纸源。",
+    "whats_new_1": "无闪烁主题切换：与 color-scheme 在 0 ms 同步更新 gtk-theme，消除 Antigravity/Electron、Qt 和 GTK 应用的明暗闪烁",
+    "whats_new_2": "更流畅的切换管线：预生成 Direct Shell 浅/深色样式、零磁盘 I/O 快速路径与 PRIORITY_HIGH_IDLE 高优先级调度",
+    "whats_new_3": "原生 Libadwaita 观感：移除 AdwSpinRow 与 AdwEntryRow 背后多余的浅灰底框",
+    "whats_new_4": "重构探索搜索与排序：切换排序时重新请求服务端排序接口，Wallhaven 搜索使用全库 relevance 相关性，按 Enter 立即搜索",
+    "whats_new_5": "智能推荐排序：综合关键词相关度、HD/4K 壁纸画质加权与多源公平轮询混排",
+    "whats_new_6": "新增 4 个免密钥 SFW 壁纸源（共 17 个）：Lorem Picsum、iNaturalist (v2)、Konachan (SFW) 与 Safebooru"
   },
   "colors": {
     "group_theme_title": "壁纸自适应主题",

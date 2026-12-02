@@ -1,6 +1,7 @@
-// Pure-GJS unit tests covering catalog, fail-closed policy, 13-source registry,
-// provider parsers (incl. Civitai & Booru 2-tag priority), async recursive local indexer,
-// URL validation, sorting, trash/restore, all 10 locales, and GNOME 51 icon verification.
+// Pure-GJS unit tests covering catalog, fail-closed policy, 17-source registry,
+// provider parsers (incl. Picsum, iNaturalist, Konachan, Safebooru, Civitai & Booru),
+// smart relevance + multi-source sorting, async recursive local indexer,
+// URL validation, trash/restore, all 10 locales, and GNOME 51 icon verification.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
@@ -12,7 +13,8 @@ import {
 } from '../extension/gallery/model.js';
 import {
     buildBooruTags, GalleryEngine, parseBooru, parseCivitai, parseDate,
-    parseOpenverse, parseWallhaven, validateHttpsUrl,
+    parseInaturalist, parseKonachan, parseOpenverse, parsePicsum, parseSafebooru,
+    parseWallhaven, validateHttpsUrl,
 } from '../extension/gallery/providers.js';
 import {restoreTrashedFile, trashFile} from '../extension/gallery/store.js';
 import {SUPPORTED_LANGUAGES} from '../extension/i18n.js';
@@ -21,7 +23,7 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.9.0', `Expected APP_VERSION 0.9.0, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.10.0', `Expected APP_VERSION 0.10.0, got ${APP_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
 const gen = allTopics(false);
@@ -75,12 +77,14 @@ assert(persistentConfig(cfg).policy.adult, 'remember_sensitive persists adult');
 const validated = validateConfig({local_directory: 'relative/path', cache_mib: 99999, wallhaven_top_range: 'bad'});
 assert(validated.local_directory === '' && validated.cache_mib === 1024 && validated.wallhaven_top_range === '1M', 'Config validation clamps & rejects invalid values');
 
-// 3. 13-source registry & compatibility notes
-assert(SOURCES.length === 13, `Expected 13 sources registered, got ${SOURCES.length}`);
-assert(new Set(SOURCES.map(s => s.id)).size === 13, 'Unique source IDs');
+// 3. 17-source registry & compatibility notes
+assert(SOURCES.length === 17, `Expected 17 sources registered, got ${SOURCES.length}`);
+assert(new Set(SOURCES.map(s => s.id)).size === 17, 'Unique source IDs');
 assert(SOURCES.some(s => s.id === 'Civitai' && s.nsfwCapable && s.anonymous), 'Civitai registered');
-assert(enabledSources(defaultConfig()).length === 2, 'Default enabled sources: Wallhaven + Openverse');
-assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false}).length === 1, 'Empty sources warning');
+for (const id of ['Picsum', 'iNaturalist', 'Konachan', 'Safebooru'])
+    assert(SOURCES.some(s => s.id === id && s.anonymous && !s.nsfwCapable), `${id} SFW keyless source registered`);
+assert(enabledSources(defaultConfig()).length === 3, 'Default enabled sources: Wallhaven + Openverse + Picsum');
+assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false, picsum: false}).length === 1, 'Empty sources warning');
 assert(compatibilityNotes({...defaultConfig(), policy: {...defaultPolicy(), adult: true}}, null, {hasWallhavenKey: false}).length >= 1, 'Wallhaven adult key compatibility note');
 
 // 4. URL validation & provider parsers (Wallhaven, Openverse, Civitai, Booru)
@@ -153,13 +157,68 @@ try {
 assert(blockedThrew, 'Blocked underage tag must throw');
 assert(parseDate('2026-05-01T12:00:00Z') > parseDate('2025-05-01T12:00:00Z'), 'Date ordering');
 
-// 5. Sorting
+// New keyless SFW parsers: Picsum, iNaturalist, Konachan, Safebooru
+const pic = parsePicsum({
+    id: '42', author: 'Jane Doe', width: 5000, height: 3333,
+    url: 'https://unsplash.com/photos/abc', download_url: 'https://picsum.photos/id/42/5000/3333',
+});
+assert(pic.id === 'picsum:42' && pic.rating === Rating.SAFE && pic.width === 5000 && pic.thumbnail.includes('/id/42/640/400'), 'Picsum parser');
+
+const inat = parseInaturalist({
+    id: 123456,
+    created_at: '2026-04-10T08:00:00Z',
+    place_guess: 'Yosemite, California',
+    taxon: {name: 'Bubo virginianus', preferred_common_name: 'Great Horned Owl', iconic_taxon_name: 'Aves'},
+    photos: [{url: 'https://inaturalist-open-data.s3.amazonaws.com/photos/1/square.jpeg', license_code: 'cc-by', original_dimensions: {width: 2048, height: 1365}}],
+});
+assert(inat.id === 'inat:123456' && inat.rating === Rating.SAFE && inat.image.includes('/original.jpeg') && inat.thumbnail.includes('/medium.jpeg'), 'iNaturalist parser');
+
+const kona = parseKonachan({
+    id: 777, rating: 's', tags: 'scenery mountain_sky', width: 3840, height: 2160,
+    file_url: 'https://konachan.net/image/abc/777.jpg', preview_url: 'https://konachan.net/data/preview/abc/777.jpg',
+    sample_url: 'https://konachan.net/sample/abc/777.jpg', created_at: 1700000000,
+});
+assert(kona.id === 'konachan:777' && kona.rating === Rating.SAFE && kona.width === 3840, 'Konachan SFW parser');
+let konaNonSfwBlocked = false;
+try {
+    parseKonachan({
+        id: 778, rating: 'e', tags: 'scenery', width: 1920, height: 1080,
+        file_url: 'https://konachan.net/image/abc/778.jpg', preview_url: 'https://konachan.net/data/preview/abc/778.jpg',
+    });
+} catch { konaNonSfwBlocked = true; }
+assert(konaNonSfwBlocked, 'Konachan parser must fail-closed on non-SFW rating');
+
+const sb = parseSafebooru({
+    id: 888, rating: 'safe', tags: 'blue_sky clouds', width: 2560, height: 1440,
+    directory: '4000', image: 'abc123.png', change: 1710000000,
+});
+assert(sb.id === 'safebooru:888' && sb.rating === Rating.SAFE && sb.image.endsWith('/4000/abc123.png') && sb.thumbnail.endsWith('/thumbnail_abc123.jpg'), 'Safebooru parser');
+
+const konaTagsRes = buildBooruTags('Konachan', {...defaultConfig(), query: 'forest', gallery_order: 'resolution'});
+assert(konaTagsRes.includes('rating:s') && konaTagsRes.includes('forest') && konaTagsRes.includes('order:mpixels'), `Konachan resolution tags: ${konaTagsRes.join(' ')}`);
+
+// 5. Sorting (resolution, wide desktop preference, recommended relevance & multi-source interleaving)
 const sortedRes = sortWallpapers([
     {id: 'a', width: 1920, height: 1080},
     {id: 'b', width: 3840, height: 2160},
     {id: 'c', width: 0, height: 0},
 ], 'resolution');
 assert(sortedRes[0].id === 'b' && sortedRes[2].id === 'c', 'Resolution sort puts highest first and unknown last');
+
+const sortedWide = sortWallpapers([
+    {id: 'tiny-banner', width: 400, height: 100},
+    {id: 'ultrawide', width: 3440, height: 1440},
+    {id: 'hd', width: 1920, height: 1080},
+], 'wide');
+assert(sortedWide[0].id === 'ultrawide' && sortedWide[2].id === 'tiny-banner', 'Wide sort prioritizes desktop-grade wide wallpapers over tiny banners');
+
+const sortedRec = sortWallpapers([
+    {id: 'ov:1', provider: 'Openverse / flickr', title: 'Random icon', tags: ['icon'], width: 320, height: 320},
+    {id: 'ov:2', provider: 'Openverse / flickr', title: 'Autumn forest path', tags: ['forest', 'nature'], width: 3840, height: 2160},
+    {id: 'wh:1', provider: 'Wallhaven', title: 'Wallhaven · general · 1', tags: null, width: 3840, height: 2160, _serverMatchedQuery: true},
+    {id: 'wh:2', provider: 'Wallhaven', title: 'Wallhaven · general · 2', tags: null, width: 2560, height: 1440, _serverMatchedQuery: true},
+], 'source', 1, 'forest');
+assert(sortedRec[0].id === 'ov:2' && sortedRec[1].id === 'wh:1', `Recommended sort must rank matching 4K first and interleave sources, got: ${sortedRec.map(x => x.id).join(',')}`);
 
 // 6. Trash & restore preserves bytes and refuses overwrite
 const tmpDir = GLib.dir_make_tmp('duvar-trash-test-XXXXXX');
@@ -281,4 +340,4 @@ for (const f of jsFiles) {
     }
 }
 
-console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 13 sources, recursive local index, ${checkedIcons.size} unique icons verified)`);
+console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 17 sources, recursive local index, ${checkedIcons.size} unique icons verified)`);

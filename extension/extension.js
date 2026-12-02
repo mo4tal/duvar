@@ -46,6 +46,10 @@ export default class Duvar extends Extension {
         this._repairWindowStart = 0;
         this._repairExhausted = false;
         this._directSlot = 'a';
+        this._idleUrgent = false;
+        this._liveThemesReady = false;
+        this._gtkSlotReady = false;
+        this._adwaitaReady = false;
         this._panelInkTimer = 0;
         this._panelButtons = new Set();
         this._activeOptical = null;
@@ -55,36 +59,44 @@ export default class Duvar extends Extension {
             this._repairWindowStart = 0;
             this._repairExhausted = false;
         };
-        const schedule = () => {
+        const schedule = (urgent = false) => {
             resetRepair();
-            this._schedule();
+            this._schedule(urgent);
+        };
+        const onSchemeChanged = () => {
+            resetRepair();
+            // Synchronize gtk-theme and accent-color at t=0ms in the exact same turn as
+            // color-scheme so Electron/Antigravity, Qt, GTK3, and Libadwaita never see a
+            // mismatched light color-scheme paired with a -dark gtk-theme (eliminates flicker).
+            this._syncDesktopSchemeKeysNow();
+            this._schedule(true);
         };
         const externalSchedule = () => {
-            if (!this._selfWrite) this._schedule();
+            if (!this._selfWrite) this._schedule(false);
         };
         this._signals = [
-            [settings, settings.connect('changed::palette-enabled', schedule)],
-            [settings, settings.connect('changed::palette-follow', schedule)],
+            [settings, settings.connect('changed::palette-enabled', () => schedule(false))],
+            [settings, settings.connect('changed::palette-follow', () => schedule(false))],
             ...['picture-uri', 'picture-uri-dark', ...(this._hasPrimaryColor ? ['primary-color'] : [])].map(key =>
                 [bg, bg.connect(`changed::${key}`, () => this._scheduleWallpaper())]),
-            [settings, settings.connect('changed::palette-gtk', schedule)],
-            [settings, settings.connect('changed::palette-adwaita', schedule)],
-            ...(this._hasAntigravity ? [[settings, settings.connect('changed::palette-antigravity', schedule)]] : []),
-            [settings, settings.connect('changed::palette-panel-style', schedule)],
-            [settings, settings.connect('changed::palette-panel-capsule-strength', schedule)],
-            [settings, settings.connect('changed::palette-colors', schedule)],
+            [settings, settings.connect('changed::palette-gtk', () => schedule(false))],
+            [settings, settings.connect('changed::palette-adwaita', () => schedule(false))],
+            ...(this._hasAntigravity ? [[settings, settings.connect('changed::palette-antigravity', () => schedule(false))]] : []),
+            [settings, settings.connect('changed::palette-panel-style', () => schedule(false))],
+            [settings, settings.connect('changed::palette-panel-capsule-strength', () => schedule(false))],
+            [settings, settings.connect('changed::palette-colors', () => schedule(false))],
             ...(this._hasAccent ? [[iface, iface.connect('changed::accent-color', externalSchedule)]] : []),
             [iface, iface.connect('changed::gtk-theme', externalSchedule)],
-            [iface, iface.connect('changed::color-scheme', schedule)],
-            [st, st.connect('notify::color-scheme', schedule)],
-            [st, st.connect('notify::high-contrast', schedule)],
+            [iface, iface.connect('changed::color-scheme', onSchemeChanged)],
+            [st, st.connect('notify::color-scheme', () => schedule(true))],
+            [st, st.connect('notify::high-contrast', () => schedule(true))],
             [context, context.connect('changed', () => {
                 if ((this._blurAccent && !this._hasBlurAccent()) ||
                     (this._directShell && !this._hasDirectShell()))
-                    schedule();
+                    schedule(true);
             })],
             [Main.extensionManager, Main.extensionManager.connect('extension-state-changed', (_manager, ext) => {
-                if (ext.uuid === USER_THEME) schedule();
+                if (ext.uuid === USER_THEME) schedule(false);
             })],
             ...(Main.panel ? [
                 [Main.panel, Main.panel.connect('notify::allocation', () => this._schedulePanelInks())],
@@ -263,6 +275,9 @@ export default class Duvar extends Extension {
     _scheduleRepair() {
         if (this._writingFiles || !this._settings?.get_boolean('palette-enabled') || this._repairExhausted)
             return;
+        this._liveThemesReady = false;
+        this._gtkSlotReady = false;
+        this._adwaitaReady = false;
         if (this._repairTimer) GLib.Source.remove(this._repairTimer);
         this._repairTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REPAIR_DEBOUNCE_MS, () => {
             this._repairTimer = 0;
@@ -296,7 +311,7 @@ export default class Duvar extends Extension {
                 path: themesDir,
                 match: (file, name) => file.get_path() === themesDir ||
                     name === 'duvar-blur-accent.css' ||
-                    /^duvar-shell-direct-[ab]\.css$/.test(name) ||
+                    /^duvar-shell-direct-[ab]-(light|dark)\.css$/.test(name) ||
                     /^Duvar-Live-(light|dark)$/.test(name) ||
                     (this._settings?.get_boolean('palette-gtk') &&
                         (!this._gtkSlot
@@ -362,16 +377,30 @@ export default class Duvar extends Extension {
         finally { this._selfWrite--; }
     }
 
+    _syncDesktopSchemeKeysNow() {
+        if (this._contrastPulse || !this._settings?.get_boolean('palette-enabled') || St.Settings.get().high_contrast)
+            return;
+        const record = this._ownership();
+        if (!record) return;
+        const iface = this._iface;
+        const mode = iface.get_string('color-scheme') === 'prefer-dark' ? 'dark' : 'light';
+        // Sync gtk-theme synchronously (~5ms) at t=0ms with color-scheme so Electron/Antigravity,
+        // Qt, and GTK3 never observe light color-scheme paired with a -dark gtk-theme (eliminates flicker).
+        if (this._settings.get_boolean('palette-gtk') && iface.is_writable('gtk-theme') &&
+            this._gtkSlot && this._gtkSlotReady && record.appliedGtk &&
+            iface.get_string('gtk-theme') === record.appliedGtk) {
+            const candidate = `Duvar-GTK-${this._gtkSlot}-${mode}`;
+            if (candidate !== record.appliedGtk) {
+                this._setString(this._settings, 'palette-ownership', JSON.stringify({...record, appliedGtk: candidate}));
+                this._setString(iface, 'gtk-theme', candidate);
+            }
+        }
+    }
+
     _clearAccentTimer() {
         if (this._accentTimer) GLib.Source.remove(this._accentTimer);
         this._accentTimer = 0;
         this._pendingAccent = null;
-    }
-
-    _clearGtkTimer() {
-        if (this._gtkTimer) GLib.Source.remove(this._gtkTimer);
-        this._gtkTimer = 0;
-        this._pendingGtk = null;
     }
 
     _clearRefreshStart() {
@@ -382,11 +411,13 @@ export default class Duvar extends Extension {
     _restore(refresh = true) {
         this._clearThemeMonitors();
         this._clearAccentTimer();
-        this._clearGtkTimer();
         this._clearRefreshStart();
         this._clearPanelInks();
         this._clearBlurAccent();
         this._clearDirectShell();
+        this._liveThemesReady = false;
+        this._gtkSlotReady = false;
+        this._adwaitaReady = false;
         this._syncAdwaita(null, 'light', refresh);
         const record = this._ownership();
         if (!record) return;
@@ -405,6 +436,19 @@ export default class Duvar extends Extension {
     }
 
     _syncAntigravity(pair, record) {
+        let nextSeeds = null;
+        let nextKey = null;
+        if (pair) {
+            nextSeeds = {
+                light: antigravitySeeds(pair.light, false),
+                dark: antigravitySeeds(pair.dark, true),
+            };
+            nextKey = JSON.stringify(nextSeeds);
+            // Fast path: light & dark seeds are written together once per wallpaper/profile,
+            // so pure Dark<->Light mode toggles need zero disk reads or writes here.
+            if (this._antigravityKey === nextKey && record?.antigravityApplied)
+                return true;
+        }
         const path = this._antigravityConfigPath();
         const file = Gio.File.new_for_path(path);
         let rawBytes;
@@ -482,11 +526,6 @@ export default class Duvar extends Extension {
             return true;
         }
 
-        const nextSeeds = {
-            light: antigravitySeeds(pair.light, false),
-            dark: antigravitySeeds(pair.dark, true),
-        };
-        const nextKey = JSON.stringify(nextSeeds);
         if (!config.userSettings || typeof config.userSettings !== 'object' || Array.isArray(config.userSettings))
             config.userSettings = {};
         const targetUs = config.userSettings;
@@ -512,6 +551,15 @@ export default class Duvar extends Extension {
     }
 
     _syncAdwaita(pair, mode = 'light', refresh = true, refreshDelay = 0) {
+        const raw = pair
+            ? (SUPPORTS_GTK4_MEDIA_SCHEME
+                ? JSON.stringify([pair.light, pair.dark])
+                : JSON.stringify([mode, pair[mode]]))
+            : null;
+        // Fast path: GTK 4.20+ uses @media (prefers-color-scheme: dark), so light & dark
+        // live together in duvar-palette.css — pure mode switches need zero disk I/O.
+        if (pair && SUPPORTS_GTK4_MEDIA_SCHEME && this._adwaitaReady && this._adwaitaPair === raw)
+            return true;
         const dir = GLib.build_filenamev([GLib.get_user_config_dir(), 'gtk-4.0']);
         const path = `${dir}/gtk.css`;
         const companion = `${dir}/duvar-palette.css`;
@@ -537,14 +585,12 @@ export default class Duvar extends Extension {
                     this._refreshAdwaita();
             }
             this._adwaitaPair = null;
+            this._adwaitaReady = false;
             return true;
         }
         if (/rewaita/i.test(original) || original.startsWith('\uFEFF') || /^\s*@charset/i.test(original))
             return false;
         if (GLib.mkdir_with_parents(dir, 0o700) !== 0) throw new Error(`Cannot create ${dir}`);
-        const raw = SUPPORTS_GTK4_MEDIA_SCHEME
-            ? JSON.stringify([pair.light, pair.dark])
-            : JSON.stringify([mode, pair[mode]]);
         const missingCompanion = !GLib.file_test(companion, GLib.FileTest.IS_REGULAR);
         const changed = this._adwaitaPair !== raw || missingCompanion;
         if (changed) {
@@ -564,6 +610,7 @@ export default class Duvar extends Extension {
             try { GLib.file_set_contents(path, next); }
             finally { this._writingFiles--; }
         }
+        this._adwaitaReady = true;
         if ((changed || previous !== next) && this._settings.get_boolean('palette-adwaita-refresh'))
             this._refreshAdwaita(refreshDelay);
         return true;
@@ -609,8 +656,12 @@ export default class Duvar extends Extension {
 
     _prepareGtk(pair, currentGtk) {
         const raw = JSON.stringify([pair.light, pair.dark]);
+        if (this._gtkPair === raw && this._gtkSlotReady && this._gtkSlot) return false;
         const themesDir = this._themesDir();
-        if (this._gtkPair === raw && this._hasGtkSlot(themesDir, this._gtkSlot)) return false;
+        if (this._gtkPair === raw && this._hasGtkSlot(themesDir, this._gtkSlot)) {
+            this._gtkSlotReady = true;
+            return false;
+        }
         // Write the inactive slot first so an app reopening mid-update sees a complete theme.
         const slot = /^Duvar-GTK-[ab]-(light|dark)$/.test(currentGtk) && currentGtk.startsWith('Duvar-GTK-a-') ? 'b' : 'a';
         const darkCss3 = gtkCss(pair.dark, true, false);
@@ -633,6 +684,7 @@ export default class Duvar extends Extension {
         }
         this._gtkSlot = slot;
         this._gtkPair = raw;
+        this._gtkSlotReady = true;
         return true;
     }
 
@@ -666,10 +718,18 @@ export default class Duvar extends Extension {
         }
     }
 
-    _schedule() {
-        if (this._idle) return;
-        this._idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+    _schedule(urgent = false) {
+        if (this._idle) {
+            if (!urgent || this._idleUrgent) return;
+            GLib.Source.remove(this._idle);
             this._idle = 0;
+        }
+        this._idleUrgent = urgent;
+        // Urgent scheme switches run at PRIORITY_HIGH_IDLE (before the next Clutter frame)
+        // so Shell and applications switch cleanly together with no trailing frame mismatch.
+        this._idle = GLib.idle_add(urgent ? GLib.PRIORITY_HIGH_IDLE : GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._idle = 0;
+            this._idleUrgent = false;
             this._update();
             return GLib.SOURCE_REMOVE;
         });
@@ -715,11 +775,14 @@ export default class Duvar extends Extension {
         const panelOpts = this._panelOptions();
         const rendered = JSON.stringify([pair.light, pair.dark, panelOpts]);
         const themesDir = this._themesDir();
-        const themesMissing = !this._hasLiveThemes(themesDir);
-        if (this._pair !== rendered || themesMissing) {
-            // Prepare both sheets before selecting one. No decoding or external process in Shell.
+        const themesMissing = !this._liveThemesReady && !this._hasLiveThemes(themesDir);
+        const pairChanged = this._pair !== rendered || themesMissing;
+        if (pairChanged) {
+            // Prepare both light & dark sheets (User Themes + Direct Shell) up front so
+            // Dark<->Light switches never regenerate CSS or write redundant files on disk.
             const blurCache = {};
             const shellCache = {};
+            const nextDirectSlot = this._directSlot === 'a' ? 'b' : 'a';
             for (const [mode, tokens] of Object.entries({light: pair.light, dark: pair.dark})) {
                 // Keep the legacy Duvar-light/dark files intact: a saved ownership
                 // record may still use one of them as its original theme.
@@ -732,11 +795,15 @@ export default class Duvar extends Extension {
                 blurCache[mode] = blur;
                 this._writeCss(`${dir}/gnome-shell.css`, shell);
                 this._writeCss(`${dir}/duvar-blur-accent.css`, blur);
+                if (!userThemeActive)
+                    this._writeCss(`${themesDir}/duvar-shell-direct-${nextDirectSlot}-${mode}.css`, `${shell}\n${blur}`);
             }
             this._shellCssCache = shellCache;
             this._blurCssCache = blurCache;
+            if (!userThemeActive) this._directSlot = nextDirectSlot;
             this._pair = rendered;
         }
+        this._liveThemesReady = true;
         if (rewaita) {
             this._restore();
             return 'status:rewaita';
@@ -748,7 +815,7 @@ export default class Duvar extends Extension {
         const accent = canWriteAccent ? nativeAccent(pair[mode].accent) : '';
         const activeCss = JSON.stringify([mode, userThemeActive, pair[mode], panelOpts]);
         const path = `${themesDir}/duvar-blur-accent.css`;
-        const blurMissing = !GLib.file_test(path, GLib.FileTest.IS_REGULAR);
+        const blurMissing = userThemeActive && (!this._blurAccent || !GLib.file_test(path, GLib.FileTest.IS_REGULAR));
         const reload = (userThemeActive ? currentTheme !== name : !this._hasDirectShell()) ||
             this._appliedPair !== activeCss || themesMissing || blurMissing;
 
@@ -757,25 +824,24 @@ export default class Duvar extends Extension {
             this._prepareGtk(pair, currentGtk);
             record.gtk ??= currentGtk;
             targetGtk = `Duvar-GTK-${this._gtkSlot}-${mode}`;
-        } else {
-            this._clearGtkTimer();
-            if (record.appliedGtk && iface.is_writable('gtk-theme')) {
-                this._restoreGtk(record);
-                delete record.gtk;
-                delete record.appliedGtk;
-            }
+        } else if (record.appliedGtk && iface.is_writable('gtk-theme')) {
+            this._restoreGtk(record);
+            delete record.gtk;
+            delete record.appliedGtk;
         }
-        if (this._gtkTimer && this._pendingGtk !== targetGtk)
-            this._clearGtkTimer();
+
         if (this._accentTimer && this._pendingAccent !== accent)
             this._clearAccentTimer();
-        // Avoid stacking gtk-theme, accent-color restyle, and Main.loadTheme() in the same frame.
-        const deferGtk = Boolean(targetGtk) && (reload || Boolean(this._gtkTimer)) && currentGtk !== targetGtk;
-        if (targetGtk) record.appliedGtk = deferGtk ? currentGtk : targetGtk;
+        // Sync gtk-theme immediately (~5ms, prevents Electron/Qt/GTK3 flicker), while
+        // decoupling GNOME Shell's heavy accent-color restyle from Main.loadTheme() so
+        // both restyles never stack into one long compositor stall.
+        if (targetGtk) record.appliedGtk = targetGtk;
         const deferAccent = canWriteAccent && (reload || Boolean(this._accentTimer)) && currentAccent !== accent;
         const appliedAccent = canWriteAccent ? (deferAccent ? currentAccent : accent) : '';
         this._setString(s, 'palette-ownership', JSON.stringify({...record, appliedTheme: name, appliedAccent}));
 
+        if (targetGtk && currentGtk !== targetGtk)
+            this._setString(iface, 'gtk-theme', targetGtk);
         if (canWriteAccent && currentAccent !== accent && !deferAccent)
             this._setString(iface, 'accent-color', accent);
 
@@ -797,20 +863,22 @@ export default class Duvar extends Extension {
         } else {
             // Works out of the box on any GNOME desktop even when User Themes is not installed.
             this._clearBlurAccent();
+            const directPath = `${themesDir}/duvar-shell-direct-${this._directSlot}-${mode}.css`;
             if (reload || !this._hasDirectShell()) {
-                const nextSlot = this._directSlot === 'a' ? 'b' : 'a';
-                const directPath = `${themesDir}/duvar-shell-direct-${nextSlot}.css`;
-                const shell = this._shellCssCache?.[mode] ?? shellCss(pair[mode], mode === 'dark', panelOpts);
-                const blur = this._blurCssCache?.[mode] ?? blurAccentCss(pair[mode], mode === 'dark', panelOpts);
-                this._writeCss(directPath, `${shell}\n${blur}`);
+                if (!GLib.file_test(directPath, GLib.FileTest.IS_REGULAR)) {
+                    const shell = this._shellCssCache?.[mode] ?? shellCss(pair[mode], mode === 'dark', panelOpts);
+                    const blur = this._blurCssCache?.[mode] ?? blurAccentCss(pair[mode], mode === 'dark', panelOpts);
+                    this._writeCss(directPath, `${shell}\n${blur}`);
+                }
                 const stTheme = St.ThemeContext.get_for_stage(global.stage).get_theme();
                 const nextFile = Gio.File.new_for_path(directPath);
                 const prevFile = this._directShell;
-                stTheme.load_stylesheet(nextFile);
-                if (prevFile && !prevFile.equal(nextFile))
-                    stTheme.unload_stylesheet(prevFile);
-                this._directShell = nextFile;
-                this._directSlot = nextSlot;
+                if (!prevFile || !prevFile.equal(nextFile) || !this._hasDirectShell()) {
+                    stTheme.load_stylesheet(nextFile);
+                    if (prevFile && !prevFile.equal(nextFile))
+                        stTheme.unload_stylesheet(prevFile);
+                    this._directShell = nextFile;
+                }
             }
         }
 
@@ -818,29 +886,9 @@ export default class Duvar extends Extension {
         this._activeOptical = pair[mode].optical ?? null;
         this._activeDark = mode === 'dark';
         this._syncPanelInks();
-        this._schedulePanelInks();
-        if (targetGtk && currentGtk !== targetGtk && !deferGtk)
-            this._setString(iface, 'gtk-theme', targetGtk);
-        if (deferGtk && !this._gtkTimer) {
-            this._pendingGtk = targetGtk;
-            this._gtkTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
-                this._gtkTimer = 0;
-                const target = this._pendingGtk;
-                this._pendingGtk = null;
-                if (!target || !this._settings?.get_boolean('palette-enabled') ||
-                    !this._settings?.get_boolean('palette-gtk') || !this._iface?.is_writable('gtk-theme'))
-                    return GLib.SOURCE_REMOVE;
-                const latest = this._ownership();
-                if (!latest || this._iface.get_string('gtk-theme') !== latest.appliedGtk)
-                    return GLib.SOURCE_REMOVE;
-                this._setString(this._settings, 'palette-ownership', JSON.stringify({...latest, appliedGtk: target}));
-                this._setString(this._iface, 'gtk-theme', target);
-                return GLib.SOURCE_REMOVE;
-            });
-        }
         if (deferAccent && !this._accentTimer) {
             this._pendingAccent = accent;
-            this._accentTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 160, () => {
+            this._accentTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => {
                 this._accentTimer = 0;
                 const target = this._pendingAccent;
                 this._pendingAccent = null;
@@ -854,6 +902,7 @@ export default class Duvar extends Extension {
                 return GLib.SOURCE_REMOVE;
             });
         }
+
         const useAntigravity = this._hasAntigravity && s.get_boolean('palette-antigravity');
         const ownershipNow = this._ownership() ?? {...record, appliedTheme: name, appliedAccent};
         const prevAgJson = JSON.stringify([ownershipNow.antigravityPrev, ownershipNow.antigravityApplied]);
@@ -862,10 +911,10 @@ export default class Duvar extends Extension {
             this._setString(s, 'palette-ownership', JSON.stringify(ownershipNow));
 
         if (s.get_boolean('palette-adwaita')) {
-            const gtk4Missing = !GLib.file_test(
+            const gtk4Missing = !this._adwaitaReady && !GLib.file_test(
                 GLib.build_filenamev([GLib.get_user_config_dir(), 'gtk-4.0', 'duvar-palette.css']),
                 GLib.FileTest.IS_REGULAR);
-            const refreshDelay = reload ? (this._accentTimer ? 280 : 140) : 0;
+            const refreshDelay = reload ? 120 : 0;
             const synced = this._syncAdwaita(pair, mode, true, refreshDelay);
             this._syncThemeMonitors(themesMissing || gtk4Missing);
             if (!synced) return 'status:adw_preserved';
@@ -1032,7 +1081,6 @@ export default class Duvar extends Extension {
 
     disable() {
         this._clearAccentTimer();
-        this._clearGtkTimer();
         this._clearRefreshStart();
         if (this._contrastPulse) {
             GLib.Source.remove(this._contrastPulse);
@@ -1050,10 +1098,15 @@ export default class Duvar extends Extension {
         this._themeWatch = this._themePath = null;
         if (this._idle) GLib.Source.remove(this._idle);
         this._idle = 0;
+        this._idleUrgent = false;
         if (this._wallpaperTimer) GLib.Source.remove(this._wallpaperTimer);
         this._wallpaperTimer = 0;
         this._restore(false);
         this._gtkPair = this._gtkSlot = this._blurCssCache = this._shellCssCache = null;
+        this._liveThemesReady = false;
+        this._gtkSlotReady = false;
+        this._adwaitaReady = false;
+        this._directSlot = 'a';
         this._selfWrite = 0;
         this._writingFiles = 0;
         this._repairAttempts = 0;

@@ -2,6 +2,30 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.10.0] — 2026-12-02
+
+### Added
+- **4 New Keyless SFW Wallpaper Sources (17 Total):**
+  - **Lorem Picsum (`picsum`, enabled by default):** Curated high-resolution Unsplash SFW photography up to 5K with keyless list/random paging.
+  - **iNaturalist (`inaturalist`):** Research-grade, CC-licensed nature and wildlife photography using the compact `v2` field-filtered API (~30 KB per 24 observations) with keyword search, vote/date sorting, and original high-res AWS S3 URLs.
+  - **Konachan SFW (`konachan`):** Strictly SFW (`konachan.net`, `rating:s`) curated HD/4K anime & scenery wallpapers with tag search and `order:mpixels` / `order:score` / `order:id` / `order:random`.
+  - **Safebooru (`safebooru`):** Strictly SFW keyless illustration archive with tag search and score/newest sorting.
+
+### Changed
+- **Flicker-Free, Faster Dark↔Light Theme Transitions (`extension/extension.js`):**
+  - Synchronizes `gtk-theme` immediately (`0 ms`, ~5 ms cost) inside `changed::color-scheme` so Electron/Antigravity, Qt (`qgtk3`/`QGnomePlatform`), and GTK 3 never see a light `color-scheme = 'default'` (portal `0`) paired with a `-dark` GTK theme.
+  - Eliminated disk reads, JSON parses, and redundant `stat()` calls on pure Dark↔Light switches via cached readiness fast paths for Antigravity (`config.json`), Libadwaita (`@media (prefers-color-scheme: dark)`), GTK slots, and live Shell themes.
+  - Pre-stages both light and dark Direct Shell stylesheets (`duvar-shell-direct-{slot}-{light|dark}.css`) for zero-write mode switches when User Themes is disabled, schedules scheme updates at `GLib.PRIORITY_HIGH_IDLE`, decouples GNOME Shell’s heavy `accent-color` restyle from `Main.loadTheme()` to avoid stacking compositor stalls, and removes redundant post-apply `_schedulePanelInks()` passes.
+- **Overhauled Explore Search & Sorting Engine (`extension/gallery/model.js`, `providers.js`, `ui.js`):**
+  - Changing the **Explore** sort dropdown now always re-queries active remote providers server-side (instead of only re-sorting the already-fetched 24 items).
+  - Fixed **Wallhaven** search to use full-index `sorting=relevance` when a query or topic is active (instead of `toplist&topRange=1M`), `favorites` + `atleast=1920x1080` for Resolution sort, and `ratios=landscape` for Wide sort.
+  - Improved **Openverse** (`category=photograph,illustration`, `size=large`, `aspect_ratio=wide`), **Wikimedia Commons** (`filewidth:>1280`, `gsrsort=create_timestamp_desc`), **Civitai** (multi-token prompt matching), and **NASA** (random space topic rotation).
+  - Upgraded **Recommended** (`source`) sorting to rank by query-token relevance + HD/4K desktop wallpaper quality weighting and interleave multiple active sources fairly via round-robin instead of raw network arrival order.
+  - Added immediate Enter (`activate`) search submission without waiting for debounce.
+
+### Fixed
+- **Vanilla Libadwaita `AdwSpinRow` / `AdwEntryRow` Styling (`extension/palette.js`):** Removed the opaque `background-color` override on `spinbutton:not(:disabled)` / `entry:not(:disabled)` in Libadwaita CSS that painted an unintended gray box inside `AdwSpinRow` cards, plus added a regression guard in `tests/palette-roles.js`.
+
 ## [0.9.0] — 2026-12-02
 
 ### Added

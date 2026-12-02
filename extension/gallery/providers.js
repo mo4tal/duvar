@@ -1,4 +1,4 @@
-// Pure-GJS async HTTP engine (libsoup 3), 13 wallpaper providers (incl. Civitai),
+// Pure-GJS async HTTP engine (libsoup 3), 17 wallpaper providers,
 // deduplicated 6-net / 3-decode LIFO thumbnail pipeline with 240-item RAM LRU &
 // scaled async disk cache (remote + local + Freedesktop reuse), 3-min search TTL cache,
 // async recursive local folder indexer, and verified wallpaper downloader.
@@ -308,35 +308,166 @@ export function parseBooru(provider, v) {
     return w;
 }
 
+export function parsePicsum(v) {
+    const id = String(v?.id ?? '').trim();
+    if (!id || !/^\d+$/.test(id)) throw new Error('Geçersiz görsel kimliği');
+    const image = validateHttpsUrl(String(v?.download_url ?? ''));
+    const author = String(v?.author ?? '').trim();
+    let landing = `https://picsum.photos/id/${id}/info`;
+    try {
+        if (v?.url) landing = validateHttpsUrl(String(v.url));
+    } catch {}
+    const w = blankItem('Picsum', `picsum:${id}`);
+    w.title = author ? `Picsum · ${author}` : `Picsum · ${id}`;
+    w.thumbnail = `https://picsum.photos/id/${id}/640/400`;
+    w.preview_url = `https://picsum.photos/id/${id}/1600/1000`;
+    w.image = image;
+    w.landing = landing;
+    w.rating = Rating.SAFE;
+    w.tags = [];
+    w.width = parseDimension(v?.width);
+    w.height = parseDimension(v?.height);
+    w.author = author;
+    w.license = 'Unsplash / Lorem Picsum';
+    return w;
+}
+
+export function parseInaturalist(v) {
+    const id = Number(v?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz görsel kimliği');
+    const photo = Array.isArray(v?.photos) ? v.photos[0] : null;
+    const rawUrl = String(photo?.url ?? '');
+    if (!rawUrl) throw new Error('Görsel URL eksik');
+    const toSize = size => rawUrl.replace(/\/(square|small|medium|large|original)\./, `/${size}.`);
+    const thumbnail = validateHttpsUrl(toSize('medium'));
+    const previewUrl = validateHttpsUrl(toSize('large'));
+    const image = validateHttpsUrl(toSize('original'));
+    const taxon = v?.taxon || {};
+    const species = String(taxon.preferred_common_name || taxon.name || v?.species_guess || 'Nature').trim();
+    const place = String(v?.place_guess ?? '').trim();
+    const w = blankItem('iNaturalist', `inat:${id}`);
+    w.title = place ? `${species} · ${place}` : species;
+    w.thumbnail = thumbnail;
+    w.preview_url = previewUrl;
+    w.image = image;
+    w.landing = `https://www.inaturalist.org/observations/${id}`;
+    w.rating = Rating.SAFE;
+    w.width = parseDimension(photo?.original_dimensions?.width);
+    w.height = parseDimension(photo?.original_dimensions?.height);
+    w.author = String(photo?.attribution || v?.user?.name || v?.user?.login || '').trim();
+    const lic = String(photo?.license_code ?? '').trim();
+    w.license = lic ? lic.toUpperCase() : 'Creative Commons · iNaturalist';
+    w.created_at = parseDate(v?.created_at || v?.observed_on || '');
+    const tags = [
+        taxon.iconic_taxon_name,
+        taxon.name,
+        taxon.preferred_common_name,
+        ...place.split(',').map(s => s.trim()),
+    ].map(s => String(s ?? '').trim()).filter(s => s.length >= 2);
+    w.tags = [...new Set(tags)].slice(0, 32);
+    return w;
+}
+
+export function parseKonachan(v) {
+    if (v?.is_deleted === true || v?.is_pending === true || v?.status === 'deleted')
+        throw new Error('Kullanılamayan kayıt');
+    const id = Number(v?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
+    const r = String(v?.rating ?? '').toLowerCase();
+    if (r !== 's' && r !== 'safe')
+        throw new Error('SFW olmayan kayıt atlandı');
+    const w = blankItem('Konachan', `konachan:${id}`);
+    w.title = `Konachan · ${id}`;
+    w.created_at = typeof v.created_at === 'number' ? Math.trunc(v.created_at) : parseDate(v.created_at);
+    w.rating = Rating.SAFE;
+    w.tags = String(v.tags ?? '').split(/\s+/).filter(Boolean).slice(0, 512);
+    w.thumbnail = String(v.preview_url ?? '');
+    w.preview_url = String(v.sample_url ?? v.jpeg_url ?? '');
+    w.image = String(v.file_url ?? v.jpeg_url ?? '');
+    w.width = parseDimension(v.width);
+    w.height = parseDimension(v.height);
+    w.author = String(v.author ?? '');
+    w.landing = `https://konachan.net/post/show/${id}`;
+    if (!isImageUrl(w.image) || !isImageUrl(w.thumbnail))
+        throw new Error('Desteklenmeyen veya gizli görsel');
+    if (!isImageUrl(w.preview_url))
+        w.preview_url = w.image;
+    if (!protectItem(w))
+        throw new Error('Engellenen içerik etiketi');
+    return w;
+}
+
+export function parseSafebooru(v) {
+    const id = Number(v?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
+    const r = String(v?.rating ?? 'safe').toLowerCase();
+    const isSafe = r === 'safe' || r === 'general' || r === 's' || r === 'g';
+    if (!isSafe)
+        throw new Error('SFW olmayan kayıt atlandı');
+    const dir = String(v?.directory ?? '').trim();
+    const imgName = String(v?.image ?? '').trim();
+    const baseName = imgName.replace(/\.[^.]+$/, '');
+    const image = String(v?.file_url ?? '') || (dir && imgName ? `https://safebooru.org/images/${dir}/${imgName}` : '');
+    const thumbnail = String(v?.preview_url ?? '') || (dir && baseName ? `https://safebooru.org/thumbnails/${dir}/thumbnail_${baseName}.jpg` : image);
+    const previewUrl = String(v?.sample_url ?? '') || image;
+    const w = blankItem('Safebooru', `safebooru:${id}`);
+    w.title = `Safebooru · ${id}`;
+    w.created_at = typeof v.change === 'number' ? Math.trunc(v.change) : parseDate(v.change);
+    w.rating = Rating.SAFE;
+    w.tags = String(v.tags ?? '').split(/\s+/).filter(Boolean).slice(0, 512);
+    w.thumbnail = thumbnail;
+    w.preview_url = isImageUrl(previewUrl) ? previewUrl : image;
+    w.image = image;
+    w.width = parseDimension(v.width);
+    w.height = parseDimension(v.height);
+    w.author = String(v.owner ?? '');
+    w.landing = `https://safebooru.org/index.php?page=post&s=view&id=${id}`;
+    if (!isImageUrl(w.image) || !isImageUrl(w.thumbnail))
+        throw new Error('Desteklenmeyen veya gizli görsel');
+    if (!protectItem(w))
+        throw new Error('Engellenen içerik etiketi');
+    return w;
+}
+
 export function buildBooruTags(provider, config) {
     const dan = provider === 'AIBooru';
+    const moe = provider === 'Yande.re' || provider === 'Konachan';
+    const safeOnly = provider === 'Konachan' || provider === 'Safebooru';
     const tagParts = [];
-    const classes = [config.policy.safe, config.policy.sketchy, config.policy.adult];
-    const activeCount = classes.filter(Boolean).length;
+    if (safeOnly) {
+        if (provider === 'Konachan') tagParts.push('rating:s');
+    } else {
+        const classes = [config.policy.safe, config.policy.sketchy, config.policy.adult];
+        const activeCount = classes.filter(Boolean).length;
 
-    // Rating tag MUST come first on Danbooru-like APIs (2-tag anonymous limit) so it is never truncated.
-    if (activeCount === 1) {
-        const r = config.policy.safe ? (dan ? 'g' : 'safe')
-            : config.policy.sketchy ? (dan ? 's' : 'questionable')
-            : (dan ? 'e' : 'explicit');
-        tagParts.push(`rating:${r}`);
-    } else if (activeCount === 2 && !config.policy.safe) {
-        tagParts.push(dan ? '-rating:g' : '-rating:safe');
+        // Rating tag MUST come first on Danbooru-like APIs (2-tag anonymous limit) so it is never truncated.
+        if (activeCount === 1) {
+            const r = config.policy.safe ? (dan ? 'g' : 'safe')
+                : config.policy.sketchy ? (dan ? 's' : 'questionable')
+                : (dan ? 'e' : 'explicit');
+            tagParts.push(`rating:${r}`);
+        } else if (activeCount === 2 && !config.policy.safe) {
+            tagParts.push(dan ? '-rating:g' : '-rating:safe');
+        }
     }
 
     const qWords = config.query.trim().split(/\s+/).filter(Boolean);
     if (qWords.length > 0) {
-        for (const w of qWords.slice(0, dan ? 1 : 2)) tagParts.push(w);
+        for (const w of qWords.slice(0, dan ? 1 : 2)) tagParts.push(w.toLowerCase());
     } else {
         const topicTerms = selectedTopicQueryTerms(config.policy, 1);
         if (topicTerms.length > 0)
             tagParts.push(topicTerms[0].toLowerCase().replace(/\s+/g, '_'));
     }
 
-    if (!dan || tagParts.length < 2) {
+    if (provider === 'Safebooru') {
+        if (config.gallery_order === 'newest') tagParts.push('sort:id:desc');
+        else if (config.gallery_order === 'source' || config.gallery_order === 'resolution') tagParts.push('sort:score:desc');
+    } else if (!dan || tagParts.length < 2) {
         if (config.gallery_order === 'newest') tagParts.push(dan ? 'order:id_desc' : 'order:id');
         else if (config.gallery_order === 'random') tagParts.push('order:random');
-        else if (config.gallery_order === 'source') tagParts.push('order:score');
+        else if (config.gallery_order === 'resolution' && moe) tagParts.push('order:mpixels');
+        else if (config.gallery_order === 'source' || config.gallery_order === 'resolution' || config.gallery_order === 'wide') tagParts.push('order:score');
     }
 
     if (dan && tagParts.length > 2) tagParts.length = 2;
@@ -923,7 +1054,7 @@ export class GalleryEngine {
         ]);
     }
 
-    // All 13 wallpaper providers with 3-min RAM TTL search cache
+    // All 17 wallpaper providers with 3-min RAM TTL search cache
     async search(provider, config, page, apiKey, cancellable) {
         const useCache = config.gallery_order !== 'random' && provider !== 'Yerel';
         const cacheKey = useCache ? this._searchCacheKey(provider, config, page, Boolean(apiKey)) : null;
@@ -938,10 +1069,14 @@ export class GalleryEngine {
         switch (provider) {
         case 'Wallhaven': batch = await this._searchWallhaven(config, page, apiKey, cancellable); break;
         case 'Openverse': batch = await this._searchOpenverse(config, page, cancellable); break;
+        case 'Picsum': batch = await this._searchPicsum(config, page, cancellable); break;
+        case 'iNaturalist': batch = await this._searchInaturalist(config, page, cancellable); break;
         case 'NASA': batch = await this._searchNasa(config, page, cancellable); break;
         case 'Bing': batch = await this._searchBing(config, page, cancellable); break;
         case 'Commons': batch = await this._searchCommons(config, page, cancellable); break;
         case 'Civitai': batch = await this._searchCivitai(config, page, cancellable); break;
+        case 'Konachan': batch = await this._searchKonachan(config, page, cancellable); break;
+        case 'Safebooru': batch = await this._searchSafebooru(config, page, cancellable); break;
         case 'Yande.re': batch = await this._searchBooru('Yande.re', config, page, cancellable); break;
         case 'AIBooru': batch = await this._searchBooru('AIBooru', config, page, cancellable); break;
         case 'NekosAPI': batch = await this._searchNekos(config, page, cancellable); break;
@@ -979,12 +1114,9 @@ export class GalleryEngine {
             };
         }
 
-        const whSort = config.gallery_order === 'newest' ? 'date_added'
-            : config.gallery_order === 'random' ? 'random'
-            : config.sort;
-
         const qParts = [];
-        if (config.query.trim()) qParts.push(config.query.trim());
+        const hasUserQuery = config.query.trim().length > 0;
+        if (hasUserQuery) qParts.push(config.query.trim());
 
         const topicTerms = selectedTopicQueryTerms(config.policy, 3);
         const sentTopicsServerSide = topicTerms.length > 0;
@@ -1006,6 +1138,15 @@ export class GalleryEngine {
             sentTagsServerSide = true;
         }
 
+        const hasSearchTerms = qParts.length > 0;
+        // When searching by query/topic on "Recommended", use Wallhaven's full-index
+        // relevance ranking instead of toplist+1M (which discards >99% of matching wallpapers).
+        const whSort = config.gallery_order === 'newest' ? 'date_added'
+            : config.gallery_order === 'random' ? 'random'
+            : (config.gallery_order === 'resolution' || config.gallery_order === 'wide') ? 'favorites'
+            : hasSearchTerms ? 'relevance'
+            : config.sort;
+
         const params = {
             purity,
             categories: config.categories.map(x => (x ? '1' : '0')).join(''),
@@ -1016,10 +1157,13 @@ export class GalleryEngine {
             params.topRange = config.wallhaven_top_range || '1M';
         if (config.policy.minimum_width > 0 || config.policy.minimum_height > 0)
             params.atleast = `${Math.max(1, config.policy.minimum_width)}x${Math.max(1, config.policy.minimum_height)}`;
+        else if (config.gallery_order === 'resolution')
+            params.atleast = '1920x1080';
         if (config.policy.orientation === 'landscape') params.ratios = 'landscape';
         else if (config.policy.orientation === 'portrait') params.ratios = 'portrait';
         else if (config.policy.orientation === 'square') params.ratios = '1x1';
-        if (qParts.length > 0) params.q = qParts.join(' ');
+        else if (config.gallery_order === 'wide') params.ratios = 'landscape';
+        if (hasSearchTerms) params.q = qParts.join(' ');
         if (hasKey) params.apikey = apiKey.trim();
 
         const data = await this._wallhavenJson(queryUrl('https://wallhaven.cc/api/v1/search', params), cancellable);
@@ -1032,6 +1176,7 @@ export class GalleryEngine {
             try { item = parseWallhaven(entry); } catch { continue; }
             const catIdx = entry.category === 'general' ? 0 : entry.category === 'anime' ? 1 : entry.category === 'people' ? 2 : -1;
             if (catIdx < 0 || !config.categories[catIdx]) continue;
+            if (hasUserQuery) item._serverMatchedQuery = true;
             if (sentTopicsServerSide) item._serverMatchedTopics = true;
             if (sentTagsServerSide) item._serverMatchedTags = true;
             if (policyAccepts(config.policy, item)) items.push(item);
@@ -1052,11 +1197,13 @@ export class GalleryEngine {
 
         const topicTerms = selectedTopicQueryTerms(config.policy, 2);
         const onlySensitive = !config.policy.safe && (config.policy.adult || config.policy.sketchy);
-        const q = config.query.trim() ||
-            (topicTerms.length > 0 ? topicTerms.join(' ') : (onlySensitive ? 'portrait photography' : 'landscape'));
+        const userQuery = config.query.trim();
+        const q = userQuery ||
+            (topicTerms.length > 0 ? topicTerms.join(' ') : (onlySensitive ? 'portrait photography' : 'landscape nature'));
 
         const params = {
             q,
+            category: 'photograph,illustration',
             mature: (config.policy.adult || config.policy.sketchy) ? 'true' : 'false',
             page_size: 20,
             page,
@@ -1064,8 +1211,11 @@ export class GalleryEngine {
         if (config.policy.orientation === 'landscape') params.aspect_ratio = 'wide';
         else if (config.policy.orientation === 'portrait') params.aspect_ratio = 'tall';
         else if (config.policy.orientation === 'square') params.aspect_ratio = 'square';
+        else if (config.gallery_order === 'wide') params.aspect_ratio = 'wide';
         if (config.policy.formats.length > 0) params.extension = config.policy.formats.join(',');
-        if (config.policy.minimum_width >= 1920 || config.policy.minimum_height >= 1080) params.size = 'large';
+        if (config.policy.minimum_width >= 1920 || config.policy.minimum_height >= 1080 ||
+            config.gallery_order === 'resolution' || config.gallery_order === 'wide' || !userQuery)
+            params.size = 'large';
 
         const data = await this.fetchJson(queryUrl('https://api.openverse.org/v1/images/', params), cancellable);
         const list = Array.isArray(data?.results) ? data.results : [];
@@ -1073,6 +1223,7 @@ export class GalleryEngine {
         for (const v of list.slice(0, 24)) {
             try {
                 const item = parseOpenverse(v);
+                if (userQuery) item._serverMatchedQuery = true;
                 if (topicTerms.length > 0) item._serverMatchedTopics = true;
                 parsed.push(item);
             } catch {}
@@ -1084,6 +1235,122 @@ export class GalleryEngine {
             rejected: parsed.length - items.length,
             hasMore: Number.isFinite(pageCount) ? page < pageCount : list.length === 20,
         };
+    }
+
+    async _searchPicsum(config, page, cancellable) {
+        if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
+        const needle = config.query.trim().toLowerCase();
+        // Picsum has no server keyword search; when user types a query, only match author
+        // on page 1 so unrelated photos don't flood targeted search results.
+        if (needle && page > 1) return {items: [], rejected: 0, hasMore: false};
+        const actualPage = config.gallery_order === 'random'
+            ? ((page - 1 + Math.floor(Math.random() * 30)) % 38) + 1
+            : page;
+        const data = await this.fetchJson(queryUrl('https://picsum.photos/v2/list', {
+            page: actualPage,
+            limit: 24,
+        }), cancellable);
+        const list = Array.isArray(data) ? data : [];
+        const parsed = [];
+        for (const v of list.slice(0, 24)) {
+            try {
+                const item = parsePicsum(v);
+                if (needle && !item.author.toLowerCase().includes(needle)) continue;
+                parsed.push(item);
+            } catch {}
+        }
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        return {
+            items,
+            rejected: parsed.length - items.length,
+            hasMore: !needle && list.length >= 24 && page < 38,
+        };
+    }
+
+    async _searchInaturalist(config, page, cancellable) {
+        if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
+        const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+        const userQuery = config.query.trim();
+        const q = userQuery || (topicTerms.length > 0 ? topicTerms.join(' ') : '');
+        const params = {
+            photos: 'true',
+            quality_grade: 'research',
+            photo_licensed: 'true',
+            per_page: 24,
+            page: config.gallery_order === 'random'
+                ? ((page - 1 + Math.floor(Math.random() * 20)) % 30) + 1
+                : page,
+            order_by: config.gallery_order === 'newest' ? 'created_at' : 'votes',
+            fields: '(id:!t,created_at:!t,observed_on:!t,place_guess:!t,species_guess:!t,user:(name:!t,login:!t),taxon:(name:!t,preferred_common_name:!t,iconic_taxon_name:!t),photos:(url:!t,license_code:!t,attribution:!t,original_dimensions:(width:!t,height:!t)))',
+        };
+        if (q) params.q = q;
+        const data = await this.fetchJson(queryUrl('https://api.inaturalist.org/v2/observations', params), cancellable);
+        const list = Array.isArray(data?.results) ? data.results : [];
+        const parsed = [];
+        for (const v of list.slice(0, 24)) {
+            try {
+                const item = parseInaturalist(v);
+                if (userQuery) item._serverMatchedQuery = true;
+                if (topicTerms.length > 0) item._serverMatchedTopics = true;
+                parsed.push(item);
+            } catch {}
+        }
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const total = Number(data?.total_results);
+        return {
+            items,
+            rejected: parsed.length - items.length,
+            hasMore: Number.isFinite(total) ? page * 24 < Math.min(total, 1000) : list.length >= 24,
+        };
+    }
+
+    async _searchKonachan(config, page, cancellable) {
+        if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
+        const tagParts = buildBooruTags('Konachan', config);
+        const data = await this.fetchJson(queryUrl('https://konachan.net/post.json', {
+            limit: 24,
+            tags: tagParts.join(' '),
+            page,
+        }), cancellable);
+        const list = Array.isArray(data) ? data : [];
+        const parsed = [];
+        for (const v of list.slice(0, 24)) {
+            try {
+                const item = parseKonachan(v);
+                if (config.query.trim()) item._serverMatchedQuery = true;
+                parsed.push(item);
+            } catch {}
+        }
+        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
+        return {items, rejected: parsed.length - items.length, hasMore: list.length >= 24};
+    }
+
+    async _searchSafebooru(config, page, cancellable) {
+        if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
+        const tagParts = buildBooruTags('Safebooru', config);
+        const pid = config.gallery_order === 'random'
+            ? ((page - 1 + Math.floor(Math.random() * 25)) % 40)
+            : (page - 1);
+        const data = await this.fetchJson(queryUrl('https://safebooru.org/index.php', {
+            page: 'dapi',
+            s: 'post',
+            q: 'index',
+            json: 1,
+            limit: 24,
+            pid,
+            tags: tagParts.join(' '),
+        }), cancellable);
+        const list = Array.isArray(data) ? data : [];
+        const parsed = [];
+        for (const v of list.slice(0, 24)) {
+            try {
+                const item = parseSafebooru(v);
+                if (config.query.trim()) item._serverMatchedQuery = true;
+                parsed.push(item);
+            } catch {}
+        }
+        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
+        return {items, rejected: parsed.length - items.length, hasMore: list.length >= 24};
     }
 
     async _searchCivitai(config, page, cancellable) {
@@ -1105,14 +1372,14 @@ export class GalleryEngine {
 
         const data = await this.fetchJson(queryUrl('https://civitai.com/api/v1/images', params), cancellable);
         const list = Array.isArray(data?.items) ? data.items : [];
-        const needle = config.query.trim().toLowerCase();
+        const needleTokens = config.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const parsed = [];
         for (const v of list.slice(0, 24)) {
             try {
                 const item = parseCivitai(v);
-                if (needle) {
+                if (needleTokens.length > 0) {
                     const hay = `${item.title} ${(item.tags || []).join(' ')} ${item.author}`.toLowerCase();
-                    if (!hay.includes(needle)) continue;
+                    if (!needleTokens.every(tok => hay.includes(tok))) continue;
                 }
                 parsed.push(item);
             } catch {}
@@ -1179,7 +1446,12 @@ export class GalleryEngine {
     async _searchNasa(config, page, cancellable) {
         if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
         const topicTerms = selectedTopicQueryTerms(config.policy, 2);
-        const q = config.query.trim() || (topicTerms.length > 0 ? topicTerms.join(' ') : 'nebula');
+        const userQuery = config.query.trim();
+        const spacePool = ['nebula', 'galaxy', 'earth from space', 'aurora', 'jupiter', 'saturn', 'milky way'];
+        const defaultTerm = config.gallery_order === 'random'
+            ? spacePool[Math.floor(Math.random() * spacePool.length)]
+            : 'nebula';
+        const q = userQuery || (topicTerms.length > 0 ? topicTerms.join(' ') : defaultTerm);
         const data = await this.fetchJson(queryUrl('https://images-api.nasa.gov/search', {
             q,
             media_type: 'image',
@@ -1212,6 +1484,7 @@ export class GalleryEngine {
                 const med = v.links.find(x => x.width === 1280);
                 w.preview_url = med ? String(med.href ?? '') : w.image;
             }
+            if (userQuery) w._serverMatchedQuery = true;
             if (topicTerms.length > 0) w._serverMatchedTopics = true;
             if (isImageUrl(w.image) && isImageUrl(w.thumbnail)) parsed.push(w);
         }
@@ -1255,20 +1528,24 @@ export class GalleryEngine {
         if (!config.policy.unknown) return {items: [], rejected: 0, hasMore: false};
         const topicTerms = selectedTopicQueryTerms(config.policy, 2);
         const onlySensitive = !config.policy.safe && (config.policy.adult || config.policy.sketchy);
-        const term = config.query.trim() ||
+        const userQuery = config.query.trim();
+        const term = userQuery ||
             (topicTerms.length > 0 ? topicTerms.join(' ') : (onlySensitive ? 'artistic portrait photography' : 'landscape'));
-        const data = await this.fetchJson(queryUrl('https://commons.wikimedia.org/w/api.php', {
+        const params = {
             action: 'query',
             format: 'json',
             generator: 'search',
-            gsrsearch: `${term} filetype:bitmap`,
+            gsrsearch: `${term} filetype:bitmap filewidth:>1280`,
             gsrnamespace: 6,
             gsrlimit: 24,
             gsroffset: (page - 1) * 24,
             prop: 'imageinfo',
             iiprop: 'url|size|timestamp|extmetadata',
             iiurlwidth: 640,
-        }), cancellable);
+        };
+        if (config.gallery_order === 'newest')
+            params.gsrsort = 'create_timestamp_desc';
+        const data = await this.fetchJson(queryUrl('https://commons.wikimedia.org/w/api.php', params), cancellable);
         const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
         const parsed = [];
         for (const v of pages) {
@@ -1286,6 +1563,7 @@ export class GalleryEngine {
             w.author = stripHtml(info?.extmetadata?.Artist?.value ?? '');
             w.license = String(info?.extmetadata?.LicenseShortName?.value ?? '');
             w.tags = String(info?.extmetadata?.Categories?.value ?? '').split('|').filter(Boolean);
+            if (userQuery) w._serverMatchedQuery = true;
             if (topicTerms.length > 0) w._serverMatchedTopics = true;
             try {
                 validateHttpsUrl(w.image);
@@ -1325,6 +1603,7 @@ export class GalleryEngine {
             w.license = 'CC0 · Cleveland Museum of Art';
             w.author = Array.isArray(v.creators) ? v.creators.map(c => String(c.description ?? '')).filter(Boolean).join(', ') : '';
             w.tags = [String(v.type ?? ''), String(v.technique ?? ''), 'art'].filter(Boolean);
+            if (config.query.trim()) w._serverMatchedQuery = true;
             if (topicTerms.length > 0) w._serverMatchedTopics = true;
             if (isImageUrl(w.image) && isImageUrl(w.thumbnail)) parsed.push(w);
         }

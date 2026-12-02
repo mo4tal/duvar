@@ -200,13 +200,13 @@
     "credits_title": "Inspiration and Ecosystem",
     "ack_title": "Build Note",
     "ack_body": "Designed and verified through an AI-assisted development (vibe coding) workflow",
-    "whats_new_intro": "Duvar 0.9.0 introduces native OKLab color engine integration for Antigravity App alongside core palette and contrast algorithm upgrades.",
-    "whats_new_1": "Native Antigravity App live theming: OKLCH-derived canvas, text, primary accent, and inline code seeds across all 10 Duvar characters",
-    "whats_new_2": "Closed-loop WCAG AA/AAA contrast solver tailored to Antigravity Onyx derived surfaces (verified across 7,220 palettes in Default and Strong contrast)",
-    "whats_new_3": "Safe, reversible sync: atomic 0600 writes preserving sibling config keys and restoring prior theme seeds when disabled",
-    "whats_new_4": "Upgraded OKLab analysis engine: perceptual sqrt-luma histograms, gamut-safe centroid hue mapping, and vivid minimal AMOLED accent detection",
-    "whats_new_5": "Improved dark-mode blue/indigo accent fill visibility (>= 3:1 against surface) and bounded contrast solver loops",
-    "whats_new_6": "Optional CLI companion (integrations/antigravity-sync.js) and expanded automated palette and shell verification tests"
+    "whats_new_intro": "Duvar 0.10.0 brings flicker-free, smoother Dark/Light transitions, cleaner vanilla Libadwaita row styling, an overhauled Explore search/sort engine, and 4 new keyless SFW sources.",
+    "whats_new_1": "Flicker-free theme switching: gtk-theme syncs synchronously at 0 ms with color-scheme, eliminating Dark-to-Light flashes in Antigravity/Electron, Qt, and GTK apps",
+    "whats_new_2": "Faster transition pipeline: pre-staged Direct Shell light/dark sheets, zero-disk-I/O mode-switch fast paths, and PRIORITY_HIGH_IDLE Shell scheduling",
+    "whats_new_3": "Vanilla Libadwaita fidelity: removed the stray opaque gray box painted behind AdwSpinRow and AdwEntryRow widgets",
+    "whats_new_4": "Overhauled Explore search and sorting: sort changes now re-query remote APIs server-side, Wallhaven searches use full-index relevance, and Enter triggers instant search",
+    "whats_new_5": "Smart Recommended ranking: combines query relevance scoring, HD/4K desktop quality weighting, and fair multi-source round-robin interleaving",
+    "whats_new_6": "4 new keyless SFW wallpaper sources (17 total): Lorem Picsum, iNaturalist (v2), Konachan (SFW), and Safebooru"
   },
   "colors": {
     "group_theme_title": "Wallpaper-Driven Theme",

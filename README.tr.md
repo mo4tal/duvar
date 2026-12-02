@@ -19,7 +19,7 @@
 
 <br />
 
-[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-13-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
+[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-17-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
 
 </div>
 
@@ -51,6 +51,7 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
 - **Yüzen cam kapsüller:** Hem açık hem koyu temada üst panel öğelerini ortam tonlu, zarif cam kapsüller içine alır. **Yüzen kapsül**, **Akıllı kapsül**, **Üst perde** ve **Sade mürekkep** stilleri ile **Hafif / Dengeli / Belirgin** yoğunluk canlı önizlemeyle anında değişir.
 - **User Themes olmadan da çalışır:** GNOME Shell stilini `St.Theme.load_stylesheet` üzerinden doğrudan uygular; User Themes veya Blur my Shell açıksa onlarla kusursuz uyumlu çalışır.
 - **10 renk karakteri & katmanlı uyum:** GNOME Shell, GTK 3/4, isteğe bağlı Libadwaita (`@media (prefers-color-scheme: dark)`), **yerel Antigravity App canlı tema desteği** ve isteğe bağlı Ghostty terminal temaları (`integrations/`).
+- **Sıfır titreşimli ve akıcı koyu/açık tema geçişi:** `color-scheme` değiştiğinde `gtk-theme` anahtarını `0 ms`’de senkron eşitler (Antigravity/Electron, Qt ve GTK uygulamalarında titremeyi ortadan kaldırır), Direct Shell sayfalarını önceden hazırlar, mod geçişinde sıfır disk I/O hızlı yolları ile `PRIORITY_HIGH_IDLE` zamanlaması kullanır ve vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` satırlarını gereksiz gri arka plan kutusu olmadan temiz tutar.
 - **Antigravity App için yerel OKLCH renk motoru:** **Renkler → Antigravity App’i renklendir** (`palette-antigravity`) anahtarı açıldığında `~/.gemini/config/config.json` içindeki `customThemeSeedsLight` ve `customThemeSeedsDark` tohumlarını arka plan servisi olmadan canlı eşitler. Antigravity’nin Onyx türetilmiş katmanlarını (`--sidebar`, `--card`, `--secondary`, `--muted-foreground`) simüle eden kapalı döngü WCAG AA/AAA kontrast çözücüsüyle **10 Duvar karakterinin tamamını** (normal ve yüksek kontrastta 7.220 palet) doğrular; `0600` izinli atomik yazımla diğer ayarları korur ve kapatıldığında eski tema tohumlarını geri yükler.
 
 <br />
@@ -154,9 +155,10 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 13 Resmi Kaynak
+## 🌐 17 Resmi Kaynak
 
-- **Fotoğraf & Genel:** Wallhaven, Openverse, NASA Images, Bing Daily, Wikimedia Commons, Yerel Klasör
+- **Fotoğraf & Genel *(anahtarsız SFW odaklı)*:** Wallhaven, Openverse, Lorem Picsum, iNaturalist, NASA Images, Bing Daily, Wikimedia Commons, Yerel Klasör
+- **Seçkin SFW İllüstrasyon *(anahtarsız)*:** Konachan (SFW), Safebooru
 - **Açık Erişim Müzeler:** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF)
 - **İllüstrasyon & Yapay Zekâ *(varsayılan kapalı)*:** Civitai, Yande.re, AIBooru, NekosAPI
 
@@ -198,7 +200,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 | [**AGENTS.md**](AGENTS.md) | Geliştiriciler ve yapay zekâ asistanları için tam mimari harita ve kurallar |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Her metnin ekran, dosya ve bileşen bağlamını gösteren çeviri haritası |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Ayrıntılı paketleme, doğrulama ve EGO mağaza rehberi (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | 13 kaynak API sözleşmesi ve güvenlik politikası |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | 17 kaynak API sözleşmesi ve güvenlik politikası |
 | [**CHANGELOG.md**](CHANGELOG.md) | Sürüm geçmişi ve yenilikler |
 | [**integrations/**](integrations/) | İsteğe bağlı Antigravity CLI tohum aracı (`antigravity-sync.js`) ve Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
 
@@ -206,7 +208,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 <div align="center">
 <sub>
-Duvar 0.9.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+Duvar 0.10.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>

@@ -229,6 +229,11 @@ if (adwMediaDark.includes('@define-color'))
     throw new Error('Libadwaita @media CSS must not contain top-level @define-color rules');
 if (!adwMediaDark.includes('--accent-standalone-color:') || !adwMediaDark.includes('--window-bg-color:'))
     throw new Error('Libadwaita CSS missing expected CSS custom properties');
+for (const dark of [false, true]) {
+    const adwCss = gtkCss(colors(200, 0, dark), dark, true, false, false);
+    if (/(?:spinbutton|entry:not\(:disabled\)|searchentry:not\(:disabled\))[^{]*\{[^}]*background-color:/i.test(adwCss))
+        throw new Error(`Libadwaita CSS must not paint opaque backgrounds behind AdwSpinRow/AdwEntryRow widgets (dark=${dark})`);
+}
 
 // Verify BMS compatibility, St/libcroco safety, and light-mode surface harmony.
 for (const dark of [false, true]) {

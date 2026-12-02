@@ -1,7 +1,7 @@
-// Core data model, fail-closed content policy, 13-source registry, and sorting.
+// Core data model, fail-closed content policy, 17-source registry, and smart sorting.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
 
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.10.0';
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
@@ -93,10 +93,14 @@ export function defaultConfig() {
         remember_sensitive: false,
         wallhaven: true,
         openverse: true,
+        picsum: true,
+        inaturalist: false,
         nasa: false,
         bing: false,
         commons: false,
         civitai: false,
+        konachan: false,
+        safebooru: false,
         yandere: false,
         aibooru: false,
         nekos: false,
@@ -281,14 +285,18 @@ export function persistentConfig(cfg) {
     return copy;
 }
 
-// 13-source capability registry with logical UI grouping
+// 17-source capability registry with logical UI grouping
 export const SOURCES = Object.freeze([
     {id: 'Wallhaven', label: 'Wallhaven', key: 'wallhaven', group: 'photo', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
     {id: 'Openverse', label: 'Openverse', key: 'openverse', group: 'photo', realPhoto: true, nsfwCapable: true, search: true, dates: false, dimensions: true, tags: true, ratings: true, license: true, anonymous: true, unknownPermission: false},
+    {id: 'Picsum', label: 'Lorem Picsum', key: 'picsum', group: 'photo', realPhoto: true, nsfwCapable: false, search: false, dates: false, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
+    {id: 'iNaturalist', label: 'iNaturalist', key: 'inaturalist', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
     {id: 'NASA', label: 'NASA', key: 'nasa', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
     {id: 'Bing', label: 'Bing', key: 'bing', group: 'photo', realPhoto: true, nsfwCapable: false, search: false, dates: true, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
     {id: 'Commons', label: 'Wikimedia Commons', key: 'commons', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
     {id: 'Civitai', label: 'Civitai', key: 'civitai', group: 'adult_art', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'Konachan', label: 'Konachan (SFW)', key: 'konachan', group: 'adult_art', realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
+    {id: 'Safebooru', label: 'Safebooru', key: 'safebooru', group: 'adult_art', realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
     {id: 'Yande.re', label: 'Yande.re', key: 'yandere', group: 'adult_art', realPhoto: false, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
     {id: 'AIBooru', label: 'AIBooru', key: 'aibooru', group: 'adult_art', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
     {id: 'NekosAPI', label: 'NekosAPI', key: 'nekos', group: 'adult_art', realPhoto: false, nsfwCapable: true, search: true, dates: false, dimensions: false, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
@@ -383,37 +391,143 @@ export function describeSource(source, t = null) {
         `Erişim: ${access}${extra}`;
 }
 
-export function sortWallpapers(items, order, seed = 1) {
+function recommendedScore(item, idx, queryNorm, queryTokens) {
+    let score = -idx * 0.2;
+    const w = item.width || 0;
+    const h = item.height || 0;
+    if (w >= 3840 && h >= 2160) score += 24;
+    else if (w >= 2560 && h >= 1440) score += 18;
+    else if (w >= 1920 && h >= 1080) score += 12;
+    else if (w >= 1280 && h >= 720) score += 5;
+    else if (w > 0 && h > 0 && Math.max(w, h) < 800) score -= 18;
+    if (w > 0 && h > 0) {
+        const ratio = w / h;
+        if (ratio >= 1.25 && ratio <= 2.6) score += 6;
+    }
+    if (queryTokens.length > 0) {
+        const titleNorm = normalizeTag(item.title);
+        const authorNorm = normalizeTag(item.author);
+        const tagList = Array.isArray(item.tags) ? item.tags.map(normalizeTag).filter(Boolean) : [];
+        const tagJoined = tagList.join(' ');
+        let matchedTokens = 0;
+        if (titleNorm.includes(queryNorm)) score += 40;
+        if (tagJoined.includes(queryNorm)) score += 34;
+        for (const tok of queryTokens) {
+            let hit = false;
+            if (titleNorm.includes(tok)) {
+                score += new RegExp(`(?:^|\\s)${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|\\s)`).test(titleNorm) ? 18 : 10;
+                hit = true;
+            }
+            if (tagList.includes(tok)) {
+                score += 16;
+                hit = true;
+            } else if (tagJoined.includes(tok)) {
+                score += 8;
+                hit = true;
+            }
+            if (!hit && authorNorm.includes(tok)) {
+                score += 5;
+                hit = true;
+            }
+            if (hit) matchedTokens++;
+        }
+        if (matchedTokens === queryTokens.length) score += 14;
+        else if (matchedTokens === 0 && !item._serverMatchedQuery) score -= 22;
+        else if (matchedTokens === 0 && item._serverMatchedQuery) score += 12;
+    }
+    return score;
+}
+
+export function sortWallpapers(items, order, seed = 1, query = '') {
     const list = items.slice();
-    if (order === 'source') return list;
+    if (order === 'source') {
+        const queryNorm = normalizeTag(query);
+        const queryTokens = queryNorm ? queryNorm.split(' ').filter(Boolean) : [];
+        const scored = list.map((item, idx) => ({
+            item,
+            idx,
+            group: String(item.provider || '').split('/')[0].trim() || 'other',
+            score: recommendedScore(item, idx, queryNorm, queryTokens),
+        }));
+        const buckets = new Map();
+        for (const entry of scored) {
+            let arr = buckets.get(entry.group);
+            if (!arr) {
+                arr = [];
+                buckets.set(entry.group, arr);
+            }
+            arr.push(entry);
+        }
+        const groups = [...buckets.values()];
+        for (const arr of groups)
+            arr.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+        if (groups.length <= 1)
+            return groups.length === 1 ? groups[0].map(e => e.item) : [];
+        // Fair multi-source round-robin ordered by each source's best match so no single
+        // fast network response monopolizes the top of the grid.
+        groups.sort((a, b) => (b[0].score - a[0].score) || (a[0].idx - b[0].idx));
+        const out = [];
+        let round = 0;
+        let added = true;
+        while (added) {
+            added = false;
+            for (const arr of groups) {
+                if (round < arr.length) {
+                    out.push(arr[round].item);
+                    added = true;
+                }
+            }
+            round++;
+        }
+        return out;
+    }
     if (order === 'newest') {
         return list.sort((a, b) => {
             const ta = a.created_at || 0;
             const tb = b.created_at || 0;
-            if (ta === 0 && tb === 0) return 0;
-            if (ta === 0) return 1;
-            if (tb === 0) return -1;
-            return tb - ta;
+            if (ta !== tb) {
+                if (ta === 0) return 1;
+                if (tb === 0) return -1;
+                return tb - ta;
+            }
+            const pa = (a.width || 0) * (a.height || 0);
+            const pb = (b.width || 0) * (b.height || 0);
+            if (pa !== pb) return pb - pa;
+            return String(a.id).localeCompare(String(b.id));
         });
     }
     if (order === 'resolution') {
         return list.sort((a, b) => {
             const pa = (a.width || 0) * (a.height || 0);
             const pb = (b.width || 0) * (b.height || 0);
-            if (pa === 0 && pb === 0) return 0;
-            if (pa === 0) return 1;
-            if (pb === 0) return -1;
-            return pb - pa;
+            if (pa !== pb) {
+                if (pa === 0) return 1;
+                if (pb === 0) return -1;
+                return pb - pa;
+            }
+            const ta = a.created_at || 0;
+            const tb = b.created_at || 0;
+            if (ta !== tb) return tb - ta;
+            return String(a.id).localeCompare(String(b.id));
         });
     }
     if (order === 'wide') {
         return list.sort((a, b) => {
-            const ra = a.width > 0 && a.height > 0 ? a.width / a.height : 0;
-            const rb = b.width > 0 && b.height > 0 ? b.width / b.height : 0;
+            const wa = a.width || 0;
+            const ha = a.height || 0;
+            const wb = b.width || 0;
+            const hb = b.height || 0;
+            const ra = wa > 0 && ha > 0 ? wa / ha : 0;
+            const rb = wb > 0 && hb > 0 ? wb / hb : 0;
             if (ra === 0 && rb === 0) return 0;
             if (ra === 0) return 1;
             if (rb === 0) return -1;
-            return rb - ra;
+            // Prioritize desktop-grade wide images (>=1280px wide) over tiny thin icons/banners.
+            const qa = wa >= 1280 ? 1 : 0;
+            const qb = wb >= 1280 ? 1 : 0;
+            if (qa !== qb) return qb - qa;
+            if (Math.abs(rb - ra) > 0.01) return rb - ra;
+            return (wb * hb) - (wa * ha);
         });
     }
     if (order === 'random') {

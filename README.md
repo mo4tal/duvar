@@ -19,7 +19,7 @@
 
 <br />
 
-[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-13-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
+[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-17-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
 
 </div>
 
@@ -51,6 +51,7 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
 - **Floating glass top-bar capsules:** Wraps top-bar items in subtle, ambient-tinted glass pills in both Light and Dark modes. Switch live between **Floating Capsule**, **Smart Capsule**, **Top Scrim**, and **Plain Ink** — plus **Subtle**, **Balanced**, or **Crisp** glass density.
 - **Works with or without User Themes:** Loads GNOME Shell CSS directly via `St.Theme.load_stylesheet`, and seamlessly cooperates when User Themes or Blur my Shell are active.
 - **10 curated palette characters & layered theming:** Styles GNOME Shell, GTK 3/4, optional Libadwaita (`@media (prefers-color-scheme: dark)`), **native Antigravity App live themes**, and optional Ghostty terminal themes (`integrations/`).
+- **Flicker-free, low-latency Dark/Light switching:** Synchronizes `gtk-theme` synchronously at `0 ms` with `color-scheme` (eliminating Dark→Light flashes in Electron/Antigravity, Qt, and GTK apps), pre-stages Direct Shell stylesheets, uses zero-disk-I/O mode-switch fast paths, schedules Shell updates at `PRIORITY_HIGH_IDLE`, and keeps vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` rows free of stray background boxes.
 - **Native Antigravity App OKLCH color engine:** Enable **Colors → Theme Antigravity App** (`palette-antigravity`) to live-sync `customThemeSeedsLight` and `customThemeSeedsDark` in `~/.gemini/config/config.json` with zero background daemon. A closed-loop contrast solver models Antigravity’s Onyx derived surfaces (`--sidebar`, `--card`, `--secondary`, `--muted-foreground`) across all **10 Duvar characters** (7,220 verified palettes in both Default and Strong contrast), writes atomically with `0600` permissions while preserving sibling config keys, and cleanly restores prior seeds when disabled.
 
 <br />
@@ -155,11 +156,12 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 13 Official Sources
+## 🌐 17 Official Sources
 
 Duvar connects exclusively to documented, official APIs and respects `Retry-After` cooldowns:
 
-- **Photography & General:** Wallhaven, Openverse, NASA Images, Bing Daily, Wikimedia Commons, Local Folder
+- **Photography & General *(keyless SFW-ready)*:** Wallhaven, Openverse, Lorem Picsum, iNaturalist, NASA Images, Bing Daily, Wikimedia Commons, Local Folder
+- **Curated SFW Illustration *(keyless)*:** Konachan (SFW), Safebooru
 - **Open-Access Museums:** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF)
 - **Illustration & AI *(off by default)*:** Civitai, Yande.re, AIBooru, NekosAPI
 
@@ -207,7 +209,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 | [**AGENTS.md**](AGENTS.md) | Complete codebase map, invariants & version contracts for developers & AI assistants |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Key-by-key translation guide showing exact screen, file & widget context |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Packaging, release verification & EGO store instructions (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | All 13 wallpaper provider API contracts & fail-closed safety policies |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | All 17 wallpaper provider API contracts & fail-closed safety policies |
 | [**CHANGELOG.md**](CHANGELOG.md) | Version history and release highlights |
 | [**integrations/**](integrations/) | Optional Antigravity CLI seed helper (`antigravity-sync.js`) & Ghostty terminal palette sync (`ghostty-sync.py` + systemd unit) |
 
@@ -215,7 +217,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 
 <div align="center">
 <sub>
-Duvar 0.9.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
+Duvar 0.10.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
 Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Designed and verified through an AI-assisted development (vibe coding) workflow · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

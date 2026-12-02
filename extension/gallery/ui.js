@@ -762,7 +762,7 @@ export function populateGallery(window, settings, extPath) {
                     (f.tags || []).some(tg => tg.toLowerCase().includes(q));
             })
             : rawItems.filter(item => policyAccepts(config.policy, item));
-        return sortWallpapers(base, config.gallery_order, randomSeed);
+        return sortWallpapers(base, config.gallery_order, randomSeed, config.query);
     };
 
     const updateAlertBar = () => {
@@ -992,26 +992,38 @@ export function populateGallery(window, settings, extPath) {
         fetchNextPages(false);
     });
 
+    const runSearchImmediate = () => {
+        if (searchTimer) {
+            GLib.Source.remove(searchTimer);
+            searchTimer = 0;
+        }
+        config.query = searchEntry.text.trim();
+        scheduleSave();
+        if (showingFavorites) renderExploreGrid(true);
+        else startFreshSearch();
+    };
     searchEntry.connect('search-changed', () => {
         if (searchTimer) GLib.Source.remove(searchTimer);
         searchTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 340, () => {
             searchTimer = 0;
-            config.query = searchEntry.text.trim();
-            scheduleSave();
-            if (showingFavorites) renderExploreGrid(true);
-            else startFreshSearch();
+            runSearchImmediate();
             return GLib.SOURCE_REMOVE;
         });
     });
+    searchEntry.connect('activate', runSearchImmediate);
     sortDrop.connect('notify::selected', () => {
         const entry = sortEntries[sortDrop.selected];
         if (!entry || config.gallery_order === entry[0]) return;
         config.gallery_order = entry[0];
-        if (entry[0] === 'random') randomSeed = Math.floor(Math.random() * 1e9) || 1;
+        if (entry[0] === 'random') {
+            randomSeed = Math.floor(Math.random() * 1e9) || 1;
+            engine.clearSearchCache();
+        }
         saveConfig(config);
         syncCompatAndSummaries();
-        // If Local folder is active, re-query so server/local sort applies across ALL files before slicing
-        if (!showingFavorites && config.local && rawItems.length > 0)
+        // Always re-query active providers so server-side sorting (relevance, date_added,
+        // favorites/resolution, ratios=landscape, random) fetches genuinely sorted pages.
+        if (!showingFavorites)
             startFreshSearch();
         else
             renderExploreGrid(true);

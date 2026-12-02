@@ -200,13 +200,13 @@
     "credits_title": "Inspiration und Ökosystem",
     "ack_title": "Entwicklungshinweis",
     "ack_body": "Entworfen und geprüft in einem KI-gestützten Entwicklungsworkflow (Vibe Coding)",
-    "whats_new_intro": "Duvar 0.9.0 bringt native OKLab-Farbintegration für die Antigravity App sowie Verbesserungen am allgemeinen Paletten-Algorithmus.",
-    "whats_new_1": "Live-Theming für Antigravity App: OKLCH-Flächen, Text, Akzente und Inline-Code für alle 10 Duvar-Charaktere",
-    "whats_new_2": "Geschlossener WCAG-AA/AAA-Kontrastlöser für Antigravity-Onyx-Ebenen (über 7.220 Paletten geprüft)",
-    "whats_new_3": "Sichere, umkehrbare Synchronisierung: atomare 0600-Schreibvorgänge, Erhalt aller übrigen Einstellungen und Wiederherstellung",
-    "whats_new_4": "Verbesserter OKLab-Analysator: perzeptuelle Luminanz-Histogramme, gamut-sichere Farbtonabbildung und AMOLED-Akzenterkennung",
-    "whats_new_5": "Besserer Kontrast für dunkle Blau-/Indigo-Akzentflächen (>= 3:1 auf Oberfläche) und begrenzte Kontrastschleifen",
-    "whats_new_6": "Optionales CLI-Werkzeug (integrations/antigravity-sync.js) und erweiterte automatische Tests"
+    "whats_new_intro": "Duvar 0.10.0 bringt flimmerfreie, flüssigere Hell/Dunkel-Übergänge, sauberes Libadwaita-Styling, eine überarbeitete Entdecken-Suche und 4 neue SFW-Quellen ohne API-Schlüssel.",
+    "whats_new_1": "Flimmerfreier Themenwechsel: gtk-theme wird sofort (0 ms) mit color-scheme synchronisiert und beseitigt Aufblitzen in Antigravity/Electron, Qt und GTK",
+    "whats_new_2": "Schnellere Übergangs-Pipeline: vorbereitete Direct-Shell-Stylesheets, Fast-Paths ohne Festplatten-I/O und PRIORITY_HIGH_IDLE-Planung",
+    "whats_new_3": "Originalgetreues Libadwaita: überflüssige graue Hintergrundbox hinter AdwSpinRow und AdwEntryRow entfernt",
+    "whats_new_4": "Überarbeitete Suche und Sortierung: Sortierwechsel fragen Server-APIs neu ab, Wallhaven nutzt Vollindex-Relevanz und Enter sucht sofort",
+    "whats_new_5": "Intelligentes Empfohlen-Ranking: kombiniert Suchrelevanz, HD/4K-Qualitätsbewertung und faires Round-Robin-Mischen mehrerer Quellen",
+    "whats_new_6": "4 neue schlüssellose SFW-Quellen (17 gesamt): Lorem Picsum, iNaturalist (v2), Konachan (SFW) und Safebooru"
   },
   "colors": {
     "group_theme_title": "Design aus Hintergrundbild",

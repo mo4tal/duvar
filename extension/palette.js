@@ -1089,9 +1089,9 @@ export function gtkCss(tokens, dark, gtk4, includeBase = true, allowAtRules = in
             'navigation-split-view .content-pane toolbarview > .top-bar:not(.raised)',
             'overlay-split-view > widget.content-pane > toolbarview > .top-bar:not(.raised)',
         ];
-        // libadwaita already knows which nodes to paint. In particular, the outer
-        // popover and dialog host must stay transparent for corners and shadows.
-        const fields = 'entry:not(:disabled), spinbutton:not(:disabled), searchentry:not(:disabled)';
+        // Libadwaita natively styles entries, AdwSpinRow, AdwEntryRow, popovers, and dialogs
+        // from the semantic :root tokens above. Never paint opaque backgrounds onto spinbutton
+        // or entry nodes, which would create stray gray rectangles inside AdwSpinRow/AdwEntryRow.
         return defineColors +
             `:root {\n${vars}\n--dim-opacity: 76%; --headerbar-backdrop-color: ${headerBackdrop}; --sidebar-backdrop-color: ${sidebarBackdrop};\n` +
             `--secondary-sidebar-backdrop-color: ${secSidebarBackdrop};\n` +
@@ -1104,7 +1104,6 @@ export function gtkCss(tokens, dark, gtk4, includeBase = true, allowAtRules = in
             windowEdge +
             `${contentBar.join(', ')} { background-color: var(--headerbar-bg-color); }\n` +
             `${contentBar.map(selector => `${selector}:backdrop`).join(', ')} { background-color: var(--headerbar-backdrop-color); }\n` +
-            `${fields} { background-color: ${control}; color: ${text}; }\n` +
             `entry > text > placeholder, searchentry > text > placeholder { color: ${secondary}; }\n` +
             `entry:focus-visible, button:focus-visible, row:focus-visible { outline-color: ${focus}; }\n` +
             `.navigation-sidebar > row:selected:not(:disabled), .navigation-sidebar > child:selected:not(:disabled) { background-color: ${selected}; }\n` +

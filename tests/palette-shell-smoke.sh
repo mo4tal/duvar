@@ -151,7 +151,8 @@ if [[ -n ${DUVAR_STORE_ZIP:-} ]]; then
     wait_for "'status:active_shell_gtk'" status
     test "$(theme)" = "$old_theme"
     ! gnome-extensions list --enabled | grep -Fx "$user"
-    test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-b.css" || test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-a.css"
+    test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-b-light.css" || test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-a-light.css"
+    test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-b-dark.css" || test -s "$XDG_DATA_HOME/themes/duvar-shell-direct-a-dark.css"
     gnome-extensions enable "$user"
     wait_for "'Duvar-Live-light'" theme
     test ! -e "$XDG_CONFIG_HOME/gtk-4.0/duvar-palette.css"
@@ -189,6 +190,7 @@ JSON
     echo 'PASS: unified pure-GJS ZIP uses manual User Themes, clean defaults, wallpaper following, live Antigravity sync/restore and full 5-tab native-free preferences'
     exit 0
 fi
+gnome-extensions enable "$user"
 set_duvar palette-gtk true
 set_duvar palette-adwaita true
 gsettings set org.gnome.desktop.interface gtk-theme rewaita-guard-dark

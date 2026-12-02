@@ -200,13 +200,13 @@
     "credits_title": "Inspiração e ecossistema",
     "ack_title": "Nota de desenvolvimento",
     "ack_body": "Projetado e validado com fluxo de desenvolvimento assistido por IA (vibe coding)",
-    "whats_new_intro": "Duvar 0.9.0 traz integração nativa do motor OKLab para o Antigravity App e melhorias no algoritmo geral de paletas.",
-    "whats_new_1": "Tema ao vivo para o Antigravity App: fundo, texto, destaque e código em linha em OKLCH para todos os 10 caracteres do Duvar",
-    "whats_new_2": "Solucionador de contraste WCAG AA/AAA ajustado às superfícies Onyx do Antigravity (7.220 paletas verificadas)",
-    "whats_new_3": "Sincronização segura e reversível: gravação atômica 0600 preservando demais configurações e restaurando sementes anteriores",
-    "whats_new_4": "Motor OKLab aprimorado: histogramas perceptuais de luminância, matiz sem recorte de gama e detecção de destaques AMOLED",
-    "whats_new_5": "Contraste aprimorado para botões azul/índigo no modo escuro (>= 3:1 sobre a superfície) e laços limitados",
-    "whats_new_6": "Utilitário CLI opcional (integrations/antigravity-sync.js) e testes automatizados expandidos"
+    "whats_new_intro": "O Duvar 0.10.0 traz transições claro/escuro mais fluidas e sem cintilação, visual Libadwaita mais limpo, busca e ordenação renovadas em Explorar e 4 novas fontes SFW sem chave de API.",
+    "whats_new_1": "Troca de tema sem cintilação: gtk-theme sincroniza em 0 ms com color-scheme, eliminando flashes no Antigravity/Electron, Qt e GTK",
+    "whats_new_2": "Pipeline de transição mais rápido: folhas Direct Shell pré-geradas, caminhos rápidos sem E/S de disco e agendamento PRIORITY_HIGH_IDLE",
+    "whats_new_3": "Fidelidade Libadwaita: removida a caixa cinza opaca extra atrás de AdwSpinRow e AdwEntryRow",
+    "whats_new_4": "Busca e ordenação reformuladas: mudar a ordem consulta novamente as APIs no servidor, Wallhaven usa relevância no índice completo e Enter busca na hora",
+    "whats_new_5": "Classificação Recomendada inteligente: combina relevância da busca, bônus HD/4K e intercalação justa entre múltiplas fontes",
+    "whats_new_6": "4 novas fontes SFW sem chave API (17 no total): Lorem Picsum, iNaturalist (v2), Konachan (SFW) e Safebooru"
   },
   "colors": {
     "group_theme_title": "Tema a partir do papel de parede",

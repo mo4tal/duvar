@@ -1,11 +1,11 @@
 {
   "uuid": "duvar@mo4tal.github.io",
   "name": "Duvar",
-  "description": "Multi-source wallpaper gallery (13 sources, Pro Lightbox, 200 topics) and adaptive OKLab color engine with floating glass top-panel capsules for GNOME Shell. Pure GJS, zero binaries, 10 built-in languages.",
+  "description": "Multi-source wallpaper gallery (17 sources, Pro Lightbox, 200 topics) and adaptive OKLab color engine with floating glass top-panel capsules for GNOME Shell. Pure GJS, zero binaries, 10 built-in languages.",
   "url": "https://github.com/mo4tal/duvar",
   "shell-version": [
     "51"
   ],
-  "version-name": "0.9.0",
+  "version-name": "0.10.0",
   "settings-schema": "org.gnome.shell.extensions.duvar"
 }

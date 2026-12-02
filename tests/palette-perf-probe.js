@@ -71,7 +71,7 @@ export function samplePerformance(base, name) {
         stage.queue_redraw();
     });
     stage.queue_redraw();
-    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2200, () => {
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2800, () => {
         stage.disconnect(paintId);
         a11y.disconnect(contrastId);
         GLib.file_set_contents = originalWrite;
