@@ -27,6 +27,10 @@ export function originalsCacheDir() {
     return GLib.build_filenamev([cacheDir(), 'originals']);
 }
 
+export function searchCacheDir() {
+    return GLib.build_filenamev([cacheDir(), 'search-cache']);
+}
+
 export function localIndexPath() {
     return GLib.build_filenamev([cacheDir(), 'local-index.json']);
 }
@@ -446,11 +450,12 @@ export async function clearThumbnailCacheAsync() {
     let removed = 0;
     const sens = loadSensitiveSet();
     let sensChanged = false;
-    const [thumbs, originals] = await Promise.all([
+    const [thumbs, originals, searches] = await Promise.all([
         walkFilesAsync(thumbsCacheDir()),
         walkFilesAsync(originalsCacheDir()),
+        walkFilesAsync(searchCacheDir()),
     ]);
-    for (const f of [...thumbs, ...originals]) {
+    for (const f of [...thumbs, ...originals, ...searches]) {
         if (await deleteFileAsync(f.path)) {
             removed++;
             if (sens.delete(f.path)) sensChanged = true;

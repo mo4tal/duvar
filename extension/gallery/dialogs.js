@@ -337,29 +337,23 @@ export function openSourcesDialog(parent, state) {
         title: t('sources.reddit_custom_title'),
         description: t('sources.reddit_custom_desc'),
     });
-    const addSubRow = new Adw.ActionRow({
+    const subEntryRow = new Adw.EntryRow({
         title: t('sources.custom_reddit_add_title'),
-        subtitle: t('sources.custom_reddit_add_desc'),
     });
-    addSubRow.add_prefix(new Gtk.Image({icon_name: 'list-add-symbolic'}));
-    const addSubBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6, valign: Gtk.Align.CENTER});
-    const subEntry = new Gtk.Entry({
-        placeholder_text: 'r/wallpaper',
-        width_chars: 16,
-    });
+    subEntryRow.add_prefix(new Gtk.Image({icon_name: 'list-add-symbolic'}));
     const subNsfwToggle = new Gtk.ToggleButton({
         label: 'NSFW',
+        valign: Gtk.Align.CENTER,
         tooltip_text: t('sources.custom_reddit_nsfw_tip'),
     });
     const subAddBtn = new Gtk.Button({
         label: t('sources.custom_reddit_add_btn'),
+        valign: Gtk.Align.CENTER,
         css_classes: ['suggested-action'],
     });
-    addSubBox.append(subEntry);
-    addSubBox.append(subNsfwToggle);
-    addSubBox.append(subAddBtn);
-    addSubRow.add_suffix(addSubBox);
-    redditManageGroup.add(addSubRow);
+    subEntryRow.add_suffix(subNsfwToggle);
+    subEntryRow.add_suffix(subAddBtn);
+    redditManageGroup.add(subEntryRow);
 
     // Optional Reddit Account OAuth2 Expander (GNOME Keyring only)
     const oauthExp = new Adw.ExpanderRow({
@@ -522,7 +516,7 @@ export function openSourcesDialog(parent, state) {
     }
 
     const handleAddCustomSub = () => {
-        const sub = normalizeSubredditName(subEntry.text);
+        const sub = normalizeSubredditName(subEntryRow.text);
         if (!sub) {
             state.toast(t('sources.custom_reddit_invalid'));
             return;
@@ -542,14 +536,14 @@ export function openSourcesDialog(parent, state) {
             const grpKey = entry.nsfw ? 'reddit_nsfw' : 'reddit_sfw';
             const grp = groupByKey.get(grpKey);
             if (grp) addSourceRow(grp, grpKey, src, entry);
-            subEntry.text = '';
+            subEntryRow.text = '';
             dialog.title = `${t('settings.sources_row')} (${allSources(config).length})`;
             state.toast(t('sources.custom_reddit_added', {sub: `r/${sub}`}));
             state.onConfigChanged(true);
         }
     };
     subAddBtn.connect('clicked', handleAddCustomSub);
-    subEntry.connect('activate', handleAddCustomSub);
+    subEntryRow.connect('entry-activated', handleAddCustomSub);
 
     const applyFilter = () => {
         const q = searchEntry.text.trim().toLowerCase();

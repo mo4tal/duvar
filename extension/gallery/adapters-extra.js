@@ -248,13 +248,16 @@ export function parseArtStationItem(src, v) {
     if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
     const small = String(v?.small_square_cover_url ?? v?.smaller_square_cover_url ?? '');
     if (!small) throw new Error('Kapak görseli eksik');
-    const large = small.replace(/\/small(?:er)?_square\//, '/large/');
+    // ArtStation cover URLs with a 14-digit timestamp segment (e.g. /20261201090347/small_square/)
+    // return HTTP 403 at /<ts>/large/ unless the timestamp prefix is stripped before /large/.
+    const large = small.replace(/\/(?:\d{14}\/)?small(?:er)?_square\//, '/large/');
+    const medium = small.replace(/\/(?:\d{14}\/)?small(?:er)?_square\//, '/medium/');
     validateHttps(large);
     validateHttps(small);
     return makeItem(src.id, `artstation:${id}`, {
         title: String(v?.title ?? `ArtStation · ${id}`).trim(),
         thumbnail: small,
-        preview_url: large,
+        preview_url: medium.startsWith('https://') ? medium : large,
         image: large,
         landing: String(v?.url ?? `https://www.artstation.com/artwork/${v?.hash_id ?? ''}`),
         rating: Rating.SAFE,
@@ -655,11 +658,16 @@ export function parseRedditPost(src, post) {
     if (!id) throw new Error('Geçersiz kimlik');
 
     let image = '';
+    let previewUrl = '';
     let thumb = '';
     let width = 0;
     let height = 0;
 
     const rawUrl = String(post.url_overridden_by_dest || post.url || '').trim().replace(/&amp;/g, '&');
+    // Skip dead/video-only hosts immediately
+    if (/^https?:\/\/(?:v\.redd\.it|(?:www\.)?(?:gfycat|redgifs)\.com)\//i.test(rawUrl))
+        throw new Error('Video veya geçersiz barındırıcı');
+
     if (isImageHttps(rawUrl)) {
         image = rawUrl;
     } else if (post.is_gallery && post.media_metadata && typeof post.media_metadata === 'object') {
@@ -674,11 +682,15 @@ export function parseRedditPost(src, post) {
             const cand = meta?.s?.u ? String(meta.s.u).replace(/&amp;/g, '&') : `https://i.redd.it/${mid}.${ext}`;
             if (cand.startsWith('https://')) {
                 image = cand.includes('preview.redd.it') ? `https://i.redd.it/${mid}.${ext}` : cand;
+                if (cand.includes('preview.redd.it'))
+                    previewUrl = cand;
                 width = parseDimension(meta?.s?.x);
                 height = parseDimension(meta?.s?.y);
                 if (Array.isArray(meta.p) && meta.p.length > 0) {
                     const pick = meta.p.find(p => (p.x || 0) >= 320 && (p.x || 0) <= 640) || meta.p[meta.p.length - 1];
                     if (pick?.u) thumb = String(pick.u).replace(/&amp;/g, '&');
+                    const hi = meta.p[meta.p.length - 1];
+                    if (!previewUrl && hi?.u) previewUrl = String(hi.u).replace(/&amp;/g, '&');
                 }
                 break;
             }
@@ -692,17 +704,32 @@ export function parseRedditPost(src, post) {
     if (prevImg?.source) {
         if (!width) width = parseDimension(prevImg.source.width);
         if (!height) height = parseDimension(prevImg.source.height);
-    }
-    if (!thumb && Array.isArray(prevImg?.resolutions) && prevImg.resolutions.length > 0) {
-        const pick = prevImg.resolutions.find(r => (r.width || 0) >= 320 && (r.width || 0) <= 640) ||
-            prevImg.resolutions[prevImg.resolutions.length - 1];
-        if (pick?.url) {
-            const u = String(pick.url).replace(/&amp;/g, '&');
-            if (u.startsWith('https://')) thumb = u;
+        if (!previewUrl && prevImg.source.url) {
+            const u = String(prevImg.source.url).replace(/&amp;/g, '&');
+            if (u.startsWith('https://')) previewUrl = u;
         }
     }
-    if (!thumb) thumb = image;
+    if (Array.isArray(prevImg?.resolutions) && prevImg.resolutions.length > 0) {
+        if (!thumb) {
+            const pick = prevImg.resolutions.find(r => (r.width || 0) >= 320 && (r.width || 0) <= 640) ||
+                prevImg.resolutions[prevImg.resolutions.length - 1];
+            if (pick?.url) {
+                const u = String(pick.url).replace(/&amp;/g, '&');
+                if (u.startsWith('https://')) thumb = u;
+            }
+        }
+        if (!previewUrl) {
+            const hi = prevImg.resolutions[prevImg.resolutions.length - 1];
+            if (hi?.url) {
+                const u = String(hi.url).replace(/&amp;/g, '&');
+                if (u.startsWith('https://')) previewUrl = u;
+            }
+        }
+    }
+    if (!previewUrl) previewUrl = image;
+    if (!thumb) thumb = previewUrl;
     validateHttps(thumb);
+    validateHttps(previewUrl);
 
     const title = stripHtml(String(post.title ?? '')).trim() || `r/${src.params.subreddit} · ${id}`;
     if (!width || !height) {
@@ -725,7 +752,7 @@ export function parseRedditPost(src, post) {
     const item = makeItem(src.id, `reddit:${src.params.subreddit.toLowerCase()}:${id}`, {
         title,
         thumbnail: thumb,
-        preview_url: image,
+        preview_url: previewUrl,
         image,
         landing,
         rating: isAdult ? Rating.ADULT : Rating.SAFE,
@@ -1419,11 +1446,24 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
                 data = await engine.fetchJson(url, cancellable);
                 break;
             } catch (err) {
-                if (attempt < 2 && String(err?.message || '').includes('422') && !cancellable?.is_cancelled()) {
-                    await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200 * (attempt + 1), () => {
-                        resolve();
-                        return GLib.SOURCE_REMOVE;
-                    }));
+                const msg = String(err?.message || '');
+                if (attempt < 2 && (msg.includes('422') || msg.includes('429')) && !cancellable?.is_cancelled()) {
+                    // Gently widen the shared Arctic Shift pacing window so parallel lanes don't cascade 422s
+                    engine.bumpHostBackoff?.('arctic-shift.photon-reddit.com', 1800 * (attempt + 1));
+                    await new Promise((resolve, reject) => {
+                        let cid = 0;
+                        const tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1600 * (attempt + 1), () => {
+                            if (cid && cancellable) cancellable.disconnect(cid);
+                            resolve();
+                            return GLib.SOURCE_REMOVE;
+                        });
+                        if (cancellable) {
+                            cid = cancellable.connect(() => {
+                                GLib.Source.remove(tid);
+                                reject(new Error('İptal edildi'));
+                            });
+                        }
+                    });
                     continue;
                 }
                 throw err;

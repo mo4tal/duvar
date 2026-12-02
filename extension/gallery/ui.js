@@ -223,6 +223,7 @@ export function populateGallery(window, settings, extPath) {
 
     let destroyed = false;
     let searchCancel = null;
+    let prefetchCancel = null;
     let saveTimer = 0;
     let searchTimer = 0;
     let tagFilterTimer = 0;
@@ -591,6 +592,16 @@ export function populateGallery(window, settings, extPath) {
         });
         ov.set_child(pic);
 
+        const failedIcon = new Gtk.Image({
+            icon_name: 'image-missing-symbolic',
+            pixel_size: 28,
+            halign: Gtk.Align.CENTER,
+            valign: Gtk.Align.CENTER,
+            visible: false,
+            css_classes: ['dim-label'],
+        });
+        ov.add_overlay(failedIcon);
+
         const badge = new Gtk.Label({
             halign: Gtk.Align.START,
             valign: Gtk.Align.START,
@@ -652,7 +663,7 @@ export function populateGallery(window, settings, extPath) {
         card.append(btnBar);
         listItem.set_child(card);
 
-        listItem._refs = {pic, badge, ownedBadge, fav, titleLbl, subLbl, lightBtn, darkBtn, cancel: null, item: null, syncingFav: false};
+        listItem._refs = {pic, failedIcon, badge, ownedBadge, fav, titleLbl, subLbl, lightBtn, darkBtn, cancel: null, item: null, syncingFav: false};
 
         fav.connect('toggled', () => {
             const refs = listItem._refs;
@@ -696,11 +707,13 @@ export function populateGallery(window, settings, extPath) {
                 paintQueue.length = 0;
                 return GLib.SOURCE_REMOVE;
             }
-            // Frame-budgeted reveal: paint at most 2 textures per idle tick so scrolling stays 60fps
+            // Frame-budgeted reveal: paint up to 4 textures per idle tick when settled (2 while scrolling)
+            const budget = isUserScrolling ? 2 : 4;
             let painted = 0;
-            while (paintQueue.length > 0 && painted < 2) {
+            while (paintQueue.length > 0 && painted < budget) {
                 const job = paintQueue.shift();
                 if (job.refs.item?.id === job.itemId) {
+                    job.refs.failedIcon.visible = false;
                     job.refs.pic.set_paintable(job.tex);
                     job.refs.pic.remove_css_class('duvar-img-loading');
                     painted++;
@@ -717,8 +730,15 @@ export function populateGallery(window, settings, extPath) {
         if (destroyed || !item || refs.item?.id !== item.id) return;
         const cached = engine.getCachedTexture(item.id);
         if (cached) {
+            refs.failedIcon.visible = false;
             refs.pic.set_paintable(cached);
             refs.pic.remove_css_class('duvar-img-loading');
+            return;
+        }
+        if (engine.isDeadThumb(item.id)) {
+            refs.pic.set_paintable(null);
+            refs.pic.remove_css_class('duvar-img-loading');
+            refs.failedIcon.visible = true;
             return;
         }
         if (refs.cancel) {
@@ -732,7 +752,33 @@ export function populateGallery(window, settings, extPath) {
             if (!item.local && item._ownedLocal && refs.ownedBadge)
                 refs.ownedBadge.visible = true;
             schedulePaint(refs, item.id, tex);
-        }).catch(() => {});
+        }).catch(() => {
+            if (destroyed || cancel.is_cancelled() || refs.item?.id !== item.id) return;
+            refs.pic.remove_css_class('duvar-img-loading');
+            refs.failedIcon.visible = true;
+        });
+    };
+
+    const prefetchBelowViewport = () => {
+        if (destroyed || isUserScrolling) return;
+        if (prefetchCancel) {
+            prefetchCancel.cancel();
+            prefetchCancel = null;
+        }
+        const n = exploreStore.get_n_items();
+        if (n === 0) return;
+        const adj = exploreScroll.get_vadjustment();
+        const totalH = Math.max(1, adj.upper);
+        const visibleEndFrac = Math.min(1, (adj.value + adj.page_size) / totalH);
+        const approxStart = Math.min(n - 1, Math.floor(visibleEndFrac * n));
+        const cancel = prefetchCancel = new Gio.Cancellable();
+        let queued = 0;
+        for (let i = approxStart; i < n && queued < 8; i++) {
+            const it = exploreStore.get_item(i)?.item;
+            if (!it || engine.getCachedTexture(it.id) || engine.isDeadThumb(it.id)) continue;
+            queued++;
+            engine.loadThumbnail(it, cancel).catch(() => {});
+        }
     };
 
     const flushDeferredThumbBinds = () => {
@@ -785,10 +831,15 @@ export function populateGallery(window, settings, extPath) {
         refs.syncingFav = false;
 
         refs.pic.add_css_class('duvar-card-img');
+        refs.failedIcon.visible = false;
         const cached = engine.getCachedTexture(item.id);
         if (cached) {
             refs.pic.set_paintable(cached);
             refs.pic.remove_css_class('duvar-img-loading');
+        } else if (engine.isDeadThumb(item.id)) {
+            refs.pic.set_paintable(null);
+            refs.pic.remove_css_class('duvar-img-loading');
+            refs.failedIcon.visible = true;
         } else {
             refs.pic.add_css_class('duvar-img-loading');
             refs.pic.set_paintable(null);
@@ -926,11 +977,21 @@ export function populateGallery(window, settings, extPath) {
         }
         if (providerErrors.size > 0) {
             const entries = [...providerErrors.entries()];
-            const head = entries
+            const anyLoading = [...cursors.values()].some(c => c.loading);
+            const hasResults = exploreStore.get_n_items() > 0;
+            const isTransient = msg => /\b(?:422|429)\b|Hız sınırı/i.test(String(msg || ''));
+            // While other sources are streaming cleanly, never flash noisy transient 422/429 alerts
+            const realEntries = hasResults ? entries.filter(([, m]) => !isTransient(m)) : entries;
+            if (realEntries.length === 0 && (anyLoading || hasResults)) {
+                alertBar.visible = false;
+                return;
+            }
+            const shown = realEntries.length > 0 ? realEntries : entries;
+            const head = shown
                 .slice(0, 2)
                 .map(([src, msg]) => `${src}: ${msg}`)
                 .join(' · ');
-            alertLabel.label = entries.length > 2 ? `${head} (+${entries.length - 2})` : head;
+            alertLabel.label = shown.length > 2 ? `${head} (+${shown.length - 2})` : head;
             const localMissing = providerErrors.has('Yerel') && !config.local_directory;
             alertActionBtn.label = localMissing ? t('settings.pick_folder') : t('common.retry');
             alertActionHandler = localMissing
@@ -1064,8 +1125,8 @@ export function populateGallery(window, settings, extPath) {
 
     const scheduleBatchFlush = () => {
         if (batchFlushTimer || destroyed) return;
-        // First screen populates quickly (60ms); subsequent batches coalesce every 340ms to prevent UI storms
-        const delayMs = exploreStore.get_n_items() === 0 ? 60 : 340;
+        // First screen populates almost instantaneously (35ms); subsequent batches coalesce every 240ms
+        const delayMs = exploreStore.get_n_items() === 0 ? 35 : 240;
         batchFlushTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, delayMs, () => {
             batchFlushTimer = 0;
             flushPendingBatches();
@@ -1073,7 +1134,7 @@ export function populateGallery(window, settings, extPath) {
         });
     };
 
-    const MAX_CONCURRENT_SEARCHES = 6;
+    const MAX_CONCURRENT_SEARCHES = 12;
     const fetchNextPages = (retryFailed = false) => {
         if (showingFavorites || destroyed) return;
         const sources = enabledSources(config);
@@ -1083,16 +1144,9 @@ export function populateGallery(window, settings, extPath) {
         }
         const cancel = searchCancel;
         const hasQuery = config.query.trim().length > 0;
-        // Prioritize search-capable sources when a query is typed, and live sources before static repos
-        const orderedSources = sources.slice().sort((a, b) => {
-            if (hasQuery && Boolean(a.search) !== Boolean(b.search))
-                return a.search ? -1 : 1;
-            if (Boolean(a.curatedStatic) !== Boolean(b.curatedStatic))
-                return a.curatedStatic ? 1 : -1;
-            return 0;
-        });
+        const hasKey = Boolean(state.wallhavenKey && state.wallhavenKey.trim());
         const pending = [];
-        for (const src of orderedSources) {
+        for (const src of sources) {
             let cur = cursors.get(src.id);
             if (!cur) {
                 cur = {page: 0, loading: false, exhausted: false, failed: false};
@@ -1100,19 +1154,50 @@ export function populateGallery(window, settings, extPath) {
             }
             if (cur.loading || cur.exhausted) continue;
             if (cur.failed && !retryFailed) continue;
+            const nextPage = cur.page + 1;
+            const bucket = engine.sourceHostBucket(src);
+            const warm = engine.hasWarmSearchCache(src.id, config, nextPage, hasKey);
             cur.loading = true;
             cur.failed = false;
             providerErrors.delete(src.id);
-            pending.push({src, cur, nextPage: cur.page + 1});
+            pending.push({src, cur, nextPage, bucket, warm});
         }
         if (pending.length === 0) return;
 
+        // Priority order: warm RAM/disk cache hits first (<10ms instant fill), then search-capable
+        // when querying, then fast unthrottled CDNs ahead of serial throttled hosts (Arctic Shift/DA).
+        pending.sort((a, b) => {
+            if (a.warm !== b.warm) return a.warm ? -1 : 1;
+            if (hasQuery && Boolean(a.src.search) !== Boolean(b.src.search))
+                return a.src.search ? -1 : 1;
+            if (a.bucket.throttled !== b.bucket.throttled)
+                return a.bucket.throttled ? 1 : -1;
+            if (Boolean(a.src.curatedStatic) !== Boolean(b.src.curatedStatic))
+                return a.src.curatedStatic ? 1 : -1;
+            return 0;
+        });
+
         let activeWorkers = 0;
+        const hostActive = new Map();
+        const pickNextIndex = () => {
+            for (let i = 0; i < pending.length; i++) {
+                const task = pending[i];
+                if (task.warm) return i;
+                const inHost = hostActive.get(task.bucket.host) || 0;
+                if (inHost < task.bucket.maxActive) return i;
+            }
+            return -1;
+        };
         const pump = () => {
             while (!destroyed && cancel === searchCancel && !cancel.is_cancelled() &&
                 activeWorkers < MAX_CONCURRENT_SEARCHES && pending.length > 0) {
-                const {src, cur, nextPage} = pending.shift();
+                const idx = pickNextIndex();
+                if (idx < 0) break;
+                const [task] = pending.splice(idx, 1);
+                const {src, cur, nextPage, bucket, warm} = task;
                 activeWorkers++;
+                if (!warm)
+                    hostActive.set(bucket.host, (hostActive.get(bucket.host) || 0) + 1);
                 config._randomSeed = randomSeed;
                 engine.search(src.id, config, nextPage, state.wallhavenKey, cancel).then(batch => {
                     if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
@@ -1148,6 +1233,11 @@ export function populateGallery(window, settings, extPath) {
                     updateFooterOnly(exploreStore.get_n_items());
                 }).finally(() => {
                     activeWorkers--;
+                    if (!warm) {
+                        const rem = (hostActive.get(bucket.host) || 1) - 1;
+                        if (rem <= 0) hostActive.delete(bucket.host);
+                        else hostActive.set(bucket.host, rem);
+                    }
                     pump();
                 });
             }
@@ -1158,6 +1248,7 @@ export function populateGallery(window, settings, extPath) {
 
     const startFreshSearch = () => {
         if (searchCancel) searchCancel.cancel();
+        if (prefetchCancel) { prefetchCancel.cancel(); prefetchCancel = null; }
         if (batchFlushTimer) {
             GLib.Source.remove(batchFlushTimer);
             batchFlushTimer = 0;
@@ -1216,12 +1307,14 @@ export function populateGallery(window, settings, extPath) {
         // Pause heavy background thumbnail encodes & defer offscreen binds during active flick-scrolling
         isUserScrolling = true;
         engine.setScrolling(true);
+        if (prefetchCancel) { prefetchCancel.cancel(); prefetchCancel = null; }
         if (scrollIdleTimer) GLib.Source.remove(scrollIdleTimer);
-        scrollIdleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 130, () => {
+        scrollIdleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 75, () => {
             scrollIdleTimer = 0;
             isUserScrolling = false;
             engine.setScrolling(false);
             flushDeferredThumbBinds();
+            prefetchBelowViewport();
             return GLib.SOURCE_REMOVE;
         });
 
@@ -2163,6 +2256,7 @@ export function populateGallery(window, settings, extPath) {
         paintQueue.length = 0;
         deferredThumbBinds.clear();
         if (searchCancel) { searchCancel.cancel(); searchCancel = null; }
+        if (prefetchCancel) { prefetchCancel.cancel(); prefetchCancel = null; }
         if (dlThumbCancel) { dlThumbCancel.cancel(); dlThumbCancel = null; }
         for (const cancel of activeDownloads.values()) cancel.cancel();
         activeDownloads.clear();

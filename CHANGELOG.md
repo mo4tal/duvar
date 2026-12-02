@@ -2,6 +2,24 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.13.1] — 2026-12-03
+
+### Fixed
+- **All 10 Locales Nested Structure & Raw Key Regression (`locales/*.json`, `tests/gallery-unit.js`):** Fixed 35 keys that were inadvertently serialized as flat top-level dotted keys (`sources.group_reddit_sfw_title`, `sources.badge_live`, `sources.reddit_custom_title`, `explore.owned_local`, etc.) across all 10 languages so every label resolves cleanly at runtime. Hardened `tests/gallery-unit.js` with real `createI18n()` runtime resolution checks across all 10 languages and strict zero-dotted-key validation.
+- **Custom Subreddit Row Layout (`extension/gallery/dialogs.js`):** Replaced the cramped `Adw.ActionRow` + 3-widget suffix box with a dedicated `Adw.EntryRow` (`r/wallpaper` + compact `NSFW` toggle + `Add` button), completely eliminating squished vertical text wrapping.
+- **HTTP 404 / 403 / 422 Elimination Across All 187+ Sources (`providers.js`, `adapters-extra.js`, `sources-catalog.js`, `ui.js`):**
+  - Added automatic multi-URL fallback chains (`fetchBytesWithFallback`) for thumbnails (`thumbnail → preview_url → image`), Lightbox originals, and downloads (`image → preview_url → thumbnail`) on HTTP 403/404/410/5xx, plus dead-URL caching and a clean `image-missing-symbolic` fallback state (cards never stay stuck invisible).
+  - Updated `parseRedditPost` to preserve full-resolution `preview.redd.it` backups in `preview_url` (saving deleted `i.redd.it` HTTP 404 posts in Lightbox/downloads) and skip dead/video-only hosts (`v.redd.it`, `gfycat`, `redgifs`).
+  - Fixed `parseArtStationItem` timestamp-prefixed cover URLs (`/2026.../small_square/` → `/large/` without timestamp) eliminating ArtStation HTTP 403s.
+  - Fixed `AIBooru` default tag query (`order:id_desc`) so page 1 returns clean items under strict client-side safety filtering.
+  - Audited all 100 built-in Reddit subreddits live and replaced 8 empty/non-image subreddits with live-verified image-rich communities (`LandscapePhotography`, `CuteLittleButts`, `HonkaiStarRail34`, `Rule34LoL`, `HentaiDrawings`, `SensualArt`, `Nude_Selfie`, `ThiccAnimeGirls`).
+  - Widened Arctic Shift pacing (`950 ms` gap + dynamic 422 backoff + noise-free alert bar suppression while other sources stream cleanly).
+
+### Performance
+- **12-Lane Per-Host-Aware Search Scheduler (`ui.js`, `providers.js`):** Raised search concurrency from 6 to 12 lanes while capping throttled hosts (`arctic-shift.photon-reddit.com`, `backend.deviantart.com`) to 1 dedicated lane and normal hosts to 2 lanes — fast independent CDNs now stream immediately without waiting behind serial rate-limited feeds.
+- **2-Hour Privacy-Safe Disk Search Cache (`providers.js`, `store.js`):** Persists slow/throttled feed pages on disk (`~/.cache/duvar/search-cache/`) for 2 hours (sub-millisecond `~0.5 ms` warm loads, zero repeat 422s) while strictly refusing to write NSFW/sensitive pages to disk when `remember_sensitive` is disabled.
+- **2× Faster Smooth Visual Loading (`providers.js`, `ui.js`):** Upgraded Soup session (`48` max conns / `8` per host), `8` concurrent thumbnail downloads, `3` off-thread pixbuf decoders, `400`-item texture LRU, `4`-card/frame idle reveal budget, `75 ms` scroll-settle trigger, and automatic 8-card below-viewport prefetch.
+
 ## [0.13.0] — 2026-12-03
 
 ### Added

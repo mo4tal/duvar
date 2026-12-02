@@ -25,13 +25,13 @@ import {
     parseWallhaven, validateHttpsUrl,
 } from '../extension/gallery/providers.js';
 import {restoreTrashedFile, trashFile} from '../extension/gallery/store.js';
-import {SUPPORTED_LANGUAGES} from '../extension/i18n.js';
+import {createI18n, SUPPORTED_LANGUAGES} from '../extension/i18n.js';
 
 function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.13.0', `Expected APP_VERSION 0.13.0, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.13.1', `Expected APP_VERSION 0.13.1, got ${APP_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
 const gen = allTopics(false);
@@ -259,9 +259,32 @@ assert(pxItem.id.startsWith('peapix:') && pxItem.image.endsWith('_1920.jpg'), 'P
 
 const asItem = parseArtStationItem(SOURCE_BY_KEY.get('artstation_trending'), {
     id: 123, hash_id: 'abc', title: 'Cyber City', hide_as_adult: false,
-    small_square_cover_url: 'https://cdnb.artstation.com/p/a/small_square/test.jpg', user: {full_name: 'Artist'},
+    small_square_cover_url: 'https://cdnb.artstation.com/p/a/20261201090347/small_square/test.jpg', user: {full_name: 'Artist'},
 });
-assert(asItem.image.includes('/large/'), 'ArtStation parser upgrades cover to large');
+assert(asItem.image === 'https://cdnb.artstation.com/p/a/large/test.jpg' && asItem.preview_url === 'https://cdnb.artstation.com/p/a/medium/test.jpg', 'ArtStation parser strips timestamp prefix before /large/ and /medium/');
+
+const rdBackup = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpapers'), {
+    id: 'abc99',
+    title: 'Mountain [3840x2160]',
+    url_overridden_by_dest: 'https://i.redd.it/deleted404.jpg',
+    preview: {
+        images: [{
+            source: {url: 'https://preview.redd.it/deleted404.jpg?auto=webp&amp;s=123', width: 3840, height: 2160},
+            resolutions: [{url: 'https://preview.redd.it/deleted404.jpg?width=640&amp;s=123', width: 640, height: 360}],
+        }],
+    },
+    created_utc: 1710000000,
+});
+assert(rdBackup.preview_url.startsWith('https://preview.redd.it/deleted404.jpg?auto=webp&s=123') && rdBackup.thumbnail.includes('width=640'), 'Reddit parser preserves full-res preview.redd.it backup for 404 resilience');
+
+const aiTags = buildBooruTags('AIBooru', {...defaultConfig(), gallery_order: 'source'});
+assert(aiTags.includes('order:id_desc'), `AIBooru default sort uses order:id_desc, got: ${aiTags.join(' ')}`);
+
+const engBuckets = new GalleryEngine(64);
+assert(engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('reddit_wallpapers')).throttled === true &&
+    engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('reddit_wallpapers')).maxActive === 1, 'Arctic Shift Reddit bucket is throttled to 1 lane');
+assert(engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('wallhaven')).throttled === false, 'Wallhaven runs on unthrottled lane');
+engBuckets.destroy();
 
 const daItems = parseDeviantArtRss(SOURCE_BY_KEY.get('da_wallpapers'),
     '<item><title>Sunset</title><link>https://www.deviantart.com/a/1</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate><media:rating>nonadult</media:rating><media:content url="https://images-wixmp.example.com/a.jpg" width="3840" height="2160"/><media:thumbnail url="https://images-wixmp.example.com/t.jpg"/></item>');
@@ -456,26 +479,37 @@ let asyncErr = null;
 loop.run();
 if (asyncErr) throw asyncErr;
 
-// 8. All 10 locales parity, placeholders, zero raw '&', and zero missing t('...') keys
+// 8. All 10 locales parity, strict nested structure (ZERO dotted keys!), placeholders, zero raw '&', and live createI18n() lookup
 const decoder = new TextDecoder('utf-8');
-const flatten = (obj, prefix = '') => {
+const flatten = (obj, prefix = '', lang = '') => {
     const out = {};
     for (const [k, v] of Object.entries(obj)) {
+        assert(!k.includes('.'), `Forbidden flat dotted key "${k}" in locales/${lang || 'tr'}.json (must be nested object!)`);
         const key = prefix ? `${prefix}.${k}` : k;
-        if (v && typeof v === 'object') Object.assign(out, flatten(v, key));
-        else out[key] = String(v);
+        if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(out, flatten(v, key, lang));
+        else {
+            assert(prefix.length > 0, `Top-level non-section scalar key "${k}" in locales/${lang || 'tr'}.json`);
+            out[key] = String(v);
+        }
     }
     return out;
 };
 const rootDir = GLib.get_current_dir();
-const trFlat = flatten(JSON.parse(decoder.decode(GLib.file_get_contents(`${rootDir}/locales/tr.json`)[1])));
+const trFlat = flatten(JSON.parse(decoder.decode(GLib.file_get_contents(`${rootDir}/locales/tr.json`)[1])), '', 'tr');
 const trKeys = Object.keys(trFlat).sort();
 assert(SUPPORTED_LANGUAGES.length === 10 && SUPPORTED_LANGUAGES[0] === 'tr', '10 languages with tr default');
+const i18nByLang = new Map();
 for (const lang of SUPPORTED_LANGUAGES) {
     const [ok, bytes] = GLib.file_get_contents(`${rootDir}/locales/${lang}.json`);
     assert(ok, `Locale ${lang} readable`);
-    const flat = flatten(JSON.parse(decoder.decode(bytes)));
+    const flat = flatten(JSON.parse(decoder.decode(bytes)), '', lang);
     assert(Object.keys(flat).length === trKeys.length, `Locale ${lang} key count matches tr (${trKeys.length})`);
+    const runtimeI18n = createI18n(rootDir, {
+        settings_schema: {has_key: key => key === 'ui-language'},
+        get_string: () => lang,
+    });
+    assert(runtimeI18n.lang() === lang, `createI18n resolved lang ${runtimeI18n.lang()}, expected ${lang}`);
+    i18nByLang.set(lang, runtimeI18n);
     for (const k of trKeys) {
         const val = flat[k];
         assert(typeof val === 'string' && val.length > 0, `Empty key ${lang}:${k}`);
@@ -483,10 +517,12 @@ for (const lang of SUPPORTED_LANGUAGES) {
         const phTr = [...trFlat[k].matchAll(/\{[a-z_]+\}/g)].map(m => m[0]).sort().join(',');
         const phVal = [...val.matchAll(/\{[a-z_]+\}/g)].map(m => m[0]).sort().join(',');
         assert(phTr === phVal, `Placeholder mismatch in ${lang}:${k}: ${phTr} vs ${phVal}`);
+        const resolved = runtimeI18n.t(k);
+        assert(resolved !== k && resolved.length > 0, `Runtime createI18n() failed to resolve ${lang}:${k}`);
     }
 }
 
-// 9. Automated GNOME 51 Adwaita + bundled icon audit across all extension JS files
+// 9. Automated GNOME 51 Adwaita + bundled icon audit & live runtime i18n check across all extension JS files
 const iconTheme = Gtk.IconTheme.new();
 iconTheme.set_theme_name('Adwaita');
 iconTheme.add_search_path('/usr/share/icons');
@@ -506,6 +542,7 @@ const walkJs = dirPath => {
 };
 walkJs(`${rootDir}/extension`);
 const checkedIcons = new Set();
+const checkedTKeys = new Set();
 for (const f of jsFiles) {
     const txt = decoder.decode(GLib.file_get_contents(f)[1]);
     for (const m of txt.matchAll(/['"]([a-z0-9-]+-symbolic|io\.github\.mo4tal\.Duvar)['"]/g)) {
@@ -515,8 +552,14 @@ for (const f of jsFiles) {
     }
     for (const m of txt.matchAll(/\bt\(\s*['"]([a-z0-9_]+\.[a-z0-9_]+)['"]/g)) {
         const key = m[1];
+        checkedTKeys.add(key);
         assert(Object.prototype.hasOwnProperty.call(trFlat, key), `Missing i18n key in locales/tr.json: ${key} (${f})`);
+        for (const [lang, rt] of i18nByLang.entries()) {
+            const res = rt.t(key);
+            assert(res !== key && !/\b(?:sources|explore|about|common|settings|filters|downloads|lightbox|palette)\.[a-z0-9_]+/.test(res),
+                `Runtime i18n unresolved for ${lang}:${key} -> ${res} (${f})`);
+        }
     }
 }
 
-console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 187 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);
+console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales live-resolved, ${checkedTKeys.size} UI t() calls, 200 topics, 187 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);

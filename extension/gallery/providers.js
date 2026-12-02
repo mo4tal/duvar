@@ -20,25 +20,36 @@ import {refreshRedditAccessToken} from './reddit-auth.js';
 import {
     cancelPendingLocalIndexSave, defaultDownloadDir, ensureDir,
     loadLocalIndexAsync, logDiag, markCacheEntry, md5Hex, originalsCacheDir,
-    readFileBytesAsync, recordCacheWrite, scheduleSaveLocalIndex, sha256Hex,
+    readFileBytesAsync, readJsonFileAsync, recordCacheWrite,
+    scheduleSaveLocalIndex, searchCacheDir, sha256Hex,
     thumbsCacheDir, trimCacheAsync, writeFileAsync, writeFileAtomic,
 } from './store.js';
 
 const decoder = new TextDecoder('utf-8');
-const MAX_LRU_TEXTURES = 320;
-const MAX_CONCURRENT_NET = 4;
-const MAX_CONCURRENT_DECODE = 2;
+const MAX_LRU_TEXTURES = 400;
+const MAX_CONCURRENT_NET = 8;
+const MAX_CONCURRENT_DECODE = 3;
 const THUMB_MAX_DIM = 480;
 const RAW_THUMB_SAVE_LIMIT = 768 * 1024;
 const HOST_MIN_GAP_MS = Object.freeze({
     'backend.deviantart.com': 750,
-    'arctic-shift.photon-reddit.com': 750,
+    'arctic-shift.photon-reddit.com': 950,
     'oauth.reddit.com': 300,
     'danbooru.donmai.us': 450,
     'e621.net': 450,
 });
-const SEARCH_CACHE_TTL_MS = 180_000;
-const MAX_SEARCH_CACHE = 96;
+const SEARCH_CACHE_TTL_MS = 300_000;
+const DISK_SEARCH_CACHE_TTL_MS = 2 * 3600 * 1000;
+const MAX_SEARCH_CACHE = 256;
+const MAX_DEAD_THUMB_IDS = 2000;
+const DISK_CACHEABLE_ADAPTERS = new Set([
+    'reddit', 'deviantart_rss', 'wikimedia_cat', 'space_rss', 'polyhaven',
+    'peapix', 'win_spotlight', 'flickr_public', 'gbif', 'artstation',
+    'lemmy', 'mastodon', 'misskey', 'eshuushuu',
+]);
+const DISK_CACHEABLE_CORE = new Set([
+    'NASA', 'Bing', 'BingJP', 'BingDE', 'Commons', 'V&A', 'Cleveland', 'The Met', 'Openverse', 'iNaturalist',
+]);
 const LOCAL_SCAN_TTL_MS = 30_000;
 const LOCAL_MAX_DEPTH = 4;
 const LOCAL_MAX_FILES = 10_000;
@@ -480,6 +491,7 @@ export function buildBooruTags(provider, config) {
         if (config.gallery_order === 'newest') tagParts.push(dan ? 'order:id_desc' : 'order:id');
         else if (config.gallery_order === 'random') tagParts.push('order:random');
         else if (config.gallery_order === 'resolution' && moe) tagParts.push('order:mpixels');
+        else if (dan) tagParts.push('order:id_desc');
         else if (config.gallery_order === 'source' || config.gallery_order === 'resolution' || config.gallery_order === 'wide') tagParts.push('order:score');
     }
 
@@ -607,9 +619,9 @@ function deterministicHash(str, seed = 1) {
 export class GalleryEngine {
     constructor(cacheMib = 256) {
         this._session = new Soup.Session({
-            max_conns: 24,
-            max_conns_per_host: 6,
-            timeout: 20,
+            max_conns: 48,
+            max_conns_per_host: 8,
+            timeout: 18,
             user_agent: `Duvar/${APP_VERSION} (GNOME Shell Extension; +https://github.com/mo4tal/duvar)`,
         });
         this._cacheMib = cacheMib;
@@ -627,6 +639,7 @@ export class GalleryEngine {
         this._encodeIdleId = 0;
         this._searchCache = new Map();
         this._lru = new Map();
+        this._deadThumbIds = new Set();
         this._thumbQueue = [];
         this._thumbNetInFlight = 0;
         this._decodeInFlight = 0;
@@ -692,6 +705,66 @@ export class GalleryEngine {
         this._searchCache.clear();
         this._localScanCache = null;
         this._redditCursors.clear();
+        this._deadThumbIds.clear();
+    }
+
+    bumpHostBackoff(host, extraMs = 1500) {
+        if (!host) return;
+        const target = Date.now() + Math.max(500, Math.min(8000, Number(extraMs) || 1500));
+        const cur = this._hostNextMs.get(host) || 0;
+        if (target > cur)
+            this._hostNextMs.set(host, target);
+    }
+
+    /**
+     * Returns the host rate-limit bucket & max concurrent search lanes for a source,
+     * enabling the 12-lane UI scheduler to stream independent fast CDNs immediately
+     * without getting stalled behind serial throttled hosts (Arctic Shift / DeviantArt).
+     */
+    sourceHostBucket(src) {
+        if (!src) return {host: 'misc', maxActive: 2, throttled: false};
+        switch (src.adapter) {
+        case 'reddit':
+            return this._redditAuth
+                ? {host: 'oauth.reddit.com', maxActive: 2, throttled: false}
+                : {host: 'arctic-shift.photon-reddit.com', maxActive: 1, throttled: true};
+        case 'deviantart_rss':
+            return {host: 'backend.deviantart.com', maxActive: 1, throttled: true};
+        case 'github_repo':
+            return {host: 'api.github.com', maxActive: 3, throttled: false};
+        case 'wikimedia_cat':
+        case 'commons':
+            return {host: 'commons.wikimedia.org', maxActive: 2, throttled: false};
+        case 'lemmy':
+        case 'mastodon':
+        case 'misskey':
+        case 'danbooru':
+        case 'e621':
+        case 'gelbooru':
+        case 'philomena':
+            return {host: String(src.params?.host || src.adapter), maxActive: 2, throttled: false};
+        case 'bing':
+            return {host: 'www.bing.com', maxActive: 2, throttled: false};
+        case 'peapix':
+            return {host: 'peapix.com', maxActive: 2, throttled: false};
+        case 'artstation':
+            return {host: 'www.artstation.com', maxActive: 2, throttled: false};
+        default:
+            return {host: `src:${src.id}`, maxActive: 2, throttled: false};
+        }
+    }
+
+    isDeadThumb(id) {
+        return this._deadThumbIds.has(id);
+    }
+
+    _markDeadThumb(id) {
+        if (!id) return;
+        if (this._deadThumbIds.size >= MAX_DEAD_THUMB_IDS) {
+            const oldest = this._deadThumbIds.keys().next().value;
+            this._deadThumbIds.delete(oldest);
+        }
+        this._deadThumbIds.add(id);
     }
 
     invalidateLocalIndex() {
@@ -1040,6 +1113,37 @@ export class GalleryEngine {
         });
     }
 
+    /**
+     * Tries each unique HTTPS URL candidate in order when a host returns HTTP 403/404/410
+     * or a transient 5xx error. Eliminates dead-URL 404 failures on deleted Reddit i.redd.it
+     * originals, expired preview.redd.it thumbs, federated Lemmy mirrors, and ArtStation covers.
+     */
+    async fetchBytesWithFallback(urls, maxBytes, cancellable, headers = null) {
+        const unique = [];
+        for (const u of urls) {
+            if (typeof u !== 'string' || !u.startsWith('https://')) continue;
+            if (!unique.includes(u)) unique.push(u);
+        }
+        if (unique.length === 0)
+            throw new Error('Geçerli görsel adresi yok');
+        let lastErr = null;
+        for (let i = 0; i < unique.length; i++) {
+            if (this._destroyed || cancellable?.is_cancelled())
+                throw new Error('İptal edildi');
+            try {
+                return await this.fetchBytes(unique[i], maxBytes, cancellable, headers);
+            } catch (err) {
+                lastErr = err;
+                const msg = String(err?.message || '');
+                const retryable = /HTTP (?:403|404|410|451|5\d\d)\b/.test(msg) ||
+                    msg.includes('boyut sınırını aşıyor');
+                if (!retryable || i === unique.length - 1)
+                    throw err;
+            }
+        }
+        throw lastErr || new Error('Görsel alınamadı');
+    }
+
     async fetchText(url, maxBytes, cancellable, headers = null) {
         const bytes = await this.fetchBytes(url, maxBytes || 2 * 1024 * 1024, cancellable, headers);
         const raw = bytes.get_data();
@@ -1146,6 +1250,8 @@ export class GalleryEngine {
     loadThumbnail(item, cancellable) {
         const hit = this.getCachedTexture(item.id);
         if (hit) return Promise.resolve(hit);
+        if (this._deadThumbIds.has(item.id))
+            return Promise.reject(new Error('HTTP 404 (önbellekte ölü adres)'));
         if (this._destroyed || cancellable?.is_cancelled())
             return Promise.reject(new Error('İptal edildi'));
 
@@ -1280,8 +1386,20 @@ export class GalleryEngine {
             return tex;
         }
 
-        // 3. Remote image: fetch thumbnail, decode scaled off main thread, persist without main-thread stutter
-        const bytes = await this.fetchBytes(item.thumbnail, 10 * 1024 * 1024, innerCancel);
+        // 3. Remote image: fetch thumbnail with 404/403 fallback chain, decode off main thread
+        let bytes;
+        try {
+            bytes = await this.fetchBytesWithFallback(
+                [item.thumbnail, item.preview_url, item.image],
+                12 * 1024 * 1024,
+                innerCancel
+            );
+        } catch (err) {
+            const msg = String(err?.message || '');
+            if (/HTTP (?:403|404|410|451)\b/.test(msg))
+                this._markDeadThumb(item.id);
+            throw err;
+        }
         const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
         const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
         this._recordDecodedVisual(item, pixbuf);
@@ -1336,7 +1454,11 @@ export class GalleryEngine {
         if (!item?.preview_url || item.preview_url === item.image || item.local || item.preview_url.startsWith('file://'))
             return null;
         try {
-            const bytes = await this.fetchBytes(item.preview_url, 16 * 1024 * 1024, cancellable);
+            const bytes = await this.fetchBytesWithFallback(
+                [item.preview_url, item.thumbnail],
+                16 * 1024 * 1024,
+                cancellable
+            );
             const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
             const pixbuf = await this._decodePixbufBounded(stream, 1600, cancellable);
             return Gdk.Texture.new_for_pixbuf(pixbuf);
@@ -1361,7 +1483,11 @@ export class GalleryEngine {
             } catch {}
         }
 
-        const bytes = await this.fetchBytes(item.image, 64 * 1024 * 1024, cancellable);
+        const bytes = await this.fetchBytesWithFallback(
+            [item.image, item.preview_url, item.thumbnail],
+            64 * 1024 * 1024,
+            cancellable
+        );
         // Save asynchronously in background (never blocks lightbox display!)
         writeFileAsync(diskPath, bytes).then(sz => {
             recordCacheWrite(sz);
@@ -1382,10 +1508,15 @@ export class GalleryEngine {
             bytes = await readFileBytesAsync(item.image, cancellable);
         } else {
             const diskPath = GLib.build_filenamev([originalsCacheDir(), `${sha256Hex(item.id)}.img`]);
-            if (GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR))
+            if (GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR)) {
                 bytes = await readFileBytesAsync(diskPath, cancellable);
-            else
-                bytes = await this.fetchBytes(item.image, 64 * 1024 * 1024, cancellable);
+            } else {
+                bytes = await this.fetchBytesWithFallback(
+                    [item.image, item.preview_url, item.thumbnail],
+                    64 * 1024 * 1024,
+                    cancellable
+                );
+            }
         }
 
         // Verify actual pixels before saving to disk
@@ -1427,7 +1558,35 @@ export class GalleryEngine {
         ]);
     }
 
-    // All 87 wallpaper providers with 3-min RAM TTL search cache
+    _canDiskCacheSearch(provider, src, config, page) {
+        if (page > 2 || config.gallery_order === 'random' || provider === 'Yerel')
+            return false;
+        const eligible = DISK_CACHEABLE_CORE.has(provider) ||
+            Boolean(src && DISK_CACHEABLE_ADAPTERS.has(src.adapter));
+        if (!eligible) return false;
+        // Privacy invariant: never persist sensitive/NSFW search results on disk when remember_sensitive is off
+        const isSensitive = Boolean(src?.nsfwCapable || config.policy?.adult || config.policy?.sketchy);
+        if (isSensitive && !config.policy?.remember_sensitive)
+            return false;
+        return true;
+    }
+
+    _diskSearchCachePath(cacheKey) {
+        return GLib.build_filenamev([searchCacheDir(), `${sha256Hex(cacheKey).slice(0, 20)}.json`]);
+    }
+
+    hasWarmSearchCache(provider, config, page, hasKey = false) {
+        if (config.gallery_order === 'random' || provider === 'Yerel') return false;
+        const cacheKey = this._searchCacheKey(provider, config, page, Boolean(hasKey));
+        const ram = this._searchCache.get(cacheKey);
+        if (ram && (Date.now() - ram.ts) < SEARCH_CACHE_TTL_MS) return true;
+        const srcMeta = findSourceById(provider, config);
+        if (this._canDiskCacheSearch(provider, srcMeta, config, page))
+            return GLib.file_test(this._diskSearchCachePath(cacheKey), GLib.FileTest.IS_REGULAR);
+        return false;
+    }
+
+    // All 187+ wallpaper providers with 5-min RAM + 2-hour privacy-safe disk TTL search cache
     async search(provider, config, page, apiKey, cancellable) {
         const useCache = config.gallery_order !== 'random' && provider !== 'Yerel';
         const cacheKey = useCache ? this._searchCacheKey(provider, config, page, Boolean(apiKey)) : null;
@@ -1436,6 +1595,20 @@ export class GalleryEngine {
             if (Date.now() - hit.ts < SEARCH_CACHE_TTL_MS)
                 return hit.batch;
             this._searchCache.delete(cacheKey);
+        }
+
+        const srcMeta = findSourceById(provider, config);
+        const allowDisk = cacheKey && this._canDiskCacheSearch(provider, srcMeta, config, page);
+        const diskPath = allowDisk ? this._diskSearchCachePath(cacheKey) : null;
+        if (diskPath && GLib.file_test(diskPath, GLib.FileTest.IS_REGULAR)) {
+            const cached = await readJsonFileAsync(diskPath, null, cancellable);
+            if (cached && cached.batch && Array.isArray(cached.batch.items) &&
+                (Date.now() - (cached.ts || 0)) < DISK_SEARCH_CACHE_TTL_MS) {
+                if (cached.redditCursor && this._redditCursors)
+                    this._redditCursors.set(cached.redditCursorKey, cached.redditCursor);
+                this._searchCache.set(cacheKey, {ts: Date.now(), batch: cached.batch});
+                return cached.batch;
+            }
         }
 
         let batch;
@@ -1460,9 +1633,8 @@ export class GalleryEngine {
         case 'The Met': batch = await this._searchMet(config, page, cancellable); break;
         case 'Yerel': batch = await this._searchLocal(config, page, cancellable); break;
         default: {
-            const src = findSourceById(provider, config);
-            if (!src) throw new Error(`Bilinmeyen kaynak: ${provider}`);
-            batch = await searchExtraSource(this, src, config, page, cancellable);
+            if (!srcMeta) throw new Error(`Bilinmeyen kaynak: ${provider}`);
+            batch = await searchExtraSource(this, srcMeta, config, page, cancellable);
             break;
         }
         }
@@ -1472,6 +1644,23 @@ export class GalleryEngine {
             while (this._searchCache.size > MAX_SEARCH_CACHE) {
                 const oldest = this._searchCache.keys().next().value;
                 this._searchCache.delete(oldest);
+            }
+            if (diskPath && Array.isArray(batch.items) && batch.items.length > 0) {
+                const payload = {ts: Date.now(), batch};
+                if (srcMeta?.adapter === 'reddit' && this._redditCursors) {
+                    const topicTerms = selectedTopicQueryTerms(config.policy, 2);
+                    const effQ = config.query.trim() || topicTerms.join(' ');
+                    const rk = `${srcMeta.id}:${config.gallery_order}:${effQ}`;
+                    const rc = this._redditCursors.get(rk);
+                    if (rc) {
+                        payload.redditCursorKey = rk;
+                        payload.redditCursor = rc;
+                    }
+                }
+                const hasSens = batch.items.some(it => it.rating === Rating.ADULT || it.rating === Rating.SKETCHY);
+                writeFileAsync(diskPath, JSON.stringify(payload)).then(() => {
+                    if (hasSens) markCacheEntry(diskPath, Rating.ADULT);
+                }).catch(() => {});
             }
         }
         return batch;
