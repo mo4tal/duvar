@@ -12,7 +12,7 @@
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {dataDir, ensureDir, sha256Hex, writeFileAtomic} from './store.js';
+import {dataDir, ensureDir, sha256Hex, writeFileAsync, writeFileAtomic} from './store.js';
 
 const decoder = new TextDecoder('utf-8');
 const encoder = new TextEncoder();
@@ -88,20 +88,44 @@ export function canonicalImageFingerprint(item) {
     return clean;
 }
 
+export function contentHashFingerprint(item) {
+    const raw = String(item?.image || item?.thumbnail || '').trim();
+    if (!raw) return '';
+    const clean = raw.split('?')[0].split('#')[0].toLowerCase();
+    // 32-char MD5 or 40-char SHA1 hex in booru / CDN paths (e.g., TBIB / XBooru / Danbooru / e621)
+    const hexMatch = clean.match(/(?:^|[^a-f0-9])([a-f0-9]{32,40})(?:\.[a-z0-9]{2,5})?$/);
+    if (hexMatch) return `md5:${hexMatch[1]}`;
+    const lastSlash = clean.lastIndexOf('/');
+    const base = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean;
+    const stem = base.replace(/\.[a-z0-9]{2,5}$/, '');
+    if (stem.length >= 10 && !/^(full|large|medium|small|thumb|image|photo|wallpaper|default|original)$/.test(stem) &&
+        (item?.width || 0) > 0 && (item?.height || 0) > 0) {
+        return `file:${stem}:${item.width}x${item.height}`;
+    }
+    return '';
+}
+
 export function dedupeWallpapers(items) {
     const out = [];
     const seenIds = new Set();
     const seenRemoteUrls = new Map(); // canonicalUrl -> first provider base
+    const seenContentHashes = new Map(); // contentHash -> first provider base
     for (const item of items) {
         if (!item || !item.id) continue;
         if (seenIds.has(item.id)) continue;
         if (!item.local) {
             const fp = canonicalImageFingerprint(item);
+            const ch = contentHashFingerprint(item);
             const prov = String(item.provider || '').split('/')[0].trim();
             if (fp) {
                 const prevProv = seenRemoteUrls.get(fp);
                 if (prevProv && prevProv !== prov) continue;
                 if (!prevProv) seenRemoteUrls.set(fp, prov);
+            }
+            if (ch) {
+                const prevHashProv = seenContentHashes.get(ch);
+                if (prevHashProv && prevHashProv !== prov) continue;
+                if (!prevHashProv) seenContentHashes.set(ch, prov);
             }
         }
         seenIds.add(item.id);
@@ -124,10 +148,17 @@ export class DiscoveryMemory {
             tags: {},
             aspects: {ultrawide: 0, landscape: 0, square: 0, portrait: 0},
         };
+        // Keys seen for the first time during the active browse session stay stable
+        // until the next search/refresh so cards never shuffle under the user's cursor.
+        this._sessionNewKeys = new Set();
         this._dirty = false;
         this._saveTimer = 0;
         this._diskBytes = 0;
         this.load();
+    }
+
+    beginBrowseSession() {
+        this._sessionNewKeys.clear();
     }
 
     setOptions(limitMib, rememberSensitive) {
@@ -192,6 +223,12 @@ export class DiscoveryMemory {
         return this.getEntry(itemId) !== null;
     }
 
+    hasSeenBeforeSession(itemId) {
+        const key = hashItemKey(itemId);
+        if (this._sessionNewKeys.has(key)) return false;
+        return this.getEntry(itemId) !== null;
+    }
+
     _isSensitiveItem(item) {
         return item && item.rating && item.rating !== 'safe';
     }
@@ -212,6 +249,7 @@ export class DiscoveryMemory {
                 prev.last = Math.max(prev.last, nowSec);
             }
         } else {
+            this._sessionNewKeys.add(key);
             target.set(key, {first: nowSec, last: nowSec, count: 1, flags: 0});
         }
         if (target === this._records)
@@ -316,8 +354,10 @@ export class DiscoveryMemory {
     //   unseen -> +28 boost
     //   seen recently without engagement -> strong penalty (-48 to -88)
     //   seen & engaged -> mild penalty (-12) so it doesn't crowd out fresh picks
-    noveltyDelta(itemId, nowSec = Math.floor(Date.now() / 1000)) {
-        const rec = this.getEntry(itemId);
+    noveltyDelta(itemId, nowSec = Math.floor(Date.now() / 1000), respectSession = true) {
+        const key = hashItemKey(itemId);
+        if (respectSession && this._sessionNewKeys.has(key)) return 28;
+        const rec = this._records.get(key) || this._ephemeral.get(key) || null;
         if (!rec) return 28;
         if (rec.flags > 0) return -12;
         const ageHours = Math.max(0, (nowSec - rec.last) / 3600);
@@ -350,14 +390,14 @@ export class DiscoveryMemory {
     _scheduleSave() {
         this._dirty = true;
         if (this._saveTimer) return;
-        this._saveTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 1500, () => {
+        this._saveTimer = GLib.timeout_add(GLib.PRIORITY_LOW, 4000, () => {
             this._saveTimer = 0;
-            this.flush();
+            this.flush(false);
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    flush() {
+    flush(sync = true) {
         if (this._saveTimer) {
             GLib.Source.remove(this._saveTimer);
             this._saveTimer = 0;
@@ -371,9 +411,16 @@ export class DiscoveryMemory {
             for (const [hash, r] of this._records.entries())
                 lines.push(`${hash}\t${r.first}\t${r.last}\t${r.count}\t${r.flags}`);
             const body = `${lines.join('\n')}\n`;
-            writeFileAtomic(memoryFilePath(), encoder.encode(body), 0o600);
             this._diskBytes = body.length;
-            writeFileAtomic(affinityFilePath(), encoder.encode(`${JSON.stringify(this._affinity)}\n`), 0o600);
+            const memBytes = encoder.encode(body);
+            const affBytes = encoder.encode(`${JSON.stringify(this._affinity)}\n`);
+            if (sync) {
+                writeFileAtomic(memoryFilePath(), memBytes, 0o600);
+                writeFileAtomic(affinityFilePath(), affBytes, 0o600);
+            } else {
+                writeFileAsync(memoryFilePath(), memBytes).catch(() => {});
+                writeFileAsync(affinityFilePath(), affBytes).catch(() => {});
+            }
         } catch {}
     }
 
@@ -384,6 +431,7 @@ export class DiscoveryMemory {
     clearAll() {
         this._records.clear();
         this._ephemeral.clear();
+        this._sessionNewKeys.clear();
         this._affinity = {
             providers: {},
             tags: {},
@@ -409,6 +457,6 @@ export class DiscoveryMemory {
     }
 
     destroy() {
-        this.flush();
+        this.flush(true);
     }
 }

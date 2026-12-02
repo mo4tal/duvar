@@ -19,7 +19,7 @@
 
 <br />
 
-[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-87-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
+[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-187-official-sources--custom-reddit) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
 
 </div>
 
@@ -156,14 +156,15 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 87 Official Sources
+## 🌐 187+ Official Sources & Custom Reddit
 
-Duvar connects exclusively to documented, keyless official APIs and curated open repositories, scaling cleanly with a 6-wide concurrent search queue and `Retry-After` cooldowns:
+Duvar connects exclusively to documented open APIs and curated repositories, scaling smoothly with a 6-wide concurrent search queue, per-host rate limiting, cross-mirror MD5 deduplication, and freeze-free progressive thumbnail loading:
 
-- **Live Photography, 4K Desktop & Space (22 sources):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japan / Germany UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Skies & HDRI, Flickr Public Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons Search
+- **Live Photography, 4K Desktop & Space (22 sources):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japan / Germany UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Skies & HDRI, Flickr Public Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons
 - **Live Communities & Digital Art (17 sources):** ArtStation Trending & Latest, DeviantArt (Wallpapers / Digital Art / Sci-Fi / Photography), Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Konachan (SFW), Safebooru (SFW)
 - **Curated GitHub Desktop Collections (20 static repos · 7-day tree cache):** `dharmx/walls`, `whoisYoges/lwalpapers`, `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, `Everforest`
-- **NSFW-Capable Live Sources *(24 total · all opt-in, fail-closed & tag-protected)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#nudeart`, `#pinup`)
+- **Reddit Communities (50 SFW + 50 NSFW + Unlimited Custom `r/...` · Optional OAuth2):** 50 curated SFW desktop subreddits (`r/wallpapers`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/UHDwallpapers`, `r/ImaginaryLandscapes`, …) + 50 opt-in NSFW subreddits + user-added custom `r/subreddits`. Works **without login** via Arctic Shift archive and upgrades to live **`oauth.reddit.com`** when you optionally connect your Reddit account (stored encrypted in GNOME Keyring).
+- **NSFW-Capable Live Boorus & Fediverse *(24 total · all opt-in, fail-closed & tag-protected)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#hentai`, `#nudeart`, `#pinup`)
 - **Open-Access Museums & Local (4 sources):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), Local Folder (recursive async index)
 
 Full capability matrix & safety contracts: [**docs/SOURCES.md**](docs/SOURCES.md)

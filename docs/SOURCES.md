@@ -2,9 +2,9 @@
 
 Duvar yalnızca resmi, belgelenmiş ve herkese açık API’lere bağlanır; belgesiz uç noktaları taklit etmez, erişim kontrollerini atlatmaz ve varsayılan olarak **yalnızca güvenli (SFW)** içerik gösterir.
 
-## Desteklenen 87 Kaynak
+## Desteklenen 187+ Kaynak
 
-Duvar **17 çekirdek kaynak + 70 yeni anahtarsız kaynak** (en fazla 20 sabit masaüstü GitHub deposu, 30 canlı normal akış ve 20 canlı NSFW-destekli kaynak) sunar. Tüm kaynak kayıtları [sources-catalog.js](../extension/gallery/sources-catalog.js) içinde deklaratif olarak tanımlıdır.
+Duvar **87 web/masaüstü kaynağı + 100 hazır Reddit topluluğu (50 SFW + 50 NSFW) + sınırsız kullanıcı tanımlı özel `r/subreddit` kaynağı** sunar (statik GitHub depoları tam 20 ile sınırlıdır). Tüm kaynak kayıtları açıklamalarıyla birlikte [sources-catalog.js](../extension/gallery/sources-catalog.js) içinde tanımlıdır.
 
 ### Çekirdek ve Öne Çıkan Kaynaklar
 
@@ -26,7 +26,8 @@ Duvar **17 çekirdek kaynak + 70 yeni anahtarsız kaynak** (en fazla 20 sabit ma
 | **Mastodon & Fosstodon (3 canlı akış)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | `#wallpaper`, `#landscape`, `#photography` anlık medya akışları |
 | **E-Shuushuu, Konachan (SFW), Safebooru** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Anahtarsız tamamen SFW HD illüstrasyon arşivleri |
 | **20 Küratörlü GitHub Masaüstü Deposu** | İsteğe bağlı | ✓ | ✓ | — | — | SFW | `dharmx/walls`, `lwalpapers`, `Gruvbox`, `Nordic`, `Catppuccin`, `KDE Plasma`, `Dracula`, `Rosé Pine`, `Everforest` vb. (7 günlük ağaç önbelleği + raw CDN) |
-| **24 NSFW-Destekli Canlı Kaynak** | Kapalı | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`/`#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`/`#nudeart`/`#pinup`) |
+| **Reddit — 50 SFW + 50 NSFW + Özel `r/...`** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW / Yetişkin | Hesapsız varsayılan Arctic Shift arşivi + GNOME Keyring korumalı isteğe bağlı resmi Reddit OAuth2 (`oauth.reddit.com`); kullanıcı özel subreddit ekleyebilir |
+| **24 NSFW-Destekli Canlı Booru & Fediverse** | Kapalı | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`/`#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`/`#hentai`/`#nudeart`/`#pinup`) |
 | **Müzeler (Cleveland / The Met / V&A)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | Etiketsiz | Açık erişimli CC0 / kamu malı müze arşivleri |
 | **Yerel Klasör** | İsteğe bağlı | ✓ | — | ✓ | ✓ | Yerel dosya | Alt klasörlü asenkron özyinelemeli tarama + önbellek |
 

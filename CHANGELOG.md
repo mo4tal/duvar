@@ -2,6 +2,25 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.12.0] — 2026-12-02
+
+### Added
+- **100 Built-in Reddit Wallpaper Communities (50 SFW + 50 NSFW) & Custom User Subreddits (`sources-catalog.js`, `adapters-extra.js`, `dialogs.js`):**
+  - Added 50 desktop-first public SFW subreddits (`r/wallpapers`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/UHDwallpapers`, `r/ImaginaryLandscapes`, `r/astrophotography`, etc.) and 50 opt-in public NSFW subreddits (`r/nsfw_wallpapers`, `r/ecchi`, `r/NSFW_Art`, `r/FineArtNudes`, etc.), bringing total built-in sources to **187**.
+  - Added **Custom Reddit Subreddit Manager** right inside the Sources dialog so users can add, toggle, and remove any public `r/<subreddit>` (SFW or NSFW).
+  - Dual Reddit backend: works **out-of-the-box without login** via Arctic Shift (`arctic-shift.photon-reddit.com`) + `i.redd.it` & multi-image Reddit gallery extraction, and supports optional **official Reddit OAuth2 account integration** (`reddit-auth.js`, stored strictly encrypted in GNOME Keyring via `libsecret`, using `oauth.reddit.com` at 100 req/min).
+- **Clear, Detailed Per-Source Descriptions:** Every one of the 187+ sources now displays a human-readable localized description alongside Live/Static and SFW/NSFW badges.
+
+### Fixed
+- **Exact Card-to-Lightbox Mapping (`ui.js`):** `Gtk.GridView::activate` now reads directly from `exploreStore` instead of re-sorting on click, eliminating mismatches where clicking image A could open image B.
+- **Smooth, Freeze-Free Scrolling & Stable Infinite Scroll (`ui.js`, `providers.js`, `discovery.js`):**
+  - Froze `DiscoveryMemory` novelty evaluation per browse session (`beginBrowseSession()`) so cards seen while scrolling never re-rank or jump out from under your viewport mid-scroll.
+  - Coalesced incoming source batches (340 ms) and switched to **tail-append-only** updates while scrolled down (`vadj.value > 60`), preventing up/down scroll lockups and focus jumps.
+  - Eliminated main-thread JPEG/PNG re-encode freezes for compact remote thumbnails (≤ 768 KiB written asynchronously raw to disk), paused large thumbnail re-encoding while scrolling (`setScrolling`), deferred offscreen binds during fast flick-scrolling, and added a 2-card/frame progressive opacity reveal queue.
+- **Cleaner Aesthetic Summaries & Mirror Deduplication (`model.js`, `discovery.js`, `providers.js`):**
+  - Collapsed long active-source lists in Settings, Filters, and Explore compatibility banners into concise 1–2 line summaries (`summarizeSourceNames`).
+  - Added cross-provider MD5 content-hash deduplication (`contentHashFingerprint`), replaced `FurryBooru` (exact `TBIB` mirror) with `Mastodon #hentai`, and added per-host throttling (`backend.deviantart.com`, `arctic-shift.photon-reddit.com`, etc.) fixing DeviantArt concurrent HTTP 403 bursts.
+
 ## [0.11.0] — 2026-12-02
 
 ### Added

@@ -9,10 +9,11 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {createI18n} from '../i18n.js';
 import {detectDisplayMetrics, DiscoveryMemory, SeenFlag} from './discovery.js';
 import {
-    compatibilityNotes, defaultPolicy, enabledSources, policyAccepts,
-    Rating, ratingLabel, sortWallpapers, sourceLabel,
+    allSources, compatibilityNotes, defaultPolicy, enabledSources, policyAccepts,
+    Rating, ratingLabel, sortWallpapers, sourceLabel, summarizeSourceNames,
 } from './model.js';
 import {GalleryEngine} from './providers.js';
+import {loadRedditAuth} from './reddit-auth.js';
 import {
     applyWallpaper, cacheStatsAsync, canUndoWallpaper, clearSensitiveCacheAsync,
     clearThumbnailCacheAsync, defaultDownloadDir, exportDiagnosticsAsync,
@@ -79,6 +80,13 @@ flowbox.duvar-clean-flow > flowboxchild:drop(active) {
 .duvar-thumb-frame {
     border-radius: 9px;
     background-color: alpha(currentColor, 0.07);
+}
+.duvar-card-img {
+    opacity: 1.0;
+    transition: opacity 150ms ease-out;
+}
+.duvar-card-img.duvar-img-loading {
+    opacity: 0.0;
 }
 .duvar-card-badge {
     border-radius: 999px;
@@ -214,16 +222,24 @@ export function populateGallery(window, settings, extPath) {
     let saveTimer = 0;
     let searchTimer = 0;
     let tagFilterTimer = 0;
+    let batchFlushTimer = 0;
+    let scrollIdleTimer = 0;
+    let paintIdleId = 0;
     let randomSeed = Math.floor(Math.random() * 1e9) || 1;
     let showingFavorites = false;
     let exploreDirtyWhileFav = false;
 
-    // Scroll & pagination stability state machine (prevents infinite auto-scroll lockup)
+    // Scroll & pagination stability state machine (prevents infinite auto-scroll lockup & stutter)
     let suppressScrollUntilMs = 0;
     let lastScrollValue = 0;
     let lastAutoFetchMs = 0;
+    let isUserScrolling = false;
     let consecutiveEmptyPages = 0;
     let displayedIds = [];
+    const displayedIdSet = new Set();
+    const pendingBatchItems = [];
+    const deferredThumbBinds = new Map(); // listItem -> {item, refs}
+    const paintQueue = []; // {refs, itemId, tex}
     let wallhavenKeyNotice = false;
     const providerErrors = new Map(); // providerId -> error message
 
@@ -251,6 +267,7 @@ export function populateGallery(window, settings, extPath) {
         settings,
         engine,
         wallhavenKey: '',
+        redditAuth: null,
         toast: msg => {
             if (!destroyed) window.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
         },
@@ -640,8 +657,66 @@ export function populateGallery(window, settings, extPath) {
         darkBtn.connect('clicked', () => applyTarget('dark'));
     }));
 
+    const schedulePaint = (refs, itemId, tex) => {
+        if (destroyed || refs.item?.id !== itemId) return;
+        paintQueue.push({refs, itemId, tex});
+        if (paintIdleId) return;
+        paintIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            if (destroyed) {
+                paintIdleId = 0;
+                paintQueue.length = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            // Frame-budgeted reveal: paint at most 2 textures per idle tick so scrolling stays 60fps
+            let painted = 0;
+            while (paintQueue.length > 0 && painted < 2) {
+                const job = paintQueue.shift();
+                if (job.refs.item?.id === job.itemId) {
+                    job.refs.pic.set_paintable(job.tex);
+                    job.refs.pic.remove_css_class('duvar-img-loading');
+                    painted++;
+                }
+            }
+            if (paintQueue.length > 0)
+                return GLib.SOURCE_CONTINUE;
+            paintIdleId = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+    };
+
+    const startThumbLoad = (refs, item) => {
+        if (destroyed || !item || refs.item?.id !== item.id) return;
+        const cached = engine.getCachedTexture(item.id);
+        if (cached) {
+            refs.pic.set_paintable(cached);
+            refs.pic.remove_css_class('duvar-img-loading');
+            return;
+        }
+        if (refs.cancel) {
+            refs.cancel.cancel();
+            refs.cancel = null;
+        }
+        const cancel = refs.cancel = new Gio.Cancellable();
+        engine.loadThumbnail(item, cancel).then(tex => {
+            if (destroyed || cancel.is_cancelled() || refs.item?.id !== item.id) return;
+            schedulePaint(refs, item.id, tex);
+        }).catch(() => {});
+    };
+
+    const flushDeferredThumbBinds = () => {
+        if (destroyed || deferredThumbBinds.size === 0) return;
+        const entries = [...deferredThumbBinds.values()].reverse();
+        deferredThumbBinds.clear();
+        for (const {item, refs} of entries) {
+            if (refs.item?.id === item.id)
+                startThumbLoad(refs, item);
+        }
+    };
+
     factorySignals.push(factory.connect('bind', (_f, listItem) => {
+        if (destroyed) return;
         const refs = listItem._refs;
+        deferredThumbBinds.delete(listItem);
         if (refs.cancel) {
             refs.cancel.cancel();
             refs.cancel = null;
@@ -676,20 +751,24 @@ export function populateGallery(window, settings, extPath) {
         else refs.fav.remove_css_class('duvar-fav-active');
         refs.syncingFav = false;
 
+        refs.pic.add_css_class('duvar-card-img');
         const cached = engine.getCachedTexture(item.id);
         if (cached) {
             refs.pic.set_paintable(cached);
+            refs.pic.remove_css_class('duvar-img-loading');
         } else {
+            refs.pic.add_css_class('duvar-img-loading');
             refs.pic.set_paintable(null);
-            const cancel = refs.cancel = new Gio.Cancellable();
-            engine.loadThumbnail(item, cancel).then(tex => {
-                if (destroyed || cancel.is_cancelled() || refs.item?.id !== item.id) return;
-                refs.pic.set_paintable(tex);
-            }).catch(() => {});
+            if (isUserScrolling)
+                deferredThumbBinds.set(listItem, {item, refs});
+            else
+                startThumbLoad(refs, item);
         }
     }));
 
     factorySignals.push(factory.connect('unbind', (_f, listItem) => {
+        if (destroyed) return;
+        deferredThumbBinds.delete(listItem);
         const refs = listItem._refs;
         if (refs?.cancel) {
             refs.cancel.cancel();
@@ -709,10 +788,17 @@ export function populateGallery(window, settings, extPath) {
         css_classes: ['duvar-gallery-grid'],
     });
     gridView.connect('activate', (_g, pos) => {
-        const currentList = currentVisibleExploreItems();
-        if (pos < currentList.length) {
-            memory.recordEngagement(currentList[pos], SeenFlag.OPENED, 2);
-            openLightbox(window, state, currentList, pos);
+        // Read directly from exploreStore so the opened wallpaper ALWAYS matches the clicked card!
+        const n = exploreStore.get_n_items();
+        if (pos < 0 || pos >= n) return;
+        const displayed = [];
+        for (let i = 0; i < n; i++) {
+            const it = exploreStore.get_item(i)?.item;
+            if (it) displayed.push(it);
+        }
+        if (pos < displayed.length) {
+            memory.recordEngagement(displayed[pos], SeenFlag.OPENED, 2);
+            openLightbox(window, state, displayed, pos);
         }
     });
 
@@ -803,11 +889,12 @@ export function populateGallery(window, settings, extPath) {
             return;
         }
         if (providerErrors.size > 0) {
-            const summary = [...providerErrors.entries()]
+            const entries = [...providerErrors.entries()];
+            const head = entries
                 .slice(0, 2)
                 .map(([src, msg]) => `${src}: ${msg}`)
                 .join(' · ');
-            alertLabel.label = summary;
+            alertLabel.label = entries.length > 2 ? `${head} (+${entries.length - 2})` : head;
             const localMissing = providerErrors.has('Yerel') && !config.local_directory;
             alertActionBtn.label = localMissing ? t('settings.pick_folder') : t('common.retry');
             alertActionHandler = localMissing
@@ -867,21 +954,24 @@ export function populateGallery(window, settings, extPath) {
 
         if (isPureAppend) {
             if (list.length > displayedIds.length) {
-                suppressScrollUntilMs = Math.max(suppressScrollUntilMs, Date.now() + 250);
+                suppressScrollUntilMs = Math.max(suppressScrollUntilMs, Date.now() + 200);
                 const newRows = [];
                 for (let i = displayedIds.length; i < list.length; i++) {
                     newRows.push(new WallpaperRow(list[i]));
                     displayedIds.push(list[i].id);
+                    displayedIdSet.add(list[i].id);
                 }
                 exploreStore.splice(exploreStore.get_n_items(), 0, newRows);
             }
         } else {
-            suppressScrollUntilMs = Date.now() + 550;
-            // Clear focus off GridView before rebuilding so GTK4 never auto-scrolls chasing a moved child
-            if (gridView.has_focus || gridView.get_focus_child())
+            suppressScrollUntilMs = Date.now() + 450;
+            // Only move focus off GridView on explicit resets so user scroll/focus is never disrupted
+            if (resetScroll && (gridView.has_focus || gridView.get_focus_child()))
                 searchEntry.grab_focus();
             exploreStore.splice(0, exploreStore.get_n_items(), list.map(item => new WallpaperRow(item)));
             displayedIds = list.map(item => item.id);
+            displayedIdSet.clear();
+            for (const id of displayedIds) displayedIdSet.add(id);
         }
 
         exploreScroll.visible = count > 0;
@@ -892,6 +982,56 @@ export function populateGallery(window, settings, extPath) {
             resetExploreScrollTop();
 
         updateFooterOnly(count);
+    };
+
+    const flushPendingBatches = () => {
+        if (batchFlushTimer) {
+            GLib.Source.remove(batchFlushTimer);
+            batchFlushTimer = 0;
+        }
+        if (destroyed || showingFavorites || pendingBatchItems.length === 0) return;
+        const incoming = pendingBatchItems.splice(0, pendingBatchItems.length);
+        const vadjCur = exploreScroll.get_vadjustment();
+        const scrolledDown = vadjCur.value > 60 || isUserScrolling;
+
+        // If user has scrolled down or is actively scrolling, NEVER splice above the viewport!
+        // Sort only the incoming batch and append cleanly to the tail (zero-jank, zero scroll lockup).
+        if (scrolledDown && exploreStore.get_n_items() > 0) {
+            const accepted = incoming.filter(item => !displayedIdSet.has(item.id) && policyAccepts(config.policy, item));
+            if (accepted.length > 0) {
+                const sortedTail = sortWallpapers(accepted, config.gallery_order, randomSeed, config.query, {
+                    memory,
+                    display: displayMetrics,
+                    hideSeen: Boolean(config.behavior.hide_seen),
+                });
+                const newRows = [];
+                for (const it of sortedTail) {
+                    if (displayedIdSet.has(it.id)) continue;
+                    displayedIdSet.add(it.id);
+                    displayedIds.push(it.id);
+                    newRows.push(new WallpaperRow(it));
+                }
+                if (newRows.length > 0) {
+                    suppressScrollUntilMs = Math.max(suppressScrollUntilMs, Date.now() + 180);
+                    exploreStore.splice(exploreStore.get_n_items(), 0, newRows);
+                }
+            }
+            updateFooterOnly(exploreStore.get_n_items());
+            return;
+        }
+
+        renderExploreGrid(false);
+    };
+
+    const scheduleBatchFlush = () => {
+        if (batchFlushTimer || destroyed) return;
+        // First screen populates quickly (60ms); subsequent batches coalesce every 340ms to prevent UI storms
+        const delayMs = exploreStore.get_n_items() === 0 ? 60 : 340;
+        batchFlushTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, delayMs, () => {
+            batchFlushTimer = 0;
+            flushPendingBatches();
+            return GLib.SOURCE_REMOVE;
+        });
     };
 
     const MAX_CONCURRENT_SEARCHES = 6;
@@ -946,12 +1086,13 @@ export function populateGallery(window, settings, extPath) {
                         if (!seenIds.has(item.id) && rawItems.length < 5000) {
                             seenIds.add(item.id);
                             rawItems.push(item);
+                            pendingBatchItems.push(item);
                             addedCount++;
                         }
                     }
                     if (addedCount > 0) {
                         consecutiveEmptyPages = 0;
-                        renderExploreGrid(false);
+                        scheduleBatchFlush();
                     } else {
                         const anyStillLoading = [...cursors.values()].some(c => c.loading);
                         if (!anyStillLoading) consecutiveEmptyPages++;
@@ -977,9 +1118,17 @@ export function populateGallery(window, settings, extPath) {
 
     const startFreshSearch = () => {
         if (searchCancel) searchCancel.cancel();
+        if (batchFlushTimer) {
+            GLib.Source.remove(batchFlushTimer);
+            batchFlushTimer = 0;
+        }
         searchCancel = new Gio.Cancellable();
+        memory.beginBrowseSession();
         rawItems.length = 0;
+        pendingBatchItems.length = 0;
         seenIds.clear();
+        displayedIds = [];
+        displayedIdSet.clear();
         cursors.clear();
         providerErrors.clear();
         wallhavenKeyNotice = false;
@@ -1016,21 +1165,35 @@ export function populateGallery(window, settings, extPath) {
     };
     rebuildHistoryMenu();
 
-    // Hardened infinite scroll: downward-only, debounced, suppressed during sort/splice, empty-page breaker
+    // Scroll-aware progressive loading & hardened infinite scroll (never fights up/down scroll!)
     const vadj = exploreScroll.get_vadjustment();
     vadj.connect('value-changed', () => {
         const val = vadj.value;
         const prev = lastScrollValue;
         lastScrollValue = val;
-        if (destroyed || showingFavorites) return;
+        if (destroyed) return;
+
+        // Pause heavy background thumbnail encodes & defer offscreen binds during active flick-scrolling
+        isUserScrolling = true;
+        engine.setScrolling(true);
+        if (scrollIdleTimer) GLib.Source.remove(scrollIdleTimer);
+        scrollIdleTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 130, () => {
+            scrollIdleTimer = 0;
+            isUserScrolling = false;
+            engine.setScrolling(false);
+            flushDeferredThumbBinds();
+            return GLib.SOURCE_REMOVE;
+        });
+
+        if (showingFavorites) return;
         const now = Date.now();
         if (now < suppressScrollUntilMs) return;
         if (val <= prev + 1) return; // ONLY on genuine downward scroll
         if (consecutiveEmptyPages >= 2) return;
-        if (now - lastAutoFetchMs < 400) return;
+        if (now - lastAutoFetchMs < 500) return;
         const max = vadj.upper - vadj.page_size;
         if (max <= 200) return;
-        const threshold = max - Math.min(360, vadj.page_size * 0.45);
+        const threshold = max - Math.min(480, vadj.page_size * 0.55);
         if (val < threshold) return;
         const anyLoading = [...cursors.values()].some(c => c.loading);
         const anyMore = [...cursors.values()].some(c => !c.exhausted && !c.failed);
@@ -1841,8 +2004,11 @@ export function populateGallery(window, settings, extPath) {
         }
 
         const active = enabledSources(config).map(s => sourceLabel(s, t));
+        const totalAvail = allSources(config).length;
         sourcesRow.subtitle = GLib.markup_escape_text(
-            active.length === 0 ? t('explore.no_sources') : `${active.length} · ${active.join(', ')}`,
+            active.length === 0
+                ? t('explore.no_sources')
+                : `${active.length} / ${totalAvail} · ${summarizeSourceNames(active, 3)}`,
             -1
         );
         sourcesBtn._labelWidget.label = `${t('common.source')} (${active.length})`;
@@ -1906,6 +2072,11 @@ export function populateGallery(window, settings, extPath) {
         }
         if (searchTimer) { GLib.Source.remove(searchTimer); searchTimer = 0; }
         if (tagFilterTimer) { GLib.Source.remove(tagFilterTimer); tagFilterTimer = 0; }
+        if (batchFlushTimer) { GLib.Source.remove(batchFlushTimer); batchFlushTimer = 0; }
+        if (scrollIdleTimer) { GLib.Source.remove(scrollIdleTimer); scrollIdleTimer = 0; }
+        if (paintIdleId) { GLib.Source.remove(paintIdleId); paintIdleId = 0; }
+        paintQueue.length = 0;
+        deferredThumbBinds.clear();
         if (searchCancel) { searchCancel.cancel(); searchCancel = null; }
         if (dlThumbCancel) { dlThumbCancel.cancel(); dlThumbCancel = null; }
         for (const cancel of activeDownloads.values()) cancel.cancel();
@@ -1925,6 +2096,13 @@ export function populateGallery(window, settings, extPath) {
     };
     window.connect('close-request', () => { cleanup(); return false; });
     window.connect('destroy', cleanup);
+
+    // Load optional Reddit OAuth2 credentials from GNOME Keyring in background
+    loadRedditAuth().catch(() => null).then(auth => {
+        if (destroyed || !auth) return;
+        state.redditAuth = auth;
+        engine.setRedditAuth(auth);
+    });
 
     // Startup: only wait briefly (<=1.5s) for keyring when Wallhaven Adult is active;
     // otherwise start searching immediately at 0ms while loading keyring in background.

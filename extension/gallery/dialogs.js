@@ -1,12 +1,17 @@
-// Modal dialogs: 200-Topic Selector (batched), 13-Source Manager (4 groups + Wallhaven Keyring & TopRange), and About Dialog.
+// Modal dialogs: 200-Topic Selector (batched), 187+ Source Manager (8 groups, Custom Subreddits, Reddit OAuth2 & Wallhaven Keyring), and About Dialog.
 import Adw from 'gi://Adw?version=1';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {allTopics, topicSearchKey} from './catalog.js';
 import {
-    APP_VERSION, describeSourceShort, sourceLabel, SOURCES,
-    WALLHAVEN_TOP_RANGES,
+    allSources, APP_VERSION, describeSourceShort, makeCustomRedditSource,
+    normalizeSubredditName, sourceLabel, SOURCES, WALLHAVEN_TOP_RANGES,
 } from './model.js';
+import {
+    clearRedditAuth, connectRedditAppOnly, hasKeyringSupport,
+    REDDIT_REDIRECT_URI, startRedditOAuthFlow,
+} from './reddit-auth.js';
 import {loadWallhavenKey, saveWallhavenKey} from './store.js';
 
 export {APP_VERSION};
@@ -200,6 +205,8 @@ export function openTopicsDialog(parent, state) {
 function sourceIconName(src) {
     if (src.group === 'local') return 'folder-pictures-symbolic';
     if (src.group === 'github') return 'folder-open-symbolic';
+    if (src.group === 'reddit_sfw') return 'network-server-symbolic';
+    if (src.group === 'reddit_nsfw') return 'security-medium-symbolic';
     if (src.group === 'community') return src.realPhoto ? 'network-server-symbolic' : 'applications-graphics-symbolic';
     if (src.group === 'museum') return 'applications-graphics-symbolic';
     if (src.group === 'adult_art') return src.realPhoto ? 'avatar-default-symbolic' : 'applications-graphics-symbolic';
@@ -207,11 +214,12 @@ function sourceIconName(src) {
 }
 
 export function openSourcesDialog(parent, state) {
-    const {t, config} = state;
+    const {t, config, i18n} = state;
+    const lang = i18n?.lang?.() || 'tr';
     const dialog = new Adw.Dialog({
-        title: `${t('settings.sources_row')} (${SOURCES.length})`,
-        content_width: 720,
-        content_height: 740,
+        title: `${t('settings.sources_row')} (${allSources(config).length})`,
+        content_width: 740,
+        content_height: 760,
     });
     const toolbar = new Adw.ToolbarView();
     const header = new Adw.HeaderBar();
@@ -221,6 +229,8 @@ export function openSourcesDialog(parent, state) {
         ['photo', t('sources.group_photo_title'), t('sources.group_photo_desc')],
         ['community', t('sources.group_community_title'), t('sources.group_community_desc')],
         ['github', t('sources.group_github_title'), t('sources.group_github_desc')],
+        ['reddit_sfw', t('sources.group_reddit_sfw_title'), t('sources.group_reddit_sfw_desc')],
+        ['reddit_nsfw', t('sources.group_reddit_nsfw_title'), t('sources.group_reddit_nsfw_desc')],
         ['adult_art', t('sources.group_adult_title'), t('sources.group_adult_desc')],
         ['museum', t('sources.group_museum_title'), t('sources.group_museum_desc')],
         ['local', t('sources.group_local_title'), t('sources.group_local_desc')],
@@ -270,36 +280,212 @@ export function openSourcesDialog(parent, state) {
     const page = new Adw.PreferencesPage();
     const rowMeta = []; // {src, row, grp, groupKey, hay}
     const groupWidgets = [];
+    const groupByKey = new Map();
     let batchUpdating = false;
     let dirty = false;
 
-    for (const [groupKey, title, description] of groupDefs) {
-        const list = SOURCES.filter(s => s.group === groupKey);
-        if (list.length === 0) continue;
-        const grp = new Adw.PreferencesGroup({title: `${title} (${list.length})`, description});
-        for (const src of list) {
-            const sub = describeSourceShort(src, t);
-            const row = new Adw.SwitchRow({
-                title: GLib.markup_escape_text(sourceLabel(src, t), -1),
-                subtitle: GLib.markup_escape_text(sub, -1),
-                active: Boolean(config[src.key]),
+    const addSourceRow = (grp, groupKey, src, customEntry = null) => {
+        const sub = describeSourceShort(src, t, lang);
+        const isActive = customEntry
+            ? (config[src.key] !== undefined ? Boolean(config[src.key]) : Boolean(customEntry.enabled))
+            : Boolean(config[src.key]);
+        const row = new Adw.SwitchRow({
+            title: GLib.markup_escape_text(sourceLabel(src, t), -1),
+            subtitle: GLib.markup_escape_text(sub, -1),
+            active: isActive,
+        });
+        row.add_prefix(new Gtk.Image({icon_name: sourceIconName(src)}));
+        row.connect('notify::active', () => {
+            config[src.key] = row.active;
+            if (customEntry) customEntry.enabled = row.active;
+            dirty = true;
+            if (!batchUpdating)
+                state.onConfigChanged(true);
+        });
+        if (customEntry) {
+            const delBtn = new Gtk.Button({
+                icon_name: 'user-trash-symbolic',
+                valign: Gtk.Align.CENTER,
+                css_classes: ['flat'],
+                tooltip_text: t('sources.custom_reddit_remove'),
             });
-            row.add_prefix(new Gtk.Image({icon_name: sourceIconName(src)}));
-            row.connect('notify::active', () => {
-                config[src.key] = row.active;
-                dirty = true;
-                if (!batchUpdating)
-                    state.onConfigChanged(true);
+            delBtn.connect('clicked', () => {
+                config.custom_subreddits = (config.custom_subreddits || []).filter(
+                    e => e.name.toLowerCase() !== customEntry.name.toLowerCase()
+                );
+                delete config[src.key];
+                grp.remove(row);
+                const idx = rowMeta.findIndex(m => m.row === row);
+                if (idx >= 0) rowMeta.splice(idx, 1);
+                dialog.title = `${t('settings.sources_row')} (${allSources(config).length})`;
+                state.onConfigChanged(true);
             });
-            grp.add(row);
-            rowMeta.push({
-                src,
-                row,
-                grp,
-                groupKey,
-                hay: `${sourceLabel(src, t)} ${src.id} ${src.key} ${sub} ${src.params?.repo || ''}`.toLowerCase(),
-            });
+            row.add_suffix(delBtn);
         }
+        grp.add(row);
+        rowMeta.push({
+            src,
+            row,
+            grp,
+            groupKey,
+            hay: `${sourceLabel(src, t)} ${src.id} ${src.key} ${sub} ${src.params?.repo || ''} ${src.params?.subreddit || ''}`.toLowerCase(),
+        });
+    };
+
+    // Custom Reddit Subreddit Adder + Optional Reddit Account OAuth2 Group
+    const redditManageGroup = new Adw.PreferencesGroup({
+        title: t('sources.reddit_custom_title'),
+        description: t('sources.reddit_custom_desc'),
+    });
+    const addSubRow = new Adw.ActionRow({
+        title: t('sources.custom_reddit_add_title'),
+        subtitle: t('sources.custom_reddit_add_desc'),
+    });
+    addSubRow.add_prefix(new Gtk.Image({icon_name: 'list-add-symbolic'}));
+    const addSubBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6, valign: Gtk.Align.CENTER});
+    const subEntry = new Gtk.Entry({
+        placeholder_text: 'r/wallpaper',
+        width_chars: 16,
+    });
+    const subNsfwToggle = new Gtk.ToggleButton({
+        label: 'NSFW',
+        tooltip_text: t('sources.custom_reddit_nsfw_tip'),
+    });
+    const subAddBtn = new Gtk.Button({
+        label: t('sources.custom_reddit_add_btn'),
+        css_classes: ['suggested-action'],
+    });
+    addSubBox.append(subEntry);
+    addSubBox.append(subNsfwToggle);
+    addSubBox.append(subAddBtn);
+    addSubRow.add_suffix(addSubBox);
+    redditManageGroup.add(addSubRow);
+
+    // Optional Reddit Account OAuth2 Expander (GNOME Keyring only)
+    const oauthExp = new Adw.ExpanderRow({
+        title: t('sources.reddit_oauth_title'),
+        subtitle: state.redditAuth
+            ? t('sources.reddit_oauth_connected', {user: state.redditAuth.username || 'reddit'})
+            : t('sources.reddit_oauth_disconnected'),
+    });
+    oauthExp.add_prefix(new Gtk.Image({icon_name: 'dialog-password-symbolic'}));
+
+    const oauthHintRow = new Adw.ActionRow({
+        title: t('sources.reddit_oauth_guide_title'),
+        subtitle: GLib.markup_escape_text(t('sources.reddit_oauth_guide_desc', {uri: REDDIT_REDIRECT_URI}), -1),
+    });
+    const openAppsBtn = new Gtk.Button({
+        label: 'reddit.com/prefs/apps',
+        valign: Gtk.Align.CENTER,
+        css_classes: ['flat'],
+    });
+    openAppsBtn.connect('clicked', () => {
+        try { Gio.AppInfo.launch_default_for_uri('https://www.reddit.com/prefs/apps', null); } catch {}
+    });
+    oauthHintRow.add_suffix(openAppsBtn);
+    oauthExp.add_row(oauthHintRow);
+
+    const clientIdRow = new Adw.EntryRow({
+        title: 'Reddit Client ID',
+        text: state.redditAuth?.clientId || '',
+    });
+    const clientSecretRow = new Adw.PasswordEntryRow({
+        title: t('sources.reddit_oauth_secret_title'),
+        text: state.redditAuth?.clientSecret || '',
+    });
+    oauthExp.add_row(clientIdRow);
+    oauthExp.add_row(clientSecretRow);
+
+    const oauthActionsRow = new Adw.ActionRow({
+        title: t('sources.reddit_oauth_actions_title'),
+        subtitle: hasKeyringSupport() ? t('sources.reddit_oauth_keyring_ok') : t('sources.wh_key_unavailable'),
+    });
+    const oauthBtnBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6, valign: Gtk.Align.CENTER});
+    const oauthLoginBtn = new Gtk.Button({
+        label: t('sources.reddit_oauth_login'),
+        css_classes: ['suggested-action'],
+        sensitive: hasKeyringSupport(),
+    });
+    const oauthDisconnectBtn = new Gtk.Button({
+        label: t('sources.reddit_oauth_disconnect'),
+        css_classes: ['destructive-action'],
+        visible: Boolean(state.redditAuth),
+    });
+    oauthBtnBox.append(oauthLoginBtn);
+    oauthBtnBox.append(oauthDisconnectBtn);
+    oauthActionsRow.add_suffix(oauthBtnBox);
+    oauthExp.add_row(oauthActionsRow);
+
+    let oauthCancel = null;
+    const updateOAuthUi = () => {
+        oauthExp.subtitle = state.redditAuth
+            ? t('sources.reddit_oauth_connected', {user: state.redditAuth.username || 'reddit'})
+            : t('sources.reddit_oauth_disconnected');
+        oauthDisconnectBtn.visible = Boolean(state.redditAuth);
+    };
+    oauthLoginBtn.connect('clicked', () => {
+        const cid = clientIdRow.text.trim();
+        const sec = clientSecretRow.text.trim();
+        if (!cid) {
+            state.toast(t('sources.reddit_oauth_need_id'));
+            return;
+        }
+        if (oauthCancel) oauthCancel.cancel();
+        oauthCancel = new Gio.Cancellable();
+        oauthLoginBtn.sensitive = false;
+        const flow = sec
+            ? connectRedditAppOnly(state.engine._session, cid, sec, oauthCancel)
+            : startRedditOAuthFlow(state.engine._session, cid, '', oauthCancel);
+        flow.then(res => {
+            oauthLoginBtn.sensitive = true;
+            state.redditAuth = res.auth;
+            state.engine?.setRedditAuth(res.auth, res.accessToken, res.expiresAt);
+            state.engine?.clearSearchCache();
+            updateOAuthUi();
+            state.toast(t('sources.reddit_oauth_connected', {user: res.auth.username || 'reddit'}));
+            state.onConfigChanged(true);
+        }).catch(err => {
+            oauthLoginBtn.sensitive = true;
+            state.toast(String(err?.message || err));
+        });
+    });
+    oauthDisconnectBtn.connect('clicked', () => {
+        clearRedditAuth().then(() => {
+            state.redditAuth = null;
+            state.engine?.setRedditAuth(null);
+            state.engine?.clearSearchCache();
+            updateOAuthUi();
+            state.toast(t('common.done'));
+            state.onConfigChanged(true);
+        }).catch(() => {});
+    });
+    dialog.connect('closed', () => {
+        if (oauthCancel) {
+            oauthCancel.cancel();
+            oauthCancel = null;
+        }
+    });
+
+    redditManageGroup.add(oauthExp);
+    page.add(redditManageGroup);
+
+    for (const [groupKey, title, description] of groupDefs) {
+        const builtInList = SOURCES.filter(s => s.group === groupKey);
+        const customEntries = (config.custom_subreddits || []).filter(
+            e => (e.nsfw ? 'reddit_nsfw' : 'reddit_sfw') === groupKey
+        );
+        if (builtInList.length === 0 && customEntries.length === 0) continue;
+        const grp = new Adw.PreferencesGroup({
+            title: `${title} (${builtInList.length + customEntries.length})`,
+            description,
+        });
+        groupByKey.set(groupKey, grp);
+        for (const entry of customEntries) {
+            const src = makeCustomRedditSource(entry);
+            if (src) addSourceRow(grp, groupKey, src, entry);
+        }
+        for (const src of builtInList)
+            addSourceRow(grp, groupKey, src, null);
 
         // Inline Local Folder picker right beneath the Local source toggle
         if (groupKey === 'local') {
@@ -334,6 +520,36 @@ export function openSourcesDialog(parent, state) {
         page.add(grp);
         groupWidgets.push({groupKey, grp});
     }
+
+    const handleAddCustomSub = () => {
+        const sub = normalizeSubredditName(subEntry.text);
+        if (!sub) {
+            state.toast(t('sources.custom_reddit_invalid'));
+            return;
+        }
+        const low = sub.toLowerCase();
+        const existsBuiltIn = SOURCES.some(s => s.adapter === 'reddit' && s.params?.subreddit?.toLowerCase() === low);
+        const existsCustom = (config.custom_subreddits || []).some(e => e.name.toLowerCase() === low);
+        if (existsBuiltIn || existsCustom) {
+            state.toast(t('sources.custom_reddit_exists', {sub: `r/${sub}`}));
+            return;
+        }
+        const entry = {name: sub, nsfw: subNsfwToggle.active, enabled: true};
+        config.custom_subreddits = [entry, ...(config.custom_subreddits || [])].slice(0, 100);
+        const src = makeCustomRedditSource(entry);
+        if (src) {
+            config[src.key] = true;
+            const grpKey = entry.nsfw ? 'reddit_nsfw' : 'reddit_sfw';
+            const grp = groupByKey.get(grpKey);
+            if (grp) addSourceRow(grp, grpKey, src, entry);
+            subEntry.text = '';
+            dialog.title = `${t('settings.sources_row')} (${allSources(config).length})`;
+            state.toast(t('sources.custom_reddit_added', {sub: `r/${sub}`}));
+            state.onConfigChanged(true);
+        }
+    };
+    subAddBtn.connect('clicked', handleAddCustomSub);
+    subEntry.connect('activate', handleAddCustomSub);
 
     const applyFilter = () => {
         const q = searchEntry.text.trim().toLowerCase();

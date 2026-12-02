@@ -19,7 +19,7 @@
 
 <br />
 
-[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-87-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
+[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-187-resmi-kaynak-ve-özel-reddit) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
 
 </div>
 
@@ -155,14 +155,15 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 87 Resmi Kaynak
+## 🌐 187+ Resmi Kaynak ve Özel Reddit
 
-Duvar yalnızca belgelenmiş, anahtarsız açık API’lere ve seçkin masaüstü depolarına bağlanır; 6 paralel dalgalı arama kuyruğu ve `Retry-After` korumasıyla 87 kaynak arasında donmadan ölçeklenir:
+Duvar yalnızca belgelenmiş açık API’lere ve seçkin masaüstü depolarına bağlanır; 6 paralel dalgalı arama kuyruğu, alan adı bazlı hız sınırlayıcı, MD5 ayna tekilleştirmesi ve donmayan kademeli önizleme yükleyicisiyle 187+ kaynak arasında akıcı biçimde ölçeklenir:
 
-- **Canlı Fotoğraf, 4K Masaüstü & Uzay (22 kaynak):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japonya / Almanya UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Gökyüzü & HDRI, Flickr Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons Arama
+- **Canlı Fotoğraf, 4K Masaüstü & Uzay (22 kaynak):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japonya / Almanya UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Gökyüzü & HDRI, Flickr Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons
 - **Canlı Topluluk & Dijital Sanat (17 kaynak):** ArtStation Trending & Latest, DeviantArt (Duvar Kâğıtları / Dijital Sanat / Bilimkurgu / Fotoğraf), Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Konachan (SFW), Safebooru (SFW)
 - **Seçkin GitHub Masaüstü Depoları (20 sabit koleksiyon · 7 günlük ağaç önbelleği):** `dharmx/walls`, `whoisYoges/lwalpapers`, `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, `Everforest`
-- **NSFW-Destekli Canlı Kaynaklar *(24 kaynak · varsayılan kapalı, fail-closed & etiket korumalı)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#nudeart`, `#pinup`)
+- **Reddit Toplulukları (50 SFW + 50 NSFW + Sınırsız Özel `r/...` · İsteğe Bağlı OAuth2):** 50 masaüstü SFW subreddit (`r/wallpapers`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/UHDwallpapers`, `r/ImaginaryLandscapes`, …) + 50 açık onaylı NSFW subreddit + kullanıcının kendi ekleyebildiği özel `r/subreddit` kaynakları. **Hesap açmadan** Arctic Shift arşiviyle çalışır; istersen GNOME Keyring korumalı **resmi Reddit OAuth2** hesabını bağlayıp canlı `oauth.reddit.com` akışını açabilirsin.
+- **NSFW-Destekli Canlı Booru & Fediverse *(24 kaynak · varsayılan kapalı, fail-closed & etiket korumalı)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#hentai`, `#nudeart`, `#pinup`)
 - **Açık Erişim Müzeler & Yerel (4 kaynak):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), Yerel Klasör
 
 Ayrıntılı kaynak sözleşmeleri: [**docs/SOURCES.md**](docs/SOURCES.md)

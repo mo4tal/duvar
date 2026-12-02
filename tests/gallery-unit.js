@@ -9,14 +9,15 @@ import {
     parseArtStationItem, parseDanbooruPost, parseDeviantArtRss, parseE621Post,
     parseEShuushuuItem, parseGelbooruPost, parseGithubTreeItem, parseLemmyPost,
     parseMastodonStatus, parseMisskeyNote, parseNekosMoeItem, parsePahealXml,
-    parsePeapixItem, parsePhilomenaItem, parseSpaceRss, parseWinSpotlightEntry,
+    parsePeapixItem, parsePhilomenaItem, parseRedditPost, parseSpaceRss, parseWinSpotlightEntry,
 } from '../extension/gallery/adapters-extra.js';
 import {allTopics, catalogAccepts, selectedTopicQueryTerms, topicSearchKey} from '../extension/gallery/catalog.js';
-import {dedupeWallpapers, DiscoveryMemory, SeenFlag} from '../extension/gallery/discovery.js';
+import {contentHashFingerprint, dedupeWallpapers, DiscoveryMemory, SeenFlag} from '../extension/gallery/discovery.js';
 import {
-    APP_VERSION, compatibilityNotes, defaultConfig, defaultPolicy, enabledSources,
+    allSources, APP_VERSION, compatibilityNotes, defaultConfig, defaultPolicy,
+    describeSourceShort, enabledSources, makeCustomRedditSource, normalizeSubredditName,
     persistentConfig, policyAccepts, Rating, sortWallpapers, SOURCE_BY_KEY, SOURCES,
-    validateConfig, wallhavenPurity,
+    summarizeSourceNames, validateConfig, wallhavenPurity,
 } from '../extension/gallery/model.js';
 import {
     buildBooruTags, GalleryEngine, parseBooru, parseCivitai, parseDate,
@@ -30,7 +31,7 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.11.0', `Expected APP_VERSION 0.11.0, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.12.0', `Expected APP_VERSION 0.12.0, got ${APP_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
 const gen = allTopics(false);
@@ -84,15 +85,28 @@ assert(persistentConfig(cfg).policy.adult, 'remember_sensitive persists adult');
 const validated = validateConfig({local_directory: 'relative/path', cache_mib: 99999, memory_mib: 99999, wallhaven_top_range: 'bad'});
 assert(validated.local_directory === '' && validated.cache_mib === 5120 && validated.memory_mib === 5120 && validated.wallhaven_top_range === '1M', 'Config validation clamps 5 GB limits & rejects invalid values');
 
-// 3. 87-source registry (<= 20 curated static repos, 50+ new SFW, 20+ new NSFW)
-assert(SOURCES.length === 87, `Expected 87 sources registered, got ${SOURCES.length}`);
-assert(new Set(SOURCES.map(s => s.id)).size === 87, 'Unique source IDs');
-assert(new Set(SOURCES.map(s => s.key)).size === 87, 'Unique source keys');
+// 3. 187-source registry (<= 20 curated static repos, 50 SFW Reddit, 50 NSFW Reddit, 24 opt-in adult_art, custom subreddits)
+assert(SOURCES.length === 187, `Expected 187 sources registered, got ${SOURCES.length}`);
+assert(new Set(SOURCES.map(s => s.id)).size === 187, 'Unique source IDs');
+assert(new Set(SOURCES.map(s => s.key)).size === 187, 'Unique source keys');
+assert(SOURCES.every(s => typeof s.desc === 'string' && s.desc.length > 10 && typeof s.descTr === 'string' && s.descTr.length > 10), 'Every source has clear EN + TR descriptions');
 const staticRepos = SOURCES.filter(s => s.curatedStatic);
 assert(staticRepos.length === 20, `Expected exactly 20 curated static GitHub repos (<=20 cap), got ${staticRepos.length}`);
+const redditSfw = SOURCES.filter(s => s.group === 'reddit_sfw');
+const redditNsfw = SOURCES.filter(s => s.group === 'reddit_nsfw');
+assert(redditSfw.length === 50 && redditSfw.every(s => !s.nsfwCapable && !s.defaultEnabled), `Expected 50 SFW Reddit sources, got ${redditSfw.length}`);
+assert(redditNsfw.length === 50 && redditNsfw.every(s => s.nsfwCapable && !s.defaultEnabled), `Expected 50 NSFW Reddit sources, got ${redditNsfw.length}`);
 const nsfwGroup = SOURCES.filter(s => s.group === 'adult_art');
 assert(nsfwGroup.length === 24 && nsfwGroup.every(s => s.nsfwCapable && !s.defaultEnabled), `Expected 24 opt-in NSFW-capable sources, got ${nsfwGroup.length}`);
 assert(enabledSources(defaultConfig()).length === 4, 'Default enabled sources: Wallhaven + Openverse + Picsum + WinSpotlight');
+assert(normalizeSubredditName('https://www.reddit.com/r/EarthPorn/') === 'EarthPorn', 'Subreddit URL normalization');
+assert(normalizeSubredditName('r/cyberpunk_2077') === 'cyberpunk_2077', 'Subreddit r/ prefix normalization');
+assert(normalizeSubredditName('bad sub!@#') === '', 'Invalid subreddit name rejected');
+const customCfg = validateConfig({custom_subreddits: [{name: 'r/OLED_Wallpapers', nsfw: false, enabled: true}]});
+assert(customCfg.custom_subreddits.length === 1 && customCfg.custom_subreddits[0].name === 'OLED_Wallpapers', 'Custom subreddit validated');
+assert(allSources(customCfg).length === 188 && enabledSources(customCfg).some(s => s.id === 'CustomReddit:OLED_Wallpapers'), 'Custom subreddit integrated into enabledSources');
+assert(summarizeSourceNames(['A', 'B', 'C', 'D', 'E'], 3) === 'A, B, C (+2)', 'Concise source name summarizer');
+assert(describeSourceShort(SOURCE_BY_KEY.get('wallhaven'), null, 'tr').includes('HD/4K'), 'Detailed Turkish source description');
 assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false, picsum: false, win_spotlight: false}).length === 1, 'Empty sources warning');
 assert(compatibilityNotes({...defaultConfig(), policy: {...defaultPolicy(), adult: true}}, null, {hasWallhavenKey: false}).length >= 1, 'Wallhaven adult key compatibility note');
 
@@ -310,7 +324,29 @@ const nmoePost = parseNekosMoeItem(SOURCE_BY_KEY.get('nekos_moe'), {
 });
 assert(nmoePost.rating === Rating.ADULT && nmoePost.image === 'https://nekos.moe/image/abc123', 'Nekos.moe parser');
 
-// 5c. DiscoveryMemory (compact persistence, unseen priority, affinity, RAM-only sensitive isolation) + dedupe
+const redSingle = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpapers'), {
+    id: 'r1', title: 'Alpine Peak [3840x2160]', url: 'https://i.redd.it/sample123.jpeg',
+    over_18: false, subreddit: 'wallpapers', author: 'photog', created_utc: 1764000000,
+    permalink: '/r/wallpapers/comments/r1/alpine/',
+});
+assert(redSingle.width === 3840 && redSingle.height === 2160 && redSingle.rating === Rating.SAFE, 'Reddit single image parser');
+
+const redGallery = parseRedditPost(SOURCE_BY_KEY.get('reddit_nsfw_ecchi'), {
+    id: 'r2', title: 'Art Set', is_gallery: true, over_18: true, subreddit: 'ecchi',
+    gallery_data: {items: [{media_id: 'galimg1'}]},
+    media_metadata: {galimg1: {status: 'valid', e: 'Image', m: 'image/png', s: {x: 2560, y: 1440, u: 'https://preview.redd.it/galimg1.png?auto=webp'}}},
+});
+assert(redGallery.rating === Rating.ADULT && redGallery.image === 'https://i.redd.it/galimg1.png' && redGallery.width === 2560, 'Reddit gallery & NSFW parser');
+
+let redBlocked = false;
+try {
+    parseRedditPost(SOURCE_BY_KEY.get('reddit_nsfw_ecchi'), {
+        id: 'r3', title: 'lolicon art', url: 'https://i.redd.it/bad.jpg', over_18: true, subreddit: 'ecchi',
+    });
+} catch { redBlocked = true; }
+assert(redBlocked, 'Reddit NSFW blocked-tag safety guard');
+
+// 5c. DiscoveryMemory (compact persistence, session-frozen stability, unseen priority, affinity, RAM-only sensitive isolation) + MD5 mirror dedupe
 const memTmp = GLib.dir_make_tmp('duvar-mem-test-XXXXXX');
 const prevDataHome = GLib.getenv('XDG_DATA_HOME');
 GLib.setenv('XDG_DATA_HOME', memTmp, true);
@@ -319,16 +355,30 @@ try {
     const seenSfw = {id: 'wh:seen1', provider: 'Wallhaven', title: 'Forest', tags: ['forest', 'mountain'], width: 3840, height: 2160, rating: Rating.SAFE, image: 'https://example.org/1.jpg'};
     const unseenSfw = {id: 'wh:fresh1', provider: 'Wallhaven', title: 'Alpine', tags: ['forest', 'mountain'], width: 3840, height: 2160, rating: Rating.SAFE, image: 'https://example.org/2.jpg'};
     const sensItem = {id: 'dan:adult1', provider: 'Danbooru', title: 'Adult', tags: ['art'], width: 1920, height: 1080, rating: Rating.ADULT, image: 'https://example.org/3.jpg'};
+    mem.beginBrowseSession();
     mem.recordSeen(seenSfw, 1_700_000_000);
+    // During the SAME browse session, newly seen card must NOT lose novelty mid-scroll
+    assert(mem.noveltyDelta(seenSfw.id, 1_700_000_005) === 28 && !mem.hasSeenBeforeSession(seenSfw.id), 'Session-frozen novelty prevents mid-scroll card reshuffling');
+    // Starting next browse session activates full seen-decay penalty
+    mem.beginBrowseSession();
     mem.recordSeen(sensItem, 1_700_000_000);
     mem.recordEngagement(seenSfw, SeenFlag.APPLIED, 8, 1_700_000_010);
-    mem.flush();
-    assert(mem.noveltyDelta(unseenSfw.id, 1_700_000_020) > mem.noveltyDelta(seenSfw.id, 1_700_000_020), 'Unseen item gets higher novelty score than seen item');
+    mem.flush(true);
+    assert(mem.noveltyDelta(unseenSfw.id, 1_700_000_020) > mem.noveltyDelta(seenSfw.id, 1_700_000_020), 'Unseen item gets higher novelty score than previously seen item');
     assert(mem.affinityBonus(unseenSfw) > 0, 'Local affinity boosts matching provider/tags/aspect');
     const rankedWithMem = sortWallpapers([seenSfw, unseenSfw], 'source', 1, '', {memory: mem, nowSec: 1_700_000_020, display: {width: 2560, height: 1440, ratio: 16 / 9}});
     assert(rankedWithMem[0].id === 'wh:fresh1', 'Recommended sort places unseen matching wallpaper ahead of already-seen');
     const hiddenSeen = sortWallpapers([seenSfw, unseenSfw], 'source', 1, '', {memory: mem, hideSeen: true, nowSec: 1_700_000_020});
     assert(hiddenSeen.length === 1 && hiddenSeen[0].id === 'wh:fresh1', 'hideSeen hides previously seen wallpapers');
+
+    // Cross-mirror MD5 hash deduplication (e.g., TBIB vs another mirror hosting the exact same MD5 file)
+    const mirrorHash = 'aa4e3855a48b8cd04bb10843e7a527e7';
+    assert(contentHashFingerprint({image: `https://tbib.org/images/1/${mirrorHash}.jpg`}) === `md5:${mirrorHash}`, 'MD5 fingerprint extracted');
+    const mirrorDeduped = dedupeWallpapers([
+        {id: 'tbib:1', provider: 'TBIB', image: `https://tbib.org/images/1/${mirrorHash}.jpg`, width: 2892, height: 4096},
+        {id: 'other:1', provider: 'XBooru', image: `https://img.xbooru.com/images/1/${mirrorHash}.jpg`, width: 2892, height: 4096},
+    ]);
+    assert(mirrorDeduped.length === 1, 'Mirror posts sharing identical MD5 hash are deduplicated across providers');
 
     // Reload from disk: SFW persists, sensitive stayed RAM-only when remember_sensitive=false
     const memReloaded = new DiscoveryMemory(5120, false);
@@ -469,4 +519,4 @@ for (const f of jsFiles) {
     }
 }
 
-console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 87 sources, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);
+console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 187 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);

@@ -8,6 +8,7 @@
 import GLib from 'gi://GLib';
 import {selectedTopicQueryTerms} from './catalog.js';
 import {parseDimension, policyAccepts, Rating} from './model.js';
+import {REDDIT_USER_AGENT} from './reddit-auth.js';
 import {cacheDir, ensureDir, sha256Hex, writeFileAsync} from './store.js';
 
 const decoder = new TextDecoder('utf-8');
@@ -647,6 +648,98 @@ export function parseNekosMoeItem(src, v) {
     return item;
 }
 
+export function parseRedditPost(src, post) {
+    if (!post || post.removed_by_category || post.is_video || post.stickied)
+        throw new Error('Görsel gönderisi değil');
+    const id = String(post.id ?? '').trim();
+    if (!id) throw new Error('Geçersiz kimlik');
+
+    let image = '';
+    let thumb = '';
+    let width = 0;
+    let height = 0;
+
+    const rawUrl = String(post.url_overridden_by_dest || post.url || '').trim().replace(/&amp;/g, '&');
+    if (isImageHttps(rawUrl)) {
+        image = rawUrl;
+    } else if (post.is_gallery && post.media_metadata && typeof post.media_metadata === 'object') {
+        const orderedIds = Array.isArray(post?.gallery_data?.items)
+            ? post.gallery_data.items.map(x => x?.media_id).filter(Boolean)
+            : Object.keys(post.media_metadata);
+        for (const mid of orderedIds) {
+            const meta = post.media_metadata[mid];
+            if (!meta || meta.status !== 'valid' || meta.e !== 'Image') continue;
+            const mime = String(meta.m || 'image/jpeg').toLowerCase();
+            const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+            const cand = meta?.s?.u ? String(meta.s.u).replace(/&amp;/g, '&') : `https://i.redd.it/${mid}.${ext}`;
+            if (cand.startsWith('https://')) {
+                image = cand.includes('preview.redd.it') ? `https://i.redd.it/${mid}.${ext}` : cand;
+                width = parseDimension(meta?.s?.x);
+                height = parseDimension(meta?.s?.y);
+                if (Array.isArray(meta.p) && meta.p.length > 0) {
+                    const pick = meta.p.find(p => (p.x || 0) >= 320 && (p.x || 0) <= 640) || meta.p[meta.p.length - 1];
+                    if (pick?.u) thumb = String(pick.u).replace(/&amp;/g, '&');
+                }
+                break;
+            }
+        }
+    }
+
+    if (!image) throw new Error('Doğrudan görsel yok');
+    validateHttps(image);
+
+    const prevImg = post?.preview?.images?.[0];
+    if (prevImg?.source) {
+        if (!width) width = parseDimension(prevImg.source.width);
+        if (!height) height = parseDimension(prevImg.source.height);
+    }
+    if (!thumb && Array.isArray(prevImg?.resolutions) && prevImg.resolutions.length > 0) {
+        const pick = prevImg.resolutions.find(r => (r.width || 0) >= 320 && (r.width || 0) <= 640) ||
+            prevImg.resolutions[prevImg.resolutions.length - 1];
+        if (pick?.url) {
+            const u = String(pick.url).replace(/&amp;/g, '&');
+            if (u.startsWith('https://')) thumb = u;
+        }
+    }
+    if (!thumb) thumb = image;
+    validateHttps(thumb);
+
+    const title = stripHtml(String(post.title ?? '')).trim() || `r/${src.params.subreddit} · ${id}`;
+    if (!width || !height) {
+        const dm = title.match(/[\[(]?\s*(\d{3,5})\s*[x×]\s*(\d{3,5})\s*[\])]?/i);
+        if (dm) {
+            width = parseDimension(dm[1]);
+            height = parseDimension(dm[2]);
+        }
+    }
+    const isAdult = Boolean(src.params?.adult) || Boolean(post.over_18);
+    const flair = stripHtml(String(post.link_flair_text ?? '')).trim().toLowerCase();
+    const tags = [
+        String(post.subreddit || src.params.subreddit || '').toLowerCase(),
+        ...(flair ? [flair] : []),
+        ...(isAdult ? ['nsfw', 'reddit'] : ['wallpaper', 'reddit']),
+    ].filter(Boolean);
+    const perm = String(post.permalink ?? '');
+    const landing = perm.startsWith('/') ? `https://www.reddit.com${perm}` : `https://www.reddit.com/r/${src.params.subreddit}/comments/${id}/`;
+
+    const item = makeItem(src.id, `reddit:${src.params.subreddit.toLowerCase()}:${id}`, {
+        title,
+        thumbnail: thumb,
+        preview_url: image,
+        image,
+        landing,
+        rating: isAdult ? Rating.ADULT : Rating.SAFE,
+        tags: [...new Set(tags)].slice(0, 24),
+        width,
+        height,
+        author: post.author && post.author !== '[deleted]' ? `u/${post.author}` : '',
+        license: `Reddit · r/${src.params.subreddit}`,
+        created_at: parseDateSec(post.created_utc || post.created),
+    });
+    if (!protectExtraItem(item)) throw new Error('Engellenen içerik');
+    return item;
+}
+
 // =============================================================================
 // GITHUB TREE DISK CACHE (7-day TTL, zero API spam)
 // =============================================================================
@@ -785,7 +878,9 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             type: 'deviation',
             offset: (page - 1) * 24,
         });
-        const xml = await engine.fetchText(url, 2 * 1024 * 1024, cancellable);
+        const xml = await engine.fetchText(url, 20 * 1024 * 1024, cancellable, {
+            Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+        });
         const parsed = parseDeviantArtRss(src, xml);
         for (const it of parsed) {
             if (needle) it._serverMatchedQuery = true;
@@ -1246,6 +1341,110 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 24};
+    }
+
+    case 'reddit': {
+        const isAdultSub = Boolean(src.params?.adult);
+        if (isAdultSub && !config.policy.adult && !config.policy.sketchy)
+            return {items: [], rejected: 0, hasMore: false};
+        if (!isAdultSub && !config.policy.safe && !config.policy.adult && !config.policy.sketchy)
+            return {items: [], rejected: 0, hasMore: false};
+
+        const sub = src.params.subreddit;
+        const cursorKey = `${src.id}:${config.gallery_order}:${effectiveQuery}`;
+        if (page === 1) engine._redditCursors?.delete(cursorKey);
+
+        // Path 1: Official Reddit OAuth2 API when user connected their Reddit account
+        const token = typeof engine.getRedditAccessToken === 'function'
+            ? await engine.getRedditAccessToken(cancellable)
+            : null;
+        if (token) {
+            const after = page > 1 ? (engine._redditCursors?.get(cursorKey) || '') : '';
+            if (page > 1 && !after) return {items: [], rejected: 0, hasMore: false};
+            let url;
+            if (effectiveQuery) {
+                url = queryUrl(`https://oauth.reddit.com/r/${encodeURIComponent(sub)}/search.json`, {
+                    q: effectiveQuery,
+                    restrict_sr: 1,
+                    sort: config.gallery_order === 'newest' ? 'new' : 'top',
+                    t: 'year',
+                    limit: 25,
+                    raw_json: 1,
+                    include_over_18: isAdultSub || config.policy.adult ? 'on' : 'off',
+                    after: after || undefined,
+                });
+            } else {
+                const listing = config.gallery_order === 'newest' ? 'new'
+                    : (config.gallery_order === 'resolution' || config.gallery_order === 'wide') ? 'top' : 'hot';
+                url = queryUrl(`https://oauth.reddit.com/r/${encodeURIComponent(sub)}/${listing}.json`, {
+                    limit: 25,
+                    t: listing === 'top' ? 'month' : undefined,
+                    raw_json: 1,
+                    after: after || undefined,
+                });
+            }
+            const data = await engine.fetchJson(url, cancellable, {
+                Authorization: `Bearer ${token}`,
+                'User-Agent': REDDIT_USER_AGENT,
+            });
+            const children = Array.isArray(data?.data?.children) ? data.data.children : [];
+            const nextAfter = String(data?.data?.after ?? '');
+            if (nextAfter && engine._redditCursors) engine._redditCursors.set(cursorKey, nextAfter);
+            const parsed = [];
+            for (const ch of children) {
+                try {
+                    const it = parseRedditPost(src, ch?.data);
+                    if (needle) it._serverMatchedQuery = true;
+                    parsed.push(it);
+                } catch {}
+            }
+            const items = parsed.filter(w => policyAccepts(config.policy, w));
+            return {items, rejected: parsed.length - items.length, hasMore: Boolean(nextAfter)};
+        }
+
+        // Path 2: Zero-login public Reddit archive via Arctic Shift API
+        const beforeTs = page > 1 ? (engine._redditCursors?.get(cursorKey) || '') : '';
+        if (page > 1 && !beforeTs) return {items: [], rejected: 0, hasMore: false};
+        const params = {
+            subreddit: sub,
+            limit: 20,
+            sort: 'desc',
+            before: beforeTs || undefined,
+            title: effectiveQuery ? effectiveQuery.slice(0, 64) : undefined,
+        };
+        const url = queryUrl('https://arctic-shift.photon-reddit.com/api/posts/search', params);
+        let data = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                data = await engine.fetchJson(url, cancellable);
+                break;
+            } catch (err) {
+                if (attempt < 2 && String(err?.message || '').includes('422') && !cancellable?.is_cancelled()) {
+                    await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200 * (attempt + 1), () => {
+                        resolve();
+                        return GLib.SOURCE_REMOVE;
+                    }));
+                    continue;
+                }
+                throw err;
+            }
+        }
+        const posts = Array.isArray(data?.data) ? data.data : [];
+        let oldestSec = 0;
+        const parsed = [];
+        for (const post of posts) {
+            const ts = parseDateSec(post?.created_utc || post?.created);
+            if (ts > 0 && (oldestSec === 0 || ts < oldestSec)) oldestSec = ts;
+            try {
+                const it = parseRedditPost(src, post);
+                if (needle) it._serverMatchedQuery = true;
+                parsed.push(it);
+            } catch {}
+        }
+        if (oldestSec > 0 && engine._redditCursors)
+            engine._redditCursors.set(cursorKey, String(oldestSec - 1));
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        return {items, rejected: parsed.length - items.length, hasMore: posts.length >= 20 && oldestSec > 0};
     }
 
     default:

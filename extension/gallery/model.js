@@ -1,10 +1,13 @@
-// Core data model, fail-closed content policy, 87-source registry, and discovery-aware sorting.
+// Core data model, fail-closed content policy, 187-source registry (+ custom Reddit), and discovery-aware sorting.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
 import {dedupeWallpapers} from './discovery.js';
-import {SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES} from './sources-catalog.js';
+import {
+    makeCustomRedditSource, normalizeSubredditName,
+    SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES,
+} from './sources-catalog.js';
 
-export {SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
-export const APP_VERSION = '0.11.0';
+export {makeCustomRedditSource, normalizeSubredditName, SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
+export const APP_VERSION = '0.12.0';
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
@@ -106,6 +109,7 @@ export function defaultConfig() {
         sort: 'toplist',
         wallhaven_top_range: '1M',
         categories: [true, true, true],
+        custom_subreddits: [],
         favorites: [],
         cache_mib: 256,
         memory_mib: 1024,
@@ -265,6 +269,22 @@ export function validateConfig(raw) {
         cfg.behavior.search_history = (Array.isArray(cfg.behavior.search_history) ? cfg.behavior.search_history : [])
             .filter(s => typeof s === 'string' && s.trim().length > 0)
             .slice(0, 20);
+    const seenCustomSubs = new Set();
+    cfg.custom_subreddits = (Array.isArray(cfg.custom_subreddits) ? cfg.custom_subreddits : [])
+        .map(entry => {
+            const name = normalizeSubredditName(typeof entry === 'string' ? entry : entry?.name);
+            if (!name) return null;
+            const low = name.toLowerCase();
+            if (seenCustomSubs.has(low)) return null;
+            seenCustomSubs.add(low);
+            return {
+                name,
+                nsfw: Boolean(typeof entry === 'object' && entry?.nsfw),
+                enabled: typeof entry === 'object' && entry?.enabled !== undefined ? Boolean(entry.enabled) : true,
+            };
+        })
+        .filter(Boolean)
+        .slice(0, 100);
     return cfg;
 }
 
@@ -279,8 +299,47 @@ export function persistentConfig(cfg) {
     return copy;
 }
 
+export function customRedditSources(config) {
+    if (!Array.isArray(config?.custom_subreddits)) return [];
+    const out = [];
+    for (const entry of config.custom_subreddits) {
+        const src = makeCustomRedditSource(entry);
+        if (src) out.push(src);
+    }
+    return out;
+}
+
+export function allSources(config) {
+    const custom = customRedditSources(config);
+    return custom.length > 0 ? [...SOURCES, ...custom] : SOURCES;
+}
+
+export function findSourceById(id, config = null) {
+    const builtIn = SOURCE_BY_ID.get(id);
+    if (builtIn) return builtIn;
+    if (config && Array.isArray(config.custom_subreddits)) {
+        for (const entry of config.custom_subreddits) {
+            const src = makeCustomRedditSource(entry);
+            if (src && src.id === id) return src;
+        }
+    }
+    return null;
+}
+
 export function enabledSources(config) {
-    return SOURCES.filter(s => Boolean(config[s.key]));
+    const activeBuiltIn = SOURCES.filter(s => Boolean(config[s.key]));
+    const custom = customRedditSources(config).filter(s => {
+        if (config[s.key] !== undefined) return Boolean(config[s.key]);
+        return Boolean(s.defaultEnabled);
+    });
+    return custom.length > 0 ? [...activeBuiltIn, ...custom] : activeBuiltIn;
+}
+
+export function summarizeSourceNames(names, maxVisible = 3) {
+    if (!Array.isArray(names) || names.length === 0) return '';
+    if (names.length <= maxVisible) return names.join(', ');
+    const shown = names.slice(0, maxVisible).join(', ');
+    return `${shown} (+${names.length - maxVisible})`;
 }
 
 export function sourceLabel(source, t = null) {
@@ -301,13 +360,13 @@ export function compatibilityNotes(config, t = null, opts = {}) {
     }
     const unknownBlocked = active.filter(s => s.unknownPermission && !config.policy.unknown).map(s => sourceLabel(s, t));
     if (unknownBlocked.length > 0) {
-        const list = unknownBlocked.join(', ');
+        const list = summarizeSourceNames(unknownBlocked, 3);
         notes.push(t ? t('compat.unknown_blocked', {sources: list}) : `Etiketsiz içerik izni kapalı olduğu için ${list} gizlenir.`);
     }
     if (config.gallery_order === 'newest') {
         const noDates = active.filter(s => !s.dates).map(s => sourceLabel(s, t));
         if (noDates.length > 0) {
-            const list = noDates.join(', ');
+            const list = summarizeSourceNames(noDates, 3);
             notes.push(t ? t('compat.no_dates', {sources: list}) : `Tarih bilgisi sunmayan kaynaklar (${list}) listenin sonunda gruplanır.`);
         }
     }
@@ -316,7 +375,7 @@ export function compatibilityNotes(config, t = null, opts = {}) {
         config.policy.orientation !== 'any') {
         const noDims = active.filter(s => !s.dimensions).map(s => sourceLabel(s, t));
         if (noDims.length > 0) {
-            const list = noDims.join(', ');
+            const list = summarizeSourceNames(noDims, 3);
             const key = config.policy.allow_missing_dimensions ? 'compat.no_dims_tail' : 'compat.no_dims_hidden';
             notes.push(t ? t(key, {sources: list}) : `Ön boyut verisi sunmayan kaynaklar (${list}) filtrelenir.`);
         }
@@ -324,28 +383,30 @@ export function compatibilityNotes(config, t = null, opts = {}) {
     if (policyNeedsTags(config.policy)) {
         const noTags = active.filter(s => !s.tags && s.id !== 'Yerel').map(s => sourceLabel(s, t));
         if (noTags.length > 0) {
-            const list = noTags.join(', ');
+            const list = summarizeSourceNames(noTags, 3);
             notes.push(t ? t('compat.no_tags', {sources: list}) : `Etiket verisi olmayan kaynaklar (${list}) konu/etiket kuralında elenir.`);
         }
     }
     return notes;
 }
 
-export function describeSourceShort(source, t = null) {
-    const parts = [];
-    if (source.realPhoto) parts.push(t ? t('sources.badge_photo') : 'Fotoğraf');
-    if (source.nsfwCapable) parts.push('SFW / NSFW');
-    else if (source.unknownPermission) parts.push(t ? t('filters.unknown_title') : 'Etiketsiz');
-    else if (source.id !== 'Yerel') parts.push('SFW');
-    if (source.dimensions) parts.push(t ? t('sources.badge_hd') : 'Boyut');
-    if (source.license) parts.push(t ? t('sources.badge_cc') : 'Açık lisans');
+export function describeSourceShort(source, t = null, lang = 'tr') {
+    const lead = (lang === 'tr' && source.descTr) ? source.descTr : (source.desc || '');
+    const badges = [];
+    if (source.curatedStatic)
+        badges.push(t ? t('sources.badge_static') : 'Statik depo');
+    else if (source.id !== 'Yerel')
+        badges.push(t ? t('sources.badge_live') : 'Canlı');
+    if (source.nsfwCapable) badges.push('SFW / NSFW');
+    else if (source.unknownPermission) badges.push(t ? t('filters.unknown_title') : 'Etiketsiz');
+    else if (source.id !== 'Yerel') badges.push('SFW');
+    if (source.license) badges.push(t ? t('sources.badge_cc') : 'Açık lisans');
     if (source.id === 'Wallhaven')
-        parts.push(t ? t('sources.badge_wh_key') : 'NSFW için API anahtarı');
+        badges.push(t ? t('sources.badge_wh_key') : 'NSFW için API anahtarı');
     else if (source.id === 'Yerel')
-        parts.push(t ? t('sources.badge_local_recursive') : 'Alt klasörler · Önbellekli');
-    else
-        parts.push(t ? t('sources.cap_keyless') : 'Anahtarsız');
-    return parts.join(' · ');
+        badges.push(t ? t('sources.badge_local_recursive') : 'Alt klasörler · Önbellekli');
+    const tail = badges.join(' · ');
+    return lead ? `${lead} — ${tail}` : tail;
 }
 
 export function describeSource(source, t = null) {
@@ -393,7 +454,7 @@ function recommendedScore(item, idx, queryNorm, queryTokens, opts) {
     let score = -idx * 0.15 + desktopQualityScore(item, opts.display);
     if (opts.memory) {
         score += opts.memory.affinityBonus(item);
-        score += opts.memory.noveltyDelta(item.id, opts.nowSec);
+        score += opts.memory.noveltyDelta(item.id, opts.nowSec, opts.respectSession !== false);
     }
     if (queryTokens.length > 0) {
         const titleNorm = normalizeTag(item.title);
@@ -433,10 +494,17 @@ export function sortWallpapers(items, order, seed = 1, query = '', opts = {}) {
     const memory = opts.memory || null;
     const nowSec = opts.nowSec || Math.floor(Date.now() / 1000);
     const display = opts.display || null;
+    const respectSession = opts.respectSession !== false;
+    const isSeen = item => {
+        if (!memory) return false;
+        return respectSession && typeof memory.hasSeenBeforeSession === 'function'
+            ? memory.hasSeenBeforeSession(item.id)
+            : memory.hasSeen(item.id);
+    };
     let list = dedupeWallpapers(items);
     if (opts.hideSeen && memory)
-        list = list.filter(item => !memory.hasSeen(item.id));
-    const unseenRank = item => (memory ? (memory.hasSeen(item.id) ? 0 : 1) : 0);
+        list = list.filter(item => !isSeen(item));
+    const unseenRank = item => (memory ? (isSeen(item) ? 0 : 1) : 0);
 
     if (order === 'source') {
         const queryNorm = normalizeTag(query);
@@ -445,7 +513,7 @@ export function sortWallpapers(items, order, seed = 1, query = '', opts = {}) {
             item,
             idx,
             group: String(item.provider || '').split('/')[0].trim() || 'other',
-            score: recommendedScore(item, idx, queryNorm, queryTokens, {memory, nowSec, display}),
+            score: recommendedScore(item, idx, queryNorm, queryTokens, {memory, nowSec, display, respectSession}),
         }));
         const buckets = new Map();
         for (const entry of scored) {

@@ -10,9 +10,10 @@ import Soup from 'gi://Soup?version=3.0';
 import {searchExtraSource} from './adapters-extra.js';
 import {selectedTopicQueryTerms} from './catalog.js';
 import {
-    APP_VERSION, parseDimension, parseTerms, policyAccepts, Rating,
-    SOURCE_BY_ID, urlExtension, wallhavenPurity,
+    APP_VERSION, findSourceById, parseDimension, parseTerms, policyAccepts, Rating,
+    urlExtension, wallhavenPurity,
 } from './model.js';
+import {refreshRedditAccessToken} from './reddit-auth.js';
 import {
     cancelPendingLocalIndexSave, defaultDownloadDir, ensureDir,
     loadLocalIndexAsync, logDiag, markCacheEntry, md5Hex, originalsCacheDir,
@@ -21,10 +22,18 @@ import {
 } from './store.js';
 
 const decoder = new TextDecoder('utf-8');
-const MAX_LRU_TEXTURES = 240;
-const MAX_CONCURRENT_NET = 6;
-const MAX_CONCURRENT_DECODE = 3;
+const MAX_LRU_TEXTURES = 320;
+const MAX_CONCURRENT_NET = 4;
+const MAX_CONCURRENT_DECODE = 2;
 const THUMB_MAX_DIM = 480;
+const RAW_THUMB_SAVE_LIMIT = 768 * 1024;
+const HOST_MIN_GAP_MS = Object.freeze({
+    'backend.deviantart.com': 750,
+    'arctic-shift.photon-reddit.com': 750,
+    'oauth.reddit.com': 300,
+    'danbooru.donmai.us': 450,
+    'e621.net': 450,
+});
 const SEARCH_CACHE_TTL_MS = 180_000;
 const MAX_SEARCH_CACHE = 96;
 const LOCAL_SCAN_TTL_MS = 30_000;
@@ -603,6 +612,16 @@ export class GalleryEngine {
         this._cacheMib = cacheMib;
         this._wallhavenNextMs = 0;
         this._hostCooldowns = new Map();
+        this._hostChains = new Map();
+        this._hostNextMs = new Map();
+        this._redditAuth = null;
+        this._redditToken = '';
+        this._redditTokenExp = 0;
+        this._redditTokenPromise = null;
+        this._redditCursors = new Map();
+        this._scrolling = false;
+        this._encodeQueue = [];
+        this._encodeIdleId = 0;
         this._searchCache = new Map();
         this._lru = new Map();
         this._thumbQueue = [];
@@ -621,9 +640,49 @@ export class GalleryEngine {
         this._cacheMib = Math.max(32, Math.min(5120, Number(mib) || 256));
     }
 
+    setScrolling(active) {
+        const next = Boolean(active);
+        if (this._scrolling === next) return;
+        this._scrolling = next;
+        if (!next && this._encodeQueue.length > 0)
+            this._pumpEncodeQueue();
+    }
+
+    setRedditAuth(auth, accessToken = '', expiresAt = 0) {
+        this._redditAuth = auth || null;
+        this._redditToken = accessToken || '';
+        this._redditTokenExp = expiresAt || 0;
+        this._redditTokenPromise = null;
+        this._redditCursors.clear();
+    }
+
+    async getRedditAccessToken(cancellable) {
+        if (!this._redditAuth) return null;
+        if (this._redditToken && Date.now() < this._redditTokenExp)
+            return this._redditToken;
+        if (!this._redditTokenPromise) {
+            this._redditTokenPromise = refreshRedditAccessToken(this._session, this._redditAuth, cancellable)
+                .then(res => {
+                    this._redditTokenPromise = null;
+                    if (res?.accessToken) {
+                        this._redditToken = res.accessToken;
+                        this._redditTokenExp = res.expiresAt;
+                        return res.accessToken;
+                    }
+                    return null;
+                })
+                .catch(() => {
+                    this._redditTokenPromise = null;
+                    return null;
+                });
+        }
+        return this._redditTokenPromise;
+    }
+
     clearSearchCache() {
         this._searchCache.clear();
         this._localScanCache = null;
+        this._redditCursors.clear();
     }
 
     invalidateLocalIndex() {
@@ -636,6 +695,11 @@ export class GalleryEngine {
 
     destroy() {
         this._destroyed = true;
+        if (this._encodeIdleId) {
+            GLib.Source.remove(this._encodeIdleId);
+            this._encodeIdleId = 0;
+        }
+        this._encodeQueue = [];
         cancelPendingLocalIndexSave();
         this._session.abort();
         for (const task of this._thumbQueue) {
@@ -715,20 +779,48 @@ export class GalleryEngine {
         }
     }
 
-    fetchBytes(url, maxBytes, cancellable) {
+    async _waitHostThrottle(host, cancellable) {
+        const minGap = HOST_MIN_GAP_MS[host] || 0;
+        if (minGap <= 0) return;
+        const prev = this._hostChains.get(host) || Promise.resolve();
+        let release;
+        const next = new Promise(resolve => { release = resolve; });
+        this._hostChains.set(host, prev.then(() => next));
+        try {
+            await prev;
+            if (this._destroyed || cancellable?.is_cancelled())
+                throw new Error('İptal edildi');
+            const waitMs = (this._hostNextMs.get(host) || 0) - Date.now();
+            if (waitMs > 0)
+                await sleepAsync(waitMs, cancellable);
+            this._hostNextMs.set(host, Date.now() + minGap);
+        } finally {
+            release();
+        }
+    }
+
+    async fetchBytes(url, maxBytes, cancellable, headers = null) {
         validateHttpsUrl(url);
         const host = urlHost(url);
         const until = this._hostCooldowns.get(host) || 0;
         if (until > Date.now()) {
             const waitSec = Math.ceil((until - Date.now()) / 1000);
-            return Promise.reject(new Error(`Hız sınırı (${host}) — ${waitSec}s bekle`));
+            throw new Error(`Hız sınırı (${host}) — ${waitSec}s bekle`);
         }
+        await this._waitHostThrottle(host, cancellable);
         return new Promise((resolve, reject) => {
             if (this._destroyed || cancellable?.is_cancelled()) {
                 reject(new Error('İptal edildi'));
                 return;
             }
             const msg = Soup.Message.new('GET', url);
+            if (headers && typeof headers === 'object') {
+                const reqHeaders = msg.get_request_headers();
+                for (const [k, v] of Object.entries(headers)) {
+                    if (v !== undefined && v !== null)
+                        reqHeaders.replace(k, String(v));
+                }
+            }
             this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancellable, (_sess, res) => {
                 try {
                     const bytes = this._session.send_and_read_finish(res);
@@ -761,16 +853,16 @@ export class GalleryEngine {
         });
     }
 
-    async fetchText(url, maxBytes, cancellable) {
-        const bytes = await this.fetchBytes(url, maxBytes || 2 * 1024 * 1024, cancellable);
+    async fetchText(url, maxBytes, cancellable, headers = null) {
+        const bytes = await this.fetchBytes(url, maxBytes || 2 * 1024 * 1024, cancellable, headers);
         const raw = bytes.get_data();
         if (!raw || raw.length === 0)
             throw new Error('Kaynak boş yanıt döndürdü');
         return decoder.decode(raw);
     }
 
-    async fetchJson(url, cancellable) {
-        const bytes = await this.fetchBytes(url, 4 * 1024 * 1024, cancellable);
+    async fetchJson(url, cancellable, headers = null) {
+        const bytes = await this.fetchBytes(url, 4 * 1024 * 1024, cancellable, headers);
         const raw = bytes.get_data();
         if (!raw || raw.length === 0)
             throw new Error('Kaynak boş yanıt döndürdü');
@@ -961,6 +1053,8 @@ export class GalleryEngine {
         // 1. Check our fast pre-scaled disk thumbnail cache first (both remote & local!)
         const existingDisk = GLib.file_test(jpgPath, GLib.FileTest.IS_REGULAR) ? jpgPath
             : GLib.file_test(pngPath, GLib.FileTest.IS_REGULAR) ? pngPath
+            : GLib.file_test(GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.img`]), GLib.FileTest.IS_REGULAR)
+                ? GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.img`])
             : GLib.file_test(legacyPath, GLib.FileTest.IS_REGULAR) ? legacyPath : null;
 
         if (existingDisk) {
@@ -996,28 +1090,53 @@ export class GalleryEngine {
             return tex;
         }
 
-        // 3. Remote image: fetch thumbnail, decode scaled, persist compact scaled thumbnail asynchronously
+        // 3. Remote image: fetch thumbnail, decode scaled off main thread, persist without main-thread stutter
         const bytes = await this.fetchBytes(item.thumbnail, 10 * 1024 * 1024, innerCancel);
         const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
         const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
         const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
         this._putLru(item.id, tex);
-        this._persistScaledThumbAsync(keyHash, pixbuf, item.rating);
+        if (bytes.get_size() <= RAW_THUMB_SAVE_LIMIT) {
+            // Fast path: remote thumbnail is already compact — save raw bytes asynchronously (0ms main-thread CPU)
+            const dest = GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.img`]);
+            writeFileAsync(dest, bytes).then(sz => {
+                recordCacheWrite(sz);
+                markCacheEntry(dest, item.rating);
+                trimCacheAsync(this._cacheMib, false).catch(() => {});
+            }).catch(() => {});
+        } else {
+            this._persistScaledThumbAsync(keyHash, pixbuf, item.rating);
+        }
         return tex;
     }
 
     _persistScaledThumbAsync(keyHash, pixbuf, rating) {
         if (this._destroyed) return;
-        GLib.idle_add(GLib.PRIORITY_LOW, () => {
-            if (this._destroyed) return GLib.SOURCE_REMOVE;
-            const encoded = encodeScaledThumbBuffer(pixbuf);
-            if (!encoded) return GLib.SOURCE_REMOVE;
-            const dest = GLib.build_filenamev([thumbsCacheDir(), `${keyHash}.${encoded.ext}`]);
-            writeFileAsync(dest, encoded.buf).then(sz => {
-                recordCacheWrite(sz);
-                markCacheEntry(dest, rating);
-                trimCacheAsync(this._cacheMib, false).catch(() => {});
-            }).catch(() => {});
+        if (this._encodeQueue.length >= 24) this._encodeQueue.shift();
+        this._encodeQueue.push({keyHash, pixbuf, rating});
+        if (!this._scrolling)
+            this._pumpEncodeQueue();
+    }
+
+    _pumpEncodeQueue() {
+        if (this._destroyed || this._scrolling || this._encodeIdleId || this._encodeQueue.length === 0)
+            return;
+        this._encodeIdleId = GLib.timeout_add(GLib.PRIORITY_LOW, 80, () => {
+            this._encodeIdleId = 0;
+            if (this._destroyed || this._scrolling || this._encodeQueue.length === 0)
+                return GLib.SOURCE_REMOVE;
+            const job = this._encodeQueue.shift();
+            const encoded = encodeScaledThumbBuffer(job.pixbuf);
+            if (encoded) {
+                const dest = GLib.build_filenamev([thumbsCacheDir(), `${job.keyHash}.${encoded.ext}`]);
+                writeFileAsync(dest, encoded.buf).then(sz => {
+                    recordCacheWrite(sz);
+                    markCacheEntry(dest, job.rating);
+                    trimCacheAsync(this._cacheMib, false).catch(() => {});
+                }).catch(() => {});
+            }
+            if (this._encodeQueue.length > 0 && !this._scrolling)
+                this._pumpEncodeQueue();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -1150,7 +1269,7 @@ export class GalleryEngine {
         case 'The Met': batch = await this._searchMet(config, page, cancellable); break;
         case 'Yerel': batch = await this._searchLocal(config, page, cancellable); break;
         default: {
-            const src = SOURCE_BY_ID.get(provider);
+            const src = findSourceById(provider, config);
             if (!src) throw new Error(`Bilinmeyen kaynak: ${provider}`);
             batch = await searchExtraSource(this, src, config, page, cancellable);
             break;
