@@ -63,7 +63,8 @@
     "status_line": "{count} 件 · {state} · {sources} ソース",
     "tools_history": "ツールと履歴",
     "recent_searches": "最近の検索",
-    "refresh_keep": "結果を維持して更新"
+    "refresh_keep": "結果を維持して更新",
+    "hide_seen": "閲覧済みを隠す"
   },
   "lightbox": {
     "zoom_100": "100% 実寸表示 (1)",
@@ -182,7 +183,7 @@
     "history_title": "検索履歴を記憶",
     "history_desc": "既定ではオフです。オフにすると保存履歴が消去されます。",
     "group_cache": "キャッシュとメンテナンス",
-    "cache_desc": "サムネイルと原寸プレビュー共有の256 MiBキャッシュ。ウィンドウを閉じるとバックグラウンド処理は動きません。",
+    "cache_desc": "最大 5 GB まで設定可能なキャッシュと独立した探索メモリ。",
     "cache_manage": "キャッシュ管理",
     "clear_thumbs": "サムネイルキャッシュを削除",
     "clear_sensitive": "センシティブキャッシュを削除",
@@ -191,7 +192,11 @@
     "shortcuts_title": "キーボード・マウス操作",
     "shortcuts_desc": "Ctrl+F: 検索 · Ctrl+1–5: タブ · プレビュー: ホイール拡大 · ドラッグ移動 · 右クリックメニュー · ←/→ 切替 · I: 情報 · 0/1: 全体/100%",
     "cache_limit_title": "キャッシュ上限（MiB）",
-    "cache_limit_desc": "縮小サムネイルと原画像キャッシュの最大ディスク使用量。"
+    "cache_limit_desc": "縮小サムネイルと原画像キャッシュの最大ディスク使用量。",
+    "memory_limit_title": "探索メモリ上限 (MiB)",
+    "memory_limit_desc": "閲覧履歴とローカルおすすめプロファイル専用のディスク上限（最大 5 GB）。",
+    "clear_memory": "探索メモリを消去",
+    "memory_stats": "{count} 件閲覧 · {size} / {limit} MiB"
   },
   "about": {
     "row_title": "Duvar について",
@@ -200,13 +205,13 @@
     "credits_title": "インスピレーションとエコシステム",
     "ack_title": "開発ノート",
     "ack_body": "AI支援開発（vibe coding）ワークフローで設計・検証されました",
-    "whats_new_intro": "Duvar 0.10.0 では、ちらつきのない滑らかなライト/ダーク切替、すっきりした Libadwaita 表示、刷新された検索・並び替えエンジン、API キー不要の新しい SFW ソース 4 件を追加しました。",
-    "whats_new_1": "ちらつきのないテーマ切替：color-scheme と同時に 0 ms で gtk-theme を同期し、Antigravity/Electron・Qt・GTK アプリの明暗フラッシュを解消",
-    "whats_new_2": "高速な切替パイプライン：事前生成した Direct Shell スタイル、ディスク I/O ゼロの高速経路、PRIORITY_HIGH_IDLE による優先更新",
-    "whats_new_3": "純正 Libadwaita の見た目：AdwSpinRow と AdwEntryRow の背後に描画されていた不要な灰色背景を削除",
-    "whats_new_4": "検索と並び替えの刷新：並び替え変更時にサーバー API を再取得し、Wallhaven 検索で全インデックス relevance を使用、Enter キーで即時検索",
-    "whats_new_5": "スマートな「おすすめ」順位：検索語の一致度、HD/4K 解像度ボーナス、複数ソースの均等なラウンドロビン混在を統合",
-    "whats_new_6": "API キー不要の SFW ソースを 4 件追加（計 17 件）：Lorem Picsum、iNaturalist (v2)、Konachan (SFW)、Safebooru"
+    "whats_new_intro": "Duvar 0.11.0 では API キー不要の 70 ソース（計 87）を追加し、最大 5 GB の超軽量探索メモリとモニター最適化ランキングを搭載しました。",
+    "whats_new_1": "70 個の新ソース（計 87）：更新型ライブ 30 件、厳選 GitHub 20 件、ライブ NSFW 20 件",
+    "whats_new_2": "超軽量探索メモリ（約 34 バイト/件、最大 5 GB）で未閲覧の壁紙を優先表示",
+    "whats_new_3": "ローカル嗜好プロファイルと画面解像度・比率に合わせたデスクトップ最適化スコア",
+    "whats_new_4": "閲覧済みを隠す機能、ソース間重複排除、87 ソース対応の 6 並列検索キュー",
+    "whats_new_5": "ソース管理ダイアログ刷新：即時検索・6 カテゴリ・一括切替に対応",
+    "whats_new_6": "Fail-closed プライバシー：センシティブ履歴は明示許可なしでは RAM のみ保持"
   },
   "colors": {
     "group_theme_title": "壁紙からテーマを生成",
@@ -349,7 +354,16 @@
     "group_museum_desc": "オープンアクセス美術館作品（未分類の許可が必要）。",
     "group_local_title": "ローカルコレクション",
     "group_local_desc": "ローカルフォルダとサブフォルダの非同期スキャン。",
-    "wh_top_range_title": "Wallhaven Toplist 期間"
+    "wh_top_range_title": "Wallhaven Toplist 期間",
+    "group_community_title": "ライブコミュニティ・アート",
+    "group_community_desc": "継続的に新しい壁紙が投稿されるコミュニティとデジタルアート。",
+    "group_github_title": "GitHub デスクトップ集（20リポジトリ）",
+    "group_github_desc": "厳選デスクトップ壁紙集（7日間のツリーキャッシュで高速検索）。",
+    "search_placeholder": "87 個のソースを検索…",
+    "bulk_enable_visible": "表示中を有効化",
+    "bulk_disable_visible": "表示中を無効化",
+    "bulk_defaults": "既定に戻す",
+    "filter_all": "すべてのグループ"
   },
   "compat": {
     "no_sources": "有効なソースがありません。少なくとも1つ有効にしてください。",

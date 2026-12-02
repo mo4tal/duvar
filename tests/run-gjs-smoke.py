@@ -106,6 +106,7 @@ with tempfile.TemporaryDirectory(prefix="duvar-gjs-smoke-", dir=cache_parent) as
                 wallhaven=False,
                 openverse=False,
                 picsum=False,
+                win_spotlight=False,
                 favorites=favorites,
                 local_directory=str(home / "local-images"),
                 download_directory=str(home / "custom-downloads"),

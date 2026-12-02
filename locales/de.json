@@ -63,7 +63,8 @@
     "status_line": "{count} Bilder · {state} · {sources} Quellen",
     "tools_history": "Werkzeuge und Verlauf",
     "recent_searches": "Letzte Suchen",
-    "refresh_keep": "Aktualisieren (Ergebnisse behalten)"
+    "refresh_keep": "Aktualisieren (Ergebnisse behalten)",
+    "hide_seen": "Bereits gesehene ausblenden"
   },
   "lightbox": {
     "zoom_100": "100 % Originalpixel (1)",
@@ -182,7 +183,7 @@
     "history_title": "Suchverlauf merken",
     "history_desc": "Standardmäßig aus. Beim Deaktivieren wird der Verlauf gelöscht.",
     "group_cache": "Cache und Wartung",
-    "cache_desc": "Gemeinsamer 256-MiB-Cache für Vorschaubilder. Kein Hintergrunddienst nach dem Schließen.",
+    "cache_desc": "Bis zu 5 GB konfigurierbarer Cache für Vorschauen/Originale plus separater Entdeckungsspeicher.",
     "cache_manage": "Cache-Verwaltung",
     "clear_thumbs": "Vorschaubild-Cache leeren",
     "clear_sensitive": "Sensiblen Cache leeren",
@@ -191,7 +192,11 @@
     "shortcuts_title": "Tastatur- und Mauskürzel",
     "shortcuts_desc": "Strg+F: suchen · Strg+1–5: Tabs · Vorschau: Rad zoomen · Ziehen verschieben · Rechtsklick Menü · ←/→ blättern · I: Info · 0/1: einpassen/100%",
     "cache_limit_title": "Cache-Größenlimit (MiB)",
-    "cache_limit_desc": "Maximaler Speicherplatz für skalierte Vorschaubilder und Original-Cache."
+    "cache_limit_desc": "Maximaler Speicherplatz für skalierte Vorschaubilder und Original-Cache.",
+    "memory_limit_title": "Entdeckungsspeicher-Limit (MiB)",
+    "memory_limit_desc": "Separates Speicherlimit für Gesehen-Verlauf und lokales Empfehlungsprofil (bis 5 GB).",
+    "clear_memory": "Entdeckungsspeicher leeren",
+    "memory_stats": "{count} gesehen · {size} / {limit} MiB"
   },
   "about": {
     "row_title": "Über Duvar",
@@ -200,13 +205,13 @@
     "credits_title": "Inspiration und Ökosystem",
     "ack_title": "Entwicklungshinweis",
     "ack_body": "Entworfen und geprüft in einem KI-gestützten Entwicklungsworkflow (Vibe Coding)",
-    "whats_new_intro": "Duvar 0.10.0 bringt flimmerfreie, flüssigere Hell/Dunkel-Übergänge, sauberes Libadwaita-Styling, eine überarbeitete Entdecken-Suche und 4 neue SFW-Quellen ohne API-Schlüssel.",
-    "whats_new_1": "Flimmerfreier Themenwechsel: gtk-theme wird sofort (0 ms) mit color-scheme synchronisiert und beseitigt Aufblitzen in Antigravity/Electron, Qt und GTK",
-    "whats_new_2": "Schnellere Übergangs-Pipeline: vorbereitete Direct-Shell-Stylesheets, Fast-Paths ohne Festplatten-I/O und PRIORITY_HIGH_IDLE-Planung",
-    "whats_new_3": "Originalgetreues Libadwaita: überflüssige graue Hintergrundbox hinter AdwSpinRow und AdwEntryRow entfernt",
-    "whats_new_4": "Überarbeitete Suche und Sortierung: Sortierwechsel fragen Server-APIs neu ab, Wallhaven nutzt Vollindex-Relevanz und Enter sucht sofort",
-    "whats_new_5": "Intelligentes Empfohlen-Ranking: kombiniert Suchrelevanz, HD/4K-Qualitätsbewertung und faires Round-Robin-Mischen mehrerer Quellen",
-    "whats_new_6": "4 neue schlüssellose SFW-Quellen (17 gesamt): Lorem Picsum, iNaturalist (v2), Konachan (SFW) und Safebooru"
+    "whats_new_intro": "Duvar 0.11.0 bringt 70 neue schlüssellose Quellen (87 gesamt), einen ultrakompakten Entdeckungsspeicher bis 5 GB und monitorbewusstes Ranking.",
+    "whats_new_1": "70 neue Quellen (87 gesamt): 30 Live-Feeds, 20 kuratierte GitHub-Repos und 20 Live-NSFW-Quellen",
+    "whats_new_2": "Ultrakompakter Entdeckungsspeicher (~34 Byte/Eintrag, bis 5 GB) zur Bevorzugung ungesehener Bilder",
+    "whats_new_3": "Lokales Interessenprofil und monitorbewusste Bewertung nach Auflösung und Seitenverhältnis",
+    "whats_new_4": "Gesehene ausblenden, quellenübergreifende Deduplizierung und 6-fache parallele Suchwarteschlange",
+    "whats_new_5": "Neugestalteter Quellen-Dialog mit Sofortsuche, 6 Kategorien und Sammelaktionen",
+    "whats_new_6": "Fail-closed-Datenschutz: sensible Einträge bleiben ohne Opt-in nur im Arbeitsspeicher"
   },
   "colors": {
     "group_theme_title": "Design aus Hintergrundbild",
@@ -349,7 +354,16 @@
     "group_museum_desc": "Frei zugängliche Kunstwerke aus Museen (erfordert Unbewertet-Freigabe).",
     "group_local_title": "Lokale Sammlung",
     "group_local_desc": "Asynchrones rekursives Einlesen deiner lokalen Ordner.",
-    "wh_top_range_title": "Wallhaven-Toplist-Zeitraum"
+    "wh_top_range_title": "Wallhaven-Toplist-Zeitraum",
+    "group_community_title": "Live-Communities und Kunst",
+    "group_community_desc": "Laufend aktualisierte Community- und Digital-Art-Feeds.",
+    "group_github_title": "GitHub-Desktop-Repos (20 kuratierte Sammlungen)",
+    "group_github_desc": "Ausgewählte Desktop-Sammlungen mit 7-Tage-Baumcache.",
+    "search_placeholder": "87 Quellen durchsuchen…",
+    "bulk_enable_visible": "Sichtbare aktivieren",
+    "bulk_disable_visible": "Sichtbare deaktivieren",
+    "bulk_defaults": "Standard wiederherstellen",
+    "filter_all": "Alle Gruppen"
   },
   "compat": {
     "no_sources": "Keine Quellen aktiv; mindestens eine Quelle einschalten.",

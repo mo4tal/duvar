@@ -2,6 +2,25 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.11.0] — 2026-12-02
+
+### Added
+- **70 New Keyless Wallpaper Sources (87 Total, Desktop-First):**
+  - **30 Continuously Updated SFW/Desktop Feeds (`sources-catalog.js`, `adapters-extra.js`):** Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily Japan & Germany UHD, ArtStation Trending & Latest, DeviantArt (Wallpapers, Digital Art, Sci-Fi, Photography), ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Skies & HDRI, Flickr Public Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, GBIF Wildlife, Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), and E-Shuushuu (SFW).
+  - **20 Curated Static GitHub Desktop Repositories (≤ 20 cap, 7-day disk tree cache + `raw.githubusercontent.com` CDN):** `dharmx/walls` (1.5K), `whoisYoges/lwalpapers` (1.3K), `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, and `Everforest`.
+  - **20 Continuously Updated NSFW-Capable Feeds (all opt-in, fail-closed, tag-verified):** Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey.io (`#nsfw`, `#R18`), Pawoo (`#R18`), and Mastodon (`#nsfw`, `#nudeart`, `#pinup`).
+- **Ultra-Compact Discovery Memory & Local Affinity Engine (`extension/gallery/discovery.js`):**
+  - Records seen wallpapers in a dedicated ~34-byte/record TSV store (`discovery-memory.tsv`) with a separate configurable disk quota (**64 MiB – 5120 MiB / 5 GB**, default 1024 MiB) and raises thumbnail/original cache cap to **5 GB** as well.
+  - Builds a 100% local interest profile (`discovery-affinity.json`) from Lightbox opens, downloads, favorites, and wallpaper applications while keeping sensitive impressions RAM-only unless `remember_sensitive` is explicitly enabled.
+  - Added **Hide already-seen wallpapers** toggle in Explore’s tools menu and **Clear discovery memory** + live stats in Settings.
+- **Redesigned Sources Dialog (`extension/gallery/dialogs.js`):** Added instant search across all 87 sources, 6 category filters, and bulk enable/disable/reset controls.
+
+### Changed
+- **Display-Aware & Novelty-Driven Ranking (`extension/gallery/model.js`, `ui.js`):**
+  - Detects the active monitor’s native resolution and aspect ratio (`Gdk.Display`) to prioritize true desktop-grade wallpapers matching your screen.
+  - Applies seen-decay penalties (`-48` within 24h, `-36` within 7d, extra repeat penalties) and unseen novelty boosts (`+28`) across **Recommended**, **Latest** (within hourly buckets), **Resolution** (tie-breaks), **Landscape**, and **Random** (unseen-first shuffling).
+  - Added cross-source URL/ID deduplication (`dedupeWallpapers`) and a 6-wide concurrent search queue (`MAX_CONCURRENT_SEARCHES = 6`) so enabling dozens of sources never saturates the network or UI.
+
 ## [0.10.0] — 2026-12-02
 
 ### Added

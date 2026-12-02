@@ -1,7 +1,10 @@
-// Core data model, fail-closed content policy, 17-source registry, and smart sorting.
+// Core data model, fail-closed content policy, 87-source registry, and discovery-aware sorting.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
+import {dedupeWallpapers} from './discovery.js';
+import {SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES} from './sources-catalog.js';
 
-export const APP_VERSION = '0.10.0';
+export {SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
+export const APP_VERSION = '0.11.0';
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
@@ -80,34 +83,22 @@ export function defaultBehavior() {
         library_sort: 'downloaded',
         library_missing: false,
         checkerboard: false,
+        hide_seen: false,
         queue_query: '',
         queue_filter: 'all',
     };
 }
 
 export function defaultConfig() {
+    const sourceFlags = {};
+    for (const src of SOURCES)
+        sourceFlags[src.key] = Boolean(src.defaultEnabled);
     return {
-        schema_version: 2,
+        schema_version: 3,
         behavior: defaultBehavior(),
         policy: defaultPolicy(),
         remember_sensitive: false,
-        wallhaven: true,
-        openverse: true,
-        picsum: true,
-        inaturalist: false,
-        nasa: false,
-        bing: false,
-        commons: false,
-        civitai: false,
-        konachan: false,
-        safebooru: false,
-        yandere: false,
-        aibooru: false,
-        nekos: false,
-        vam: false,
-        cleveland: false,
-        met: false,
-        local: false,
+        ...sourceFlags,
         gallery_order: 'source',
         local_directory: '',
         download_directory: '',
@@ -117,6 +108,7 @@ export function defaultConfig() {
         categories: [true, true, true],
         favorites: [],
         cache_mib: 256,
+        memory_mib: 1024,
     };
 }
 
@@ -254,7 +246,9 @@ export function validateConfig(raw) {
         .filter(id => isValidTopicId(id, false)))].sort();
     cfg.policy.sensitive_topics = [...new Set((Array.isArray(cfg.policy.sensitive_topics) ? cfg.policy.sensitive_topics : [])
         .filter(id => isValidTopicId(id, true)))].sort();
-    cfg.cache_mib = Math.max(32, Math.min(1024, Number(cfg.cache_mib) || 256));
+    cfg.cache_mib = Math.max(32, Math.min(5120, Number(cfg.cache_mib) || 256));
+    cfg.memory_mib = Math.max(64, Math.min(5120, Number(cfg.memory_mib) || 1024));
+    cfg.behavior.hide_seen = Boolean(cfg.behavior.hide_seen);
     if (!['source', 'newest', 'resolution', 'wide', 'random'].includes(cfg.gallery_order))
         cfg.gallery_order = 'source';
     if (!['latest', 'toplist', 'random'].includes(cfg.sort))
@@ -284,27 +278,6 @@ export function persistentConfig(cfg) {
     }
     return copy;
 }
-
-// 17-source capability registry with logical UI grouping
-export const SOURCES = Object.freeze([
-    {id: 'Wallhaven', label: 'Wallhaven', key: 'wallhaven', group: 'photo', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'Openverse', label: 'Openverse', key: 'openverse', group: 'photo', realPhoto: true, nsfwCapable: true, search: true, dates: false, dimensions: true, tags: true, ratings: true, license: true, anonymous: true, unknownPermission: false},
-    {id: 'Picsum', label: 'Lorem Picsum', key: 'picsum', group: 'photo', realPhoto: true, nsfwCapable: false, search: false, dates: false, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
-    {id: 'iNaturalist', label: 'iNaturalist', key: 'inaturalist', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
-    {id: 'NASA', label: 'NASA', key: 'nasa', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: false},
-    {id: 'Bing', label: 'Bing', key: 'bing', group: 'photo', realPhoto: true, nsfwCapable: false, search: false, dates: true, dimensions: true, tags: false, ratings: false, license: true, anonymous: true, unknownPermission: false},
-    {id: 'Commons', label: 'Wikimedia Commons', key: 'commons', group: 'photo', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'Civitai', label: 'Civitai', key: 'civitai', group: 'adult_art', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'Konachan', label: 'Konachan (SFW)', key: 'konachan', group: 'adult_art', realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'Safebooru', label: 'Safebooru', key: 'safebooru', group: 'adult_art', realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'Yande.re', label: 'Yande.re', key: 'yandere', group: 'adult_art', realPhoto: false, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'AIBooru', label: 'AIBooru', key: 'aibooru', group: 'adult_art', realPhoto: true, nsfwCapable: true, search: true, dates: true, dimensions: true, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'NekosAPI', label: 'NekosAPI', key: 'nekos', group: 'adult_art', realPhoto: false, nsfwCapable: true, search: true, dates: false, dimensions: false, tags: true, ratings: true, license: false, anonymous: true, unknownPermission: false},
-    {id: 'V&A', label: 'Victoria and Albert Museum', key: 'vam', group: 'museum', realPhoto: false, nsfwCapable: false, search: true, dates: false, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'Cleveland', label: 'Cleveland Museum of Art', key: 'cleveland', group: 'museum', realPhoto: false, nsfwCapable: false, search: true, dates: false, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'The Met', label: 'The Met', key: 'met', group: 'museum', realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true},
-    {id: 'Yerel', label: 'Yerel klasör', key: 'local', group: 'local', realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: false, ratings: false, license: false, anonymous: true, unknownPermission: false},
-]);
 
 export function enabledSources(config) {
     return SOURCES.filter(s => Boolean(config[s.key]));
@@ -391,18 +364,36 @@ export function describeSource(source, t = null) {
         `Erişim: ${access}${extra}`;
 }
 
-function recommendedScore(item, idx, queryNorm, queryTokens) {
-    let score = -idx * 0.2;
+function desktopQualityScore(item, display) {
+    let score = 0;
     const w = item.width || 0;
     const h = item.height || 0;
+    const screenW = display?.width || 1920;
+    const screenH = display?.height || 1080;
+    const screenRatio = display?.ratio || (screenW / screenH);
+
     if (w >= 3840 && h >= 2160) score += 24;
     else if (w >= 2560 && h >= 1440) score += 18;
     else if (w >= 1920 && h >= 1080) score += 12;
     else if (w >= 1280 && h >= 720) score += 5;
-    else if (w > 0 && h > 0 && Math.max(w, h) < 800) score -= 18;
+    else if (w > 0 && h > 0 && Math.max(w, h) < 800) score -= 22;
+
     if (w > 0 && h > 0) {
+        if (w >= screenW && h >= screenH) score += 10;
         const ratio = w / h;
-        if (ratio >= 1.25 && ratio <= 2.6) score += 6;
+        const ratioDiff = Math.abs(ratio - screenRatio);
+        if (ratioDiff <= 0.18) score += 12;
+        else if (ratio >= 1.25 && ratio <= 2.6) score += 6;
+        else if (ratio < 0.85) score -= 12; // Desktop-first priority
+    }
+    return score;
+}
+
+function recommendedScore(item, idx, queryNorm, queryTokens, opts) {
+    let score = -idx * 0.15 + desktopQualityScore(item, opts.display);
+    if (opts.memory) {
+        score += opts.memory.affinityBonus(item);
+        score += opts.memory.noveltyDelta(item.id, opts.nowSec);
     }
     if (queryTokens.length > 0) {
         const titleNorm = normalizeTag(item.title);
@@ -410,8 +401,8 @@ function recommendedScore(item, idx, queryNorm, queryTokens) {
         const tagList = Array.isArray(item.tags) ? item.tags.map(normalizeTag).filter(Boolean) : [];
         const tagJoined = tagList.join(' ');
         let matchedTokens = 0;
-        if (titleNorm.includes(queryNorm)) score += 40;
-        if (tagJoined.includes(queryNorm)) score += 34;
+        if (titleNorm.includes(queryNorm)) score += 42;
+        if (tagJoined.includes(queryNorm)) score += 36;
         for (const tok of queryTokens) {
             let hit = false;
             if (titleNorm.includes(tok)) {
@@ -431,15 +422,22 @@ function recommendedScore(item, idx, queryNorm, queryTokens) {
             }
             if (hit) matchedTokens++;
         }
-        if (matchedTokens === queryTokens.length) score += 14;
-        else if (matchedTokens === 0 && !item._serverMatchedQuery) score -= 22;
+        if (matchedTokens === queryTokens.length) score += 16;
+        else if (matchedTokens === 0 && !item._serverMatchedQuery) score -= 28;
         else if (matchedTokens === 0 && item._serverMatchedQuery) score += 12;
     }
     return score;
 }
 
-export function sortWallpapers(items, order, seed = 1, query = '') {
-    const list = items.slice();
+export function sortWallpapers(items, order, seed = 1, query = '', opts = {}) {
+    const memory = opts.memory || null;
+    const nowSec = opts.nowSec || Math.floor(Date.now() / 1000);
+    const display = opts.display || null;
+    let list = dedupeWallpapers(items);
+    if (opts.hideSeen && memory)
+        list = list.filter(item => !memory.hasSeen(item.id));
+    const unseenRank = item => (memory ? (memory.hasSeen(item.id) ? 0 : 1) : 0);
+
     if (order === 'source') {
         const queryNorm = normalizeTag(query);
         const queryTokens = queryNorm ? queryNorm.split(' ').filter(Boolean) : [];
@@ -447,7 +445,7 @@ export function sortWallpapers(items, order, seed = 1, query = '') {
             item,
             idx,
             group: String(item.provider || '').split('/')[0].trim() || 'other',
-            score: recommendedScore(item, idx, queryNorm, queryTokens),
+            score: recommendedScore(item, idx, queryNorm, queryTokens, {memory, nowSec, display}),
         }));
         const buckets = new Map();
         for (const entry of scored) {
@@ -463,8 +461,7 @@ export function sortWallpapers(items, order, seed = 1, query = '') {
             arr.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
         if (groups.length <= 1)
             return groups.length === 1 ? groups[0].map(e => e.item) : [];
-        // Fair multi-source round-robin ordered by each source's best match so no single
-        // fast network response monopolizes the top of the grid.
+        // Fair multi-source round-robin ordered by each source's best fresh/relevant match.
         groups.sort((a, b) => (b[0].score - a[0].score) || (a[0].idx - b[0].idx));
         const out = [];
         let round = 0;
@@ -485,15 +482,23 @@ export function sortWallpapers(items, order, seed = 1, query = '') {
         return list.sort((a, b) => {
             const ta = a.created_at || 0;
             const tb = b.created_at || 0;
-            if (ta !== tb) {
-                if (ta === 0) return 1;
-                if (tb === 0) return -1;
-                return tb - ta;
+            if (ta === 0 && tb === 0) {
+                const ua = unseenRank(a);
+                const ub = unseenRank(b);
+                if (ua !== ub) return ub - ua;
+                return ((b.width || 0) * (b.height || 0)) - ((a.width || 0) * (a.height || 0));
             }
-            const pa = (a.width || 0) * (a.height || 0);
-            const pb = (b.width || 0) * (b.height || 0);
-            if (pa !== pb) return pb - pa;
-            return String(a.id).localeCompare(String(b.id));
+            if (ta === 0) return 1;
+            if (tb === 0) return -1;
+            // Within the same timestamp bucket (1 hour), prefer unseen and higher resolution
+            const ba = Math.floor(ta / 3600);
+            const bb = Math.floor(tb / 3600);
+            if (ba !== bb) return tb - ta;
+            const ua = unseenRank(a);
+            const ub = unseenRank(b);
+            if (ua !== ub) return ub - ua;
+            if (ta !== tb) return tb - ta;
+            return ((b.width || 0) * (b.height || 0)) - ((a.width || 0) * (a.height || 0));
         });
     }
     if (order === 'resolution') {
@@ -505,6 +510,9 @@ export function sortWallpapers(items, order, seed = 1, query = '') {
                 if (pb === 0) return -1;
                 return pb - pa;
             }
+            const ua = unseenRank(a);
+            const ub = unseenRank(b);
+            if (ua !== ub) return ub - ua;
             const ta = a.created_at || 0;
             const tb = b.created_at || 0;
             if (ta !== tb) return tb - ta;
@@ -519,14 +527,17 @@ export function sortWallpapers(items, order, seed = 1, query = '') {
             const hb = b.height || 0;
             const ra = wa > 0 && ha > 0 ? wa / ha : 0;
             const rb = wb > 0 && hb > 0 ? wb / hb : 0;
-            if (ra === 0 && rb === 0) return 0;
+            if (ra === 0 && rb === 0) return unseenRank(b) - unseenRank(a);
             if (ra === 0) return 1;
             if (rb === 0) return -1;
-            // Prioritize desktop-grade wide images (>=1280px wide) over tiny thin icons/banners.
-            const qa = wa >= 1280 ? 1 : 0;
-            const qb = wb >= 1280 ? 1 : 0;
+            // Prioritize desktop-grade wide images (>=1280px wide, landscape) over tiny banners.
+            const qa = wa >= 1280 && ra >= 1.25 ? 2 : (wa >= 1280 ? 1 : 0);
+            const qb = wb >= 1280 && rb >= 1.25 ? 2 : (wb >= 1280 ? 1 : 0);
             if (qa !== qb) return qb - qa;
-            if (Math.abs(rb - ra) > 0.01) return rb - ra;
+            if (Math.abs(rb - ra) > 0.02) return rb - ra;
+            const ua = unseenRank(a);
+            const ub = unseenRank(b);
+            if (ua !== ub) return ub - ua;
             return (wb * hb) - (wa * ha);
         });
     }
@@ -539,7 +550,13 @@ export function sortWallpapers(items, order, seed = 1, query = '') {
             }
             return h;
         };
-        return list.sort((a, b) => hash(a.id) - hash(b.id));
+        return list.sort((a, b) => {
+            // Put unseen items ahead of already-seen items so Random stays genuinely fresh
+            const ua = unseenRank(a);
+            const ub = unseenRank(b);
+            if (ua !== ub) return ub - ua;
+            return hash(a.id) - hash(b.id);
+        });
     }
     return list;
 }

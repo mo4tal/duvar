@@ -19,7 +19,7 @@
 
 <br />
 
-[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-17-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
+[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-87-resmi-kaynak) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
 
 </div>
 
@@ -83,8 +83,8 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>🧭 200 Aranabilir Kategori & Dürüst Sıralama</h4>
-      100 genel + 100 hassas konu, Türkçe büyük/küçük harf uyumlu anlık arama, destekleyen kaynaklarda gerçek sunucu taraflı sıralama ve şeffaf kaynak-filtre uyum bildirimi.
+      <h4>🧭 200 Konu, 5 GB Keşif Hafızası &amp; Ekran-Uyumlu Sıralama</h4>
+      Ultra-kompakt (~34 bayt/görsel, 5 GB’a kadar ayarlanabilir) Keşif Hafızası daha önce görülmüş görselleri ve yerel ilgi profilini takip ederek ekran oranına uyan taze 4K masaüstü duvar kâğıtlarını öne çıkarır; tek tıkla <b>Görülmüşleri gizle</b> ve çapraz kaynak kopya temizliği sunar.
     </td>
     <td width="50%" valign="top">
       <h4>🛡️ Tek Evrensel EGO Paketi</h4>
@@ -155,12 +155,15 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 17 Resmi Kaynak
+## 🌐 87 Resmi Kaynak
 
-- **Fotoğraf & Genel *(anahtarsız SFW odaklı)*:** Wallhaven, Openverse, Lorem Picsum, iNaturalist, NASA Images, Bing Daily, Wikimedia Commons, Yerel Klasör
-- **Seçkin SFW İllüstrasyon *(anahtarsız)*:** Konachan (SFW), Safebooru
-- **Açık Erişim Müzeler:** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF)
-- **İllüstrasyon & Yapay Zekâ *(varsayılan kapalı)*:** Civitai, Yande.re, AIBooru, NekosAPI
+Duvar yalnızca belgelenmiş, anahtarsız açık API’lere ve seçkin masaüstü depolarına bağlanır; 6 paralel dalgalı arama kuyruğu ve `Retry-After` korumasıyla 87 kaynak arasında donmadan ölçeklenir:
+
+- **Canlı Fotoğraf, 4K Masaüstü & Uzay (22 kaynak):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japonya / Almanya UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Gökyüzü & HDRI, Flickr Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons Arama
+- **Canlı Topluluk & Dijital Sanat (17 kaynak):** ArtStation Trending & Latest, DeviantArt (Duvar Kâğıtları / Dijital Sanat / Bilimkurgu / Fotoğraf), Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Konachan (SFW), Safebooru (SFW)
+- **Seçkin GitHub Masaüstü Depoları (20 sabit koleksiyon · 7 günlük ağaç önbelleği):** `dharmx/walls`, `whoisYoges/lwalpapers`, `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, `Everforest`
+- **NSFW-Destekli Canlı Kaynaklar *(24 kaynak · varsayılan kapalı, fail-closed & etiket korumalı)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#nudeart`, `#pinup`)
+- **Açık Erişim Müzeler & Yerel (4 kaynak):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), Yerel Klasör
 
 Ayrıntılı kaynak sözleşmeleri: [**docs/SOURCES.md**](docs/SOURCES.md)
 
@@ -200,7 +203,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 | [**AGENTS.md**](AGENTS.md) | Geliştiriciler ve yapay zekâ asistanları için tam mimari harita ve kurallar |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Her metnin ekran, dosya ve bileşen bağlamını gösteren çeviri haritası |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Ayrıntılı paketleme, doğrulama ve EGO mağaza rehberi (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | 17 kaynak API sözleşmesi ve güvenlik politikası |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | 87 kaynak API sözleşmesi ve güvenlik politikası |
 | [**CHANGELOG.md**](CHANGELOG.md) | Sürüm geçmişi ve yenilikler |
 | [**integrations/**](integrations/) | İsteğe bağlı Antigravity CLI tohum aracı (`antigravity-sync.js`) ve Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
 
@@ -208,7 +211,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 <div align="center">
 <sub>
-Duvar 0.10.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+Duvar 0.11.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>

@@ -199,6 +199,8 @@ export function openTopicsDialog(parent, state) {
 
 function sourceIconName(src) {
     if (src.group === 'local') return 'folder-pictures-symbolic';
+    if (src.group === 'github') return 'folder-open-symbolic';
+    if (src.group === 'community') return src.realPhoto ? 'network-server-symbolic' : 'applications-graphics-symbolic';
     if (src.group === 'museum') return 'applications-graphics-symbolic';
     if (src.group === 'adult_art') return src.realPhoto ? 'avatar-default-symbolic' : 'applications-graphics-symbolic';
     return 'camera-photo-symbolic';
@@ -207,40 +209,96 @@ function sourceIconName(src) {
 export function openSourcesDialog(parent, state) {
     const {t, config} = state;
     const dialog = new Adw.Dialog({
-        title: t('settings.sources_row'),
-        content_width: 660,
-        content_height: 680,
+        title: `${t('settings.sources_row')} (${SOURCES.length})`,
+        content_width: 720,
+        content_height: 740,
     });
     const toolbar = new Adw.ToolbarView();
     const header = new Adw.HeaderBar();
     toolbar.add_top_bar(header);
 
-    // Adw.PreferencesPage already has its own internal ScrolledWindow — NEVER wrap in a second one!
-    const page = new Adw.PreferencesPage();
-
     const groupDefs = [
         ['photo', t('sources.group_photo_title'), t('sources.group_photo_desc')],
+        ['community', t('sources.group_community_title'), t('sources.group_community_desc')],
+        ['github', t('sources.group_github_title'), t('sources.group_github_desc')],
         ['adult_art', t('sources.group_adult_title'), t('sources.group_adult_desc')],
         ['museum', t('sources.group_museum_title'), t('sources.group_museum_desc')],
         ['local', t('sources.group_local_title'), t('sources.group_local_desc')],
     ];
 
+    // Filter + bulk control bar pinned below HeaderBar
+    const filterBar = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 6,
+        margin_top: 8,
+        margin_bottom: 6,
+        margin_start: 14,
+        margin_end: 14,
+    });
+    const searchEntry = new Gtk.SearchEntry({
+        placeholder_text: t('sources.search_placeholder'),
+        hexpand: true,
+    });
+    const catKeys = ['all', ...groupDefs.map(([k]) => k)];
+    const catLabels = [t('sources.filter_all'), ...groupDefs.map(([, title]) => title)];
+    const catDrop = new Gtk.DropDown({
+        model: Gtk.StringList.new(catLabels),
+        selected: 0,
+    });
+    const bulkBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, css_classes: ['linked']});
+    const enableVisBtn = new Gtk.Button({
+        icon_name: 'object-select-symbolic',
+        tooltip_text: t('sources.bulk_enable_visible'),
+    });
+    const disableVisBtn = new Gtk.Button({
+        icon_name: 'edit-clear-all-symbolic',
+        tooltip_text: t('sources.bulk_disable_visible'),
+    });
+    const resetDefBtn = new Gtk.Button({
+        icon_name: 'view-refresh-symbolic',
+        tooltip_text: t('sources.bulk_defaults'),
+    });
+    bulkBox.append(enableVisBtn);
+    bulkBox.append(disableVisBtn);
+    bulkBox.append(resetDefBtn);
+    filterBar.append(searchEntry);
+    filterBar.append(catDrop);
+    filterBar.append(bulkBox);
+    toolbar.add_top_bar(filterBar);
+
+    // Adw.PreferencesPage already has its own internal ScrolledWindow — NEVER wrap in a second one!
+    const page = new Adw.PreferencesPage();
+    const rowMeta = []; // {src, row, grp, groupKey, hay}
+    const groupWidgets = [];
+    let batchUpdating = false;
+    let dirty = false;
+
     for (const [groupKey, title, description] of groupDefs) {
         const list = SOURCES.filter(s => s.group === groupKey);
         if (list.length === 0) continue;
-        const grp = new Adw.PreferencesGroup({title, description});
+        const grp = new Adw.PreferencesGroup({title: `${title} (${list.length})`, description});
         for (const src of list) {
+            const sub = describeSourceShort(src, t);
             const row = new Adw.SwitchRow({
                 title: GLib.markup_escape_text(sourceLabel(src, t), -1),
-                subtitle: GLib.markup_escape_text(describeSourceShort(src, t), -1),
+                subtitle: GLib.markup_escape_text(sub, -1),
                 active: Boolean(config[src.key]),
             });
             row.add_prefix(new Gtk.Image({icon_name: sourceIconName(src)}));
             row.connect('notify::active', () => {
                 config[src.key] = row.active;
-                state.onConfigChanged(true);
+                dirty = true;
+                if (!batchUpdating)
+                    state.onConfigChanged(true);
             });
             grp.add(row);
+            rowMeta.push({
+                src,
+                row,
+                grp,
+                groupKey,
+                hay: `${sourceLabel(src, t)} ${src.id} ${src.key} ${sub} ${src.params?.repo || ''}`.toLowerCase(),
+            });
         }
 
         // Inline Local Folder picker right beneath the Local source toggle
@@ -274,7 +332,59 @@ export function openSourcesDialog(parent, state) {
         }
 
         page.add(grp);
+        groupWidgets.push({groupKey, grp});
     }
+
+    const applyFilter = () => {
+        const q = searchEntry.text.trim().toLowerCase();
+        const selectedCat = catKeys[catDrop.selected] || 'all';
+        const visiblePerGroup = new Map();
+        for (const item of rowMeta) {
+            const catOk = selectedCat === 'all' || item.groupKey === selectedCat;
+            const qOk = !q || item.hay.includes(q);
+            const vis = catOk && qOk;
+            item.row.visible = vis;
+            if (vis)
+                visiblePerGroup.set(item.groupKey, (visiblePerGroup.get(item.groupKey) || 0) + 1);
+        }
+        for (const {groupKey, grp} of groupWidgets)
+            grp.visible = (visiblePerGroup.get(groupKey) || 0) > 0;
+    };
+    searchEntry.connect('search-changed', applyFilter);
+    catDrop.connect('notify::selected', applyFilter);
+
+    const runBulk = fn => {
+        batchUpdating = true;
+        try {
+            for (const item of rowMeta) {
+                if (item.row.visible)
+                    fn(item);
+            }
+        } finally {
+            batchUpdating = false;
+        }
+        if (dirty) {
+            dirty = false;
+            state.onConfigChanged(true);
+        }
+    };
+    enableVisBtn.connect('clicked', () => runBulk(it => {
+        if (it.src.key !== 'local' && !it.row.active) it.row.active = true;
+    }));
+    disableVisBtn.connect('clicked', () => runBulk(it => {
+        if (it.row.active) it.row.active = false;
+    }));
+    resetDefBtn.connect('clicked', () => {
+        batchUpdating = true;
+        try {
+            for (const it of rowMeta)
+                it.row.active = Boolean(it.src.defaultEnabled);
+        } finally {
+            batchUpdating = false;
+        }
+        dirty = false;
+        state.onConfigChanged(true);
+    });
 
     // Wallhaven Options & Keyring API Key
     const whGroup = new Adw.PreferencesGroup({

@@ -2,27 +2,33 @@
 
 Duvar yalnızca resmi, belgelenmiş ve herkese açık API’lere bağlanır; belgesiz uç noktaları taklit etmez, erişim kontrollerini atlatmaz ve varsayılan olarak **yalnızca güvenli (SFW)** içerik gösterir.
 
-## Desteklenen 17 Kaynak
+## Desteklenen 87 Kaynak
+
+Duvar **17 çekirdek kaynak + 70 yeni anahtarsız kaynak** (en fazla 20 sabit masaüstü GitHub deposu, 30 canlı normal akış ve 20 canlı NSFW-destekli kaynak) sunar. Tüm kaynak kayıtları [sources-catalog.js](../extension/gallery/sources-catalog.js) içinde deklaratif olarak tanımlıdır.
+
+### Çekirdek ve Öne Çıkan Kaynaklar
 
 | Kaynak | Varsayılan | Arama | Etiket | Tarih | Piksel Boyutu | Derecelendirme | Not |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Wallhaven** | Açık | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Genel/Anime/İnsan filtresi; aramada tam dizin alaka (`relevance`), yetişkin için ücretsiz anahtar |
 | **Openverse** | Açık | ✓ | ✓ | — | ✓ | SFW / Yetişkin | Açık lisans (CC) fotoğraf ve illüstrasyon (`category=photograph,illustration`) |
 | **Lorem Picsum** | Açık | — | — | — | ✓ | SFW | Anahtarsız küratörlü yüksek çözünürlüklü SFW fotoğraf koleksiyonu (5K’ya kadar) |
-| **iNaturalist** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Anahtarsız CC lisanslı araştırma kalitesinde doğa ve vahşi yaşam fotoğrafları (`v2` alan süzgeçli) |
-| **NASA Images** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Kamu malı uzay ve bilim görselleri |
-| **Bing Daily** | İsteğe bağlı | — | — | ✓ | ✓ | SFW | Günlük UHD duvar kâğıtları (`wp=true`) |
-| **Wikimedia Commons** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | Etiketsiz | MediaWiki `imageinfo` API (`filewidth:>1280`), açık lisans |
+| **Windows Spotlight 4K** | Açık | — | — | ✓ | ✓ | SFW | Microsoft günlük 4K masaüstü fotoğraf akışı (`fd.api.iris.microsoft.com`) |
+| **Peapix Spotlight & Bing** | İsteğe bağlı | — | — | ✓ | — | SFW | Günlük küratörlü 1080p/UHD Spotlight ve Bing arşivi |
+| **Bing Daily (US / JP / DE)** | İsteğe bağlı | — | — | ✓ | ✓ | SFW | Bölgesel UHD günlük masaüstü seçkileri |
+| **iNaturalist & GBIF** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | CC lisanslı araştırma kalitesinde doğa ve vahşi yaşam fotoğrafları |
+| **NASA / ESA Hubble / Webb / ESO** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Resmi uzay ajansı ve gözlemevi 4K+ astronomi arşivleri |
+| **Polyhaven 4K HDRI & Flickr** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | CC0 4K panoramik gökyüzü/manzara + Flickr kamusal besleme |
+| **Wikimedia Seçkin (4 kategori + Arama)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW / Etiketsiz | Featured, Landscapes, Astrophotography, Architecture + tam arama |
+| **ArtStation Trending & Latest** | İsteğe bağlı | — | ✓ | ✓ | — | SFW | Sürekli güncellenen 4K dijital sanat ve konsept tasarımlar |
+| **DeviantArt (4 canlı akış)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Wallpapers, Digital Art, Sci-Fi, Photography canlı RSS beslemeleri |
+| **Lemmy (5 canlı topluluk)** | İsteğe bağlı | ✓ | ✓ | ✓ | — | SFW | `lemmy.world` (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`) + `lemmy.ml !wallpapers` |
+| **Mastodon & Fosstodon (3 canlı akış)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | `#wallpaper`, `#landscape`, `#photography` anlık medya akışları |
+| **E-Shuushuu, Konachan (SFW), Safebooru** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Anahtarsız tamamen SFW HD illüstrasyon arşivleri |
+| **20 Küratörlü GitHub Masaüstü Deposu** | İsteğe bağlı | ✓ | ✓ | — | — | SFW | `dharmx/walls`, `lwalpapers`, `Gruvbox`, `Nordic`, `Catppuccin`, `KDE Plasma`, `Dracula`, `Rosé Pine`, `Everforest` vb. (7 günlük ağaç önbelleği + raw CDN) |
+| **24 NSFW-Destekli Canlı Kaynak** | Kapalı | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`/`#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`/`#nudeart`/`#pinup`) |
+| **Müzeler (Cleveland / The Met / V&A)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | Etiketsiz | Açık erişimli CC0 / kamu malı müze arşivleri |
 | **Yerel Klasör** | İsteğe bağlı | ✓ | — | ✓ | ✓ | Yerel dosya | Alt klasörlü asenkron özyinelemeli tarama + önbellek |
-| **Civitai** | Kapalı | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Resmi anahtarsız REST API (`None`/`Soft`/`Mature`/`X`); ayrı izinle açılır |
-| **Konachan (SFW)** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Anahtarsız yüksek çözünürlüklü SFW duvar kâğıdı ve çizim arşivi (`konachan.net`) |
-| **Safebooru** | İsteğe bağlı | ✓ | ✓ | ✓ | ✓ | SFW | Anahtarsız tamamen güvenli (SFW) illüstrasyon ve sanat arşivi |
-| **Cleveland Museum of Art** | İsteğe bağlı | ✓ | ✓ | — | ✓ | Etiketsiz | CC0 yüksek çözünürlüklü sanat eserleri |
-| **The Met** | İsteğe bağlı | ✓ | ✓ | ✓ | — | Etiketsiz | Kamu malı koleksiyon (`v1.1/search`) |
-| **Victoria & Albert Museum** | İsteğe bağlı | ✓ | ✓ | — | — | Etiketsiz | IIIF yüksek çözünürlüklü arşiv |
-| **Yande.re** | Kapalı | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Moebooru API; ayrı izinle açılır |
-| **AIBooru** | Kapalı | ✓ | ✓ | ✓ | ✓ | SFW / Şüpheli / Yetişkin | Danbooru uyumlu açık API; ayrı izinle açılır |
-| **NekosAPI** | Kapalı | ✓ | ✓ | — | — | SFW / Şüpheli / Yetişkin | v4 REST API; ayrı izinle açılır |
 
 > **Neden Unsplash ve Pexels yok?** Her iki platformun mevcut API kullanım koşulları duvar kâğıdı uygulamalarına izin vermediği için bilerek dahil edilmedi.
 

@@ -63,7 +63,8 @@
     "status_line": "{count} wallpapers · {state} · {sources} sources",
     "tools_history": "Explore tools and history",
     "recent_searches": "Recent Searches",
-    "refresh_keep": "Refresh keeping results"
+    "refresh_keep": "Refresh keeping results",
+    "hide_seen": "Hide already-seen wallpapers"
   },
   "lightbox": {
     "zoom_100": "100% native pixels (1)",
@@ -182,7 +183,7 @@
     "history_title": "Remember Search History",
     "history_desc": "Off by default. Turning it off clears saved queries.",
     "group_cache": "Cache and Maintenance",
-    "cache_desc": "Shared 256 MiB thumbnail and preview cache. No background service runs when closed.",
+    "cache_desc": "Configurable up to 5 GB for thumbnails/originals plus a separate discovery memory.",
     "cache_manage": "Cache Management",
     "clear_thumbs": "Clear Thumbnail Cache",
     "clear_sensitive": "Clear Sensitive Cache",
@@ -191,7 +192,11 @@
     "shortcuts_title": "Keyboard and Mouse Shortcuts",
     "shortcuts_desc": "Ctrl+F: search · Ctrl+1–5: tabs · Lightbox: wheel zoom · drag pan · right-click menu · ←/→ browse · I: info · 0/1: fit/100%",
     "cache_limit_title": "Cache size limit (MiB)",
-    "cache_limit_desc": "Maximum disk usage for scaled thumbnails and original image cache."
+    "cache_limit_desc": "Maximum disk usage for scaled thumbnails and original image cache.",
+    "memory_limit_title": "Discovery memory limit (MiB)",
+    "memory_limit_desc": "Separate disk quota for seen-wallpaper history and local recommendation profile (up to 5 GB).",
+    "clear_memory": "Clear discovery memory",
+    "memory_stats": "{count} seen · {size} / {limit} MiB"
   },
   "about": {
     "row_title": "About Duvar",
@@ -200,13 +205,13 @@
     "credits_title": "Inspiration and Ecosystem",
     "ack_title": "Build Note",
     "ack_body": "Designed and verified through an AI-assisted development (vibe coding) workflow",
-    "whats_new_intro": "Duvar 0.10.0 brings flicker-free, smoother Dark/Light transitions, cleaner vanilla Libadwaita row styling, an overhauled Explore search/sort engine, and 4 new keyless SFW sources.",
-    "whats_new_1": "Flicker-free theme switching: gtk-theme syncs synchronously at 0 ms with color-scheme, eliminating Dark-to-Light flashes in Antigravity/Electron, Qt, and GTK apps",
-    "whats_new_2": "Faster transition pipeline: pre-staged Direct Shell light/dark sheets, zero-disk-I/O mode-switch fast paths, and PRIORITY_HIGH_IDLE Shell scheduling",
-    "whats_new_3": "Vanilla Libadwaita fidelity: removed the stray opaque gray box painted behind AdwSpinRow and AdwEntryRow widgets",
-    "whats_new_4": "Overhauled Explore search and sorting: sort changes now re-query remote APIs server-side, Wallhaven searches use full-index relevance, and Enter triggers instant search",
-    "whats_new_5": "Smart Recommended ranking: combines query relevance scoring, HD/4K desktop quality weighting, and fair multi-source round-robin interleaving",
-    "whats_new_6": "4 new keyless SFW wallpaper sources (17 total): Lorem Picsum, iNaturalist (v2), Konachan (SFW), and Safebooru"
+    "whats_new_intro": "Duvar 0.11.0 adds 70 new keyless wallpaper sources (87 total), an ultra-compact Discovery Memory configurable up to 5 GB, and a display-aware smart ranking engine.",
+    "whats_new_1": "70 new wallpaper sources (87 total): 30 continuously updated desktop feeds, 20 curated GitHub desktop repos (7-day tree cache), and 20 live NSFW-capable feeds",
+    "whats_new_2": "Ultra-compact Discovery Memory (~34 bytes/item, separate up to 5 GB quota) tracking seen timestamps to prioritize fresh wallpapers",
+    "whats_new_3": "Local Affinity Profile and display-aware scoring: boosts unseen wallpapers matching your monitor aspect ratio, resolution, and favorite tags",
+    "whats_new_4": "Hide already-seen toggle in Explore, cross-source deduplication, and 6-wide concurrent search queue scaling smoothly across 87 sources",
+    "whats_new_5": "Redesigned Sources dialog with instant search, 6 category filters, and bulk enable/disable/reset actions",
+    "whats_new_6": "Fail-closed privacy: sensitive impressions stay RAM-only unless opted in and clear in one click"
   },
   "colors": {
     "group_theme_title": "Wallpaper-Driven Theme",
@@ -349,7 +354,16 @@
     "group_museum_desc": "Open-access museum artworks (requires Unrated permission).",
     "group_local_title": "Local collection",
     "group_local_desc": "Async recursive scanning across your local folders.",
-    "wh_top_range_title": "Wallhaven Toplist range"
+    "wh_top_range_title": "Wallhaven Toplist range",
+    "group_community_title": "Live Communities and Art",
+    "group_community_desc": "Continuously updated community and digital art feeds.",
+    "group_github_title": "GitHub Desktop Repos (20 Static Collections)",
+    "group_github_desc": "Curated desktop wallpaper repositories with 7-day cached tree indexing.",
+    "search_placeholder": "Search 87 sources…",
+    "bulk_enable_visible": "Enable visible",
+    "bulk_disable_visible": "Disable visible",
+    "bulk_defaults": "Reset defaults",
+    "filter_all": "All groups"
   },
   "compat": {
     "no_sources": "No sources enabled; turn on at least one source in Wallpaper Sources.",

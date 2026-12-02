@@ -63,7 +63,8 @@
     "status_line": "{count} imagens · {state} · {sources} fontes",
     "tools_history": "Ferramentas e histórico",
     "recent_searches": "Pesquisas recentes",
-    "refresh_keep": "Atualizar mantendo resultados"
+    "refresh_keep": "Atualizar mantendo resultados",
+    "hide_seen": "Ocultar já vistos"
   },
   "lightbox": {
     "zoom_100": "100% pixels reais (1)",
@@ -182,7 +183,7 @@
     "history_title": "Lembrar histórico de pesquisa",
     "history_desc": "Desativado por padrão. Desligar limpa o histórico salvo.",
     "group_cache": "Cache e manutenção",
-    "cache_desc": "Cache compartilhado de 256 MiB para miniaturas e pré-visualizações. Sem serviço em segundo plano ao fechar.",
+    "cache_desc": "Cache configurável até 5 GB para miniaturas/originais e memória de descoberta separada.",
     "cache_manage": "Gerenciamento de cache",
     "clear_thumbs": "Limpar cache de miniaturas",
     "clear_sensitive": "Limpar cache sensível",
@@ -191,7 +192,11 @@
     "shortcuts_title": "Atalhos de teclado e mouse",
     "shortcuts_desc": "Ctrl+F: pesquisar · Ctrl+1–5: abas · Visualização: roda zoom · arrastar mover · botão direito menu · ←/→ navegar · I: info · 0/1: ajustar/100%",
     "cache_limit_title": "Limite do cache (MiB)",
-    "cache_limit_desc": "Uso máximo de disco para miniaturas redimensionadas e cache de originais."
+    "cache_limit_desc": "Uso máximo de disco para miniaturas redimensionadas e cache de originais.",
+    "memory_limit_title": "Limite de memória de descoberta (MiB)",
+    "memory_limit_desc": "Cota de disco separada para histórico visto e perfil local de recomendações (até 5 GB).",
+    "clear_memory": "Limpar memória de descoberta",
+    "memory_stats": "{count} vistos · {size} / {limit} MiB"
   },
   "about": {
     "row_title": "Sobre o Duvar",
@@ -200,13 +205,13 @@
     "credits_title": "Inspiração e ecossistema",
     "ack_title": "Nota de desenvolvimento",
     "ack_body": "Projetado e validado com fluxo de desenvolvimento assistido por IA (vibe coding)",
-    "whats_new_intro": "O Duvar 0.10.0 traz transições claro/escuro mais fluidas e sem cintilação, visual Libadwaita mais limpo, busca e ordenação renovadas em Explorar e 4 novas fontes SFW sem chave de API.",
-    "whats_new_1": "Troca de tema sem cintilação: gtk-theme sincroniza em 0 ms com color-scheme, eliminando flashes no Antigravity/Electron, Qt e GTK",
-    "whats_new_2": "Pipeline de transição mais rápido: folhas Direct Shell pré-geradas, caminhos rápidos sem E/S de disco e agendamento PRIORITY_HIGH_IDLE",
-    "whats_new_3": "Fidelidade Libadwaita: removida a caixa cinza opaca extra atrás de AdwSpinRow e AdwEntryRow",
-    "whats_new_4": "Busca e ordenação reformuladas: mudar a ordem consulta novamente as APIs no servidor, Wallhaven usa relevância no índice completo e Enter busca na hora",
-    "whats_new_5": "Classificação Recomendada inteligente: combina relevância da busca, bônus HD/4K e intercalação justa entre múltiplas fontes",
-    "whats_new_6": "4 novas fontes SFW sem chave API (17 no total): Lorem Picsum, iNaturalist (v2), Konachan (SFW) e Safebooru"
+    "whats_new_intro": "O Duvar 0.11.0 traz 70 novas fontes sem chave API (87 no total), Memória de Descoberta ultracompacta até 5 GB e ranking adaptado ao seu monitor.",
+    "whats_new_1": "70 novas fontes (87 no total): 30 feeds ao vivo, 20 repositórios curados no GitHub e 20 fontes ao vivo NSFW",
+    "whats_new_2": "Memória de Descoberta ultracompacta (~34 bytes/item, até 5 GB) priorizando papéis de parede inéditos",
+    "whats_new_3": "Perfil local de afinidade e pontuação pela resolução e proporção do monitor",
+    "whats_new_4": "Opção Ocultar já vistos, deduplicação entre fontes e fila paralela de 6 buscas",
+    "whats_new_5": "Janela de Fontes redesenhada com busca instantânea, 6 categorias e ações em lote",
+    "whats_new_6": "Privacidade fail-closed: registros sensíveis ficam apenas na RAM por padrão"
   },
   "colors": {
     "group_theme_title": "Tema a partir do papel de parede",
@@ -349,7 +354,16 @@
     "group_museum_desc": "Obras de museus em acesso aberto (requer permissão Sem classificação).",
     "group_local_title": "Coleção local",
     "group_local_desc": "Leitura assíncrona e recursiva das suas pastas locais.",
-    "wh_top_range_title": "Período Toplist do Wallhaven"
+    "wh_top_range_title": "Período Toplist do Wallhaven",
+    "group_community_title": "Comunidades ativas e arte",
+    "group_community_desc": "Feeds comunitários e de arte digital atualizados continuamente.",
+    "group_github_title": "Repositórios GitHub (20 coleções fixas)",
+    "group_github_desc": "Coleções selecionadas de desktop com cache de árvore de 7 dias.",
+    "search_placeholder": "Pesquisar 87 fontes…",
+    "bulk_enable_visible": "Ativar visíveis",
+    "bulk_disable_visible": "Desativar visíveis",
+    "bulk_defaults": "Restaurar padrões",
+    "filter_all": "Todos os grupos"
   },
   "compat": {
     "no_sources": "Nenhuma fonte ativa; ative pelo menos uma fonte.",

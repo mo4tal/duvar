@@ -19,7 +19,7 @@
 
 <br />
 
-[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-17-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
+[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-87-official-sources) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
 
 </div>
 
@@ -83,8 +83,8 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>🧭 200 Searchable Topics & Honest Sorting</h4>
-      100 general + 100 sensitive topics with instant filtering, real server-side sorting/filtering where supported, and transparent source-compatibility hints when a filter isn’t supported by a provider.
+      <h4>🧭 200 Topics, 5 GB Discovery Memory &amp; Display-Aware Ranking</h4>
+      Ultra-compact (~34 bytes/item, up to 5 GB) Discovery Memory tracks seen wallpapers and local tag/provider affinity so unseen, monitor-matched 4K desktop picks rise to the top across all 5 sort modes — with a one-click <b>Hide Seen</b> toggle and cross-source deduplication.
     </td>
     <td width="50%" valign="top">
       <h4>🛡️ Single Universal EGO Package</h4>
@@ -156,14 +156,15 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 17 Official Sources
+## 🌐 87 Official Sources
 
-Duvar connects exclusively to documented, official APIs and respects `Retry-After` cooldowns:
+Duvar connects exclusively to documented, keyless official APIs and curated open repositories, scaling cleanly with a 6-wide concurrent search queue and `Retry-After` cooldowns:
 
-- **Photography & General *(keyless SFW-ready)*:** Wallhaven, Openverse, Lorem Picsum, iNaturalist, NASA Images, Bing Daily, Wikimedia Commons, Local Folder
-- **Curated SFW Illustration *(keyless)*:** Konachan (SFW), Safebooru
-- **Open-Access Museums:** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF)
-- **Illustration & AI *(off by default)*:** Civitai, Yande.re, AIBooru, NekosAPI
+- **Live Photography, 4K Desktop & Space (22 sources):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japan / Germany UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Skies & HDRI, Flickr Public Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons Search
+- **Live Communities & Digital Art (17 sources):** ArtStation Trending & Latest, DeviantArt (Wallpapers / Digital Art / Sci-Fi / Photography), Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Konachan (SFW), Safebooru (SFW)
+- **Curated GitHub Desktop Collections (20 static repos · 7-day tree cache):** `dharmx/walls`, `whoisYoges/lwalpapers`, `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, `Everforest`
+- **NSFW-Capable Live Sources *(24 total · all opt-in, fail-closed & tag-protected)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, FurryBooru, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#nudeart`, `#pinup`)
+- **Open-Access Museums & Local (4 sources):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), Local Folder (recursive async index)
 
 Full capability matrix & safety contracts: [**docs/SOURCES.md**](docs/SOURCES.md)
 
@@ -209,7 +210,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 | [**AGENTS.md**](AGENTS.md) | Complete codebase map, invariants & version contracts for developers & AI assistants |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Key-by-key translation guide showing exact screen, file & widget context |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Packaging, release verification & EGO store instructions (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | All 17 wallpaper provider API contracts & fail-closed safety policies |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | All 87 wallpaper provider API contracts & fail-closed safety policies |
 | [**CHANGELOG.md**](CHANGELOG.md) | Version history and release highlights |
 | [**integrations/**](integrations/) | Optional Antigravity CLI seed helper (`antigravity-sync.js`) & Ghostty terminal palette sync (`ghostty-sync.py` + systemd unit) |
 
@@ -217,7 +218,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 
 <div align="center">
 <sub>
-Duvar 0.10.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
+Duvar 0.11.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
 Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Designed and verified through an AI-assisted development (vibe coding) workflow · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

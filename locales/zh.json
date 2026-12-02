@@ -63,7 +63,8 @@
     "status_line": "{count} 张壁纸 · {state} · {sources} 个来源",
     "tools_history": "探索工具与历史",
     "recent_searches": "最近搜索",
-    "refresh_keep": "刷新并保留结果"
+    "refresh_keep": "刷新并保留结果",
+    "hide_seen": "隐藏已浏览壁纸"
   },
   "lightbox": {
     "zoom_100": "100% 原始像素 (1)",
@@ -182,7 +183,7 @@
     "history_title": "记住搜索历史",
     "history_desc": "默认关闭。关闭后将清除已保存的搜索历史。",
     "group_cache": "缓存与维护",
-    "cache_desc": "256 MiB 共享缩略图与原图缓存。窗口关闭后无后台服务运行。",
+    "cache_desc": "最高可设 5 GB 的缩略图/原图缓存以及独立的探索记忆。",
     "cache_manage": "缓存管理",
     "clear_thumbs": "清除缩略图缓存",
     "clear_sensitive": "清除敏感缓存",
@@ -191,7 +192,11 @@
     "shortcuts_title": "键盘与鼠标快捷键",
     "shortcuts_desc": "Ctrl+F：搜索 · Ctrl+1–5：标签页 · 预览：滚轮缩放 · 拖动平移 · 右键菜单 · ←/→ 切换 · I：信息 · 0/1：适应/100%",
     "cache_limit_title": "缓存大小上限（MiB）",
-    "cache_limit_desc": "缩放缩略图与原图缓存的最大磁盘占用。"
+    "cache_limit_desc": "缩放缩略图与原图缓存的最大磁盘占用。",
+    "memory_limit_title": "探索记忆上限 (MiB)",
+    "memory_limit_desc": "用于已看历史与本地推荐画像的独立磁盘配额（最高 5 GB）。",
+    "clear_memory": "清空探索记忆",
+    "memory_stats": "已看 {count} 张 · {size} / {limit} MiB"
   },
   "about": {
     "row_title": "关于 Duvar",
@@ -200,13 +205,13 @@
     "credits_title": "灵感与生态",
     "ack_title": "开发说明",
     "ack_body": "通过 AI 辅助开发（vibe coding）工作流设计与验证",
-    "whats_new_intro": "Duvar 0.10.0 带来无闪烁且更流畅的深浅主题切换、更纯净的原生 Libadwaita 控件外观、全面升级的探索搜索与排序引擎，以及 4 个免 API 密钥的 SFW 壁纸源。",
-    "whats_new_1": "无闪烁主题切换：与 color-scheme 在 0 ms 同步更新 gtk-theme，消除 Antigravity/Electron、Qt 和 GTK 应用的明暗闪烁",
-    "whats_new_2": "更流畅的切换管线：预生成 Direct Shell 浅/深色样式、零磁盘 I/O 快速路径与 PRIORITY_HIGH_IDLE 高优先级调度",
-    "whats_new_3": "原生 Libadwaita 观感：移除 AdwSpinRow 与 AdwEntryRow 背后多余的浅灰底框",
-    "whats_new_4": "重构探索搜索与排序：切换排序时重新请求服务端排序接口，Wallhaven 搜索使用全库 relevance 相关性，按 Enter 立即搜索",
-    "whats_new_5": "智能推荐排序：综合关键词相关度、HD/4K 壁纸画质加权与多源公平轮询混排",
-    "whats_new_6": "新增 4 个免密钥 SFW 壁纸源（共 17 个）：Lorem Picsum、iNaturalist (v2)、Konachan (SFW) 与 Safebooru"
+    "whats_new_intro": "Duvar 0.11.0 新增 70 个免密钥壁纸源（共 87 个），引入最高 5 GB 的超紧凑探索记忆与显示器感知智能排序引擎。",
+    "whats_new_1": "新增 70 个图源（共 87 个）：30 个持续更新桌面源、20 个精选 GitHub 仓库与 20 个实时 NSFW 图源",
+    "whats_new_2": "超紧凑探索记忆（约 34 字节/条，最高 5 GB 独立配额），优先展示未浏览的新壁纸",
+    "whats_new_3": "本地偏好画像与屏幕感知评分：优先推荐匹配显示器分辨率与比例的新壁纸",
+    "whats_new_4": "新增隐藏已看开关、跨源去重以及适配 87 个图源的 6 并发队列搜索",
+    "whats_new_5": "重构图源管理窗口：支持即时搜索、6 大分类筛选与批量开关",
+    "whats_new_6": "默认关闭隐私保护：敏感浏览记录默认仅存内存，一键清除"
   },
   "colors": {
     "group_theme_title": "壁纸自适应主题",
@@ -349,7 +354,16 @@
     "group_museum_desc": "开放获取的博物馆藏品（需开启未分级权限）。",
     "group_local_title": "本地图库",
     "group_local_desc": "异步递归读取本地文件夹与子目录。",
-    "wh_top_range_title": "Wallhaven 热门时间范围"
+    "wh_top_range_title": "Wallhaven 热门时间范围",
+    "group_community_title": "活跃社区与数字艺术",
+    "group_community_desc": "持续有新壁纸上传的社区与数字艺术订阅源。",
+    "group_github_title": "GitHub 桌面壁纸库（20 个精选仓库）",
+    "group_github_desc": "精选桌面壁纸仓库，7 天目录树缓存实现即时检索。",
+    "search_placeholder": "搜索 87 个图源…",
+    "bulk_enable_visible": "启用可见项",
+    "bulk_disable_visible": "禁用可见项",
+    "bulk_defaults": "恢复默认",
+    "filter_all": "全部分组"
   },
   "compat": {
     "no_sources": "未启用任何来源，请至少开启一个壁纸来源。",

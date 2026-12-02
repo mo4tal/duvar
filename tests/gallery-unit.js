@@ -1,14 +1,21 @@
-// Pure-GJS unit tests covering catalog, fail-closed policy, 17-source registry,
-// provider parsers (incl. Picsum, iNaturalist, Konachan, Safebooru, Civitai & Booru),
-// smart relevance + multi-source sorting, async recursive local indexer,
+// Pure-GJS unit tests covering catalog, fail-closed policy, 87-source registry,
+// DiscoveryMemory (5 GB quota, seen-decay, local affinity, sensitive RAM isolation),
+// cross-source dedupe, extra adapters, async recursive local indexer,
 // URL validation, trash/restore, all 10 locales, and GNOME 51 icon verification.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import {
+    parseArtStationItem, parseDanbooruPost, parseDeviantArtRss, parseE621Post,
+    parseEShuushuuItem, parseGelbooruPost, parseGithubTreeItem, parseLemmyPost,
+    parseMastodonStatus, parseMisskeyNote, parseNekosMoeItem, parsePahealXml,
+    parsePeapixItem, parsePhilomenaItem, parseSpaceRss, parseWinSpotlightEntry,
+} from '../extension/gallery/adapters-extra.js';
 import {allTopics, catalogAccepts, selectedTopicQueryTerms, topicSearchKey} from '../extension/gallery/catalog.js';
+import {dedupeWallpapers, DiscoveryMemory, SeenFlag} from '../extension/gallery/discovery.js';
 import {
     APP_VERSION, compatibilityNotes, defaultConfig, defaultPolicy, enabledSources,
-    persistentConfig, policyAccepts, Rating, sortWallpapers, SOURCES,
+    persistentConfig, policyAccepts, Rating, sortWallpapers, SOURCE_BY_KEY, SOURCES,
     validateConfig, wallhavenPurity,
 } from '../extension/gallery/model.js';
 import {
@@ -23,7 +30,7 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.10.0', `Expected APP_VERSION 0.10.0, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.11.0', `Expected APP_VERSION 0.11.0, got ${APP_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
 const gen = allTopics(false);
@@ -74,17 +81,19 @@ cfg.policy.safe = false;
 assert(!persistentConfig(cfg).policy.adult && persistentConfig(cfg).policy.safe, 'Sensitive stays session-only');
 cfg.remember_sensitive = true;
 assert(persistentConfig(cfg).policy.adult, 'remember_sensitive persists adult');
-const validated = validateConfig({local_directory: 'relative/path', cache_mib: 99999, wallhaven_top_range: 'bad'});
-assert(validated.local_directory === '' && validated.cache_mib === 1024 && validated.wallhaven_top_range === '1M', 'Config validation clamps & rejects invalid values');
+const validated = validateConfig({local_directory: 'relative/path', cache_mib: 99999, memory_mib: 99999, wallhaven_top_range: 'bad'});
+assert(validated.local_directory === '' && validated.cache_mib === 5120 && validated.memory_mib === 5120 && validated.wallhaven_top_range === '1M', 'Config validation clamps 5 GB limits & rejects invalid values');
 
-// 3. 17-source registry & compatibility notes
-assert(SOURCES.length === 17, `Expected 17 sources registered, got ${SOURCES.length}`);
-assert(new Set(SOURCES.map(s => s.id)).size === 17, 'Unique source IDs');
-assert(SOURCES.some(s => s.id === 'Civitai' && s.nsfwCapable && s.anonymous), 'Civitai registered');
-for (const id of ['Picsum', 'iNaturalist', 'Konachan', 'Safebooru'])
-    assert(SOURCES.some(s => s.id === id && s.anonymous && !s.nsfwCapable), `${id} SFW keyless source registered`);
-assert(enabledSources(defaultConfig()).length === 3, 'Default enabled sources: Wallhaven + Openverse + Picsum');
-assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false, picsum: false}).length === 1, 'Empty sources warning');
+// 3. 87-source registry (<= 20 curated static repos, 50+ new SFW, 20+ new NSFW)
+assert(SOURCES.length === 87, `Expected 87 sources registered, got ${SOURCES.length}`);
+assert(new Set(SOURCES.map(s => s.id)).size === 87, 'Unique source IDs');
+assert(new Set(SOURCES.map(s => s.key)).size === 87, 'Unique source keys');
+const staticRepos = SOURCES.filter(s => s.curatedStatic);
+assert(staticRepos.length === 20, `Expected exactly 20 curated static GitHub repos (<=20 cap), got ${staticRepos.length}`);
+const nsfwGroup = SOURCES.filter(s => s.group === 'adult_art');
+assert(nsfwGroup.length === 24 && nsfwGroup.every(s => s.nsfwCapable && !s.defaultEnabled), `Expected 24 opt-in NSFW-capable sources, got ${nsfwGroup.length}`);
+assert(enabledSources(defaultConfig()).length === 4, 'Default enabled sources: Wallhaven + Openverse + Picsum + WinSpotlight');
+assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false, picsum: false, win_spotlight: false}).length === 1, 'Empty sources warning');
 assert(compatibilityNotes({...defaultConfig(), policy: {...defaultPolicy(), adult: true}}, null, {hasWallhavenKey: false}).length >= 1, 'Wallhaven adult key compatibility note');
 
 // 4. URL validation & provider parsers (Wallhaven, Openverse, Civitai, Booru)
@@ -220,6 +229,126 @@ const sortedRec = sortWallpapers([
 ], 'source', 1, 'forest');
 assert(sortedRec[0].id === 'ov:2' && sortedRec[1].id === 'wh:1', `Recommended sort must rank matching 4K first and interleave sources, got: ${sortedRec.map(x => x.id).join(',')}`);
 
+// 5b. Extra adapter parsers (GitHub, Spotlight, Peapix, ArtStation, DeviantArt, Space RSS, Lemmy, Mastodon, Misskey, Danbooru, e621, Gelbooru, Paheal, Philomena, E-Shuushuu, Nekos.moe)
+const ghItem = parseGithubTreeItem(SOURCE_BY_KEY.get('gh_walls'), {path: 'nord/mountain-4k.png', size: 250000});
+assert(ghItem.image.startsWith('https://raw.githubusercontent.com/dharmx/walls/main/nord/mountain-4k.png') && ghItem.tags.includes('nord'), 'GitHub tree parser');
+
+const spotItem = parseWinSpotlightEntry({
+    item: JSON.stringify({ad: {title: 'Alpine Lake', iconHoverText: 'Dolomites, Italy\r\n© Photographer', landscapeImage: {asset: 'https://res.public.onecdn.static.microsoft/x_3840x2160.jpg'}}}),
+});
+assert(spotItem.width === 3840 && spotItem.height === 2160 && spotItem.rating === Rating.SAFE, 'Windows Spotlight parser');
+
+const pxItem = parsePeapixItem(SOURCE_BY_KEY.get('peapix_spotlight'), {
+    title: 'Busan Bridge', fullUrl: 'https://img.peapix.com/a_1920.jpg', thumbUrl: 'https://img.peapix.com/a_640.jpg', pageUrl: 'https://peapix.com/spotlight/1',
+});
+assert(pxItem.id.startsWith('peapix:') && pxItem.image.endsWith('_1920.jpg'), 'Peapix parser');
+
+const asItem = parseArtStationItem(SOURCE_BY_KEY.get('artstation_trending'), {
+    id: 123, hash_id: 'abc', title: 'Cyber City', hide_as_adult: false,
+    small_square_cover_url: 'https://cdnb.artstation.com/p/a/small_square/test.jpg', user: {full_name: 'Artist'},
+});
+assert(asItem.image.includes('/large/'), 'ArtStation parser upgrades cover to large');
+
+const daItems = parseDeviantArtRss(SOURCE_BY_KEY.get('da_wallpapers'),
+    '<item><title>Sunset</title><link>https://www.deviantart.com/a/1</link><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate><media:rating>nonadult</media:rating><media:content url="https://images-wixmp.example.com/a.jpg" width="3840" height="2160"/><media:thumbnail url="https://images-wixmp.example.com/t.jpg"/></item>');
+assert(daItems.length === 1 && daItems[0].width === 3840, 'DeviantArt RSS parser');
+
+const spItems = parseSpaceRss(SOURCE_BY_KEY.get('esa_webb'),
+    '<item><title>Carina</title><link>https://esawebb.org/images/weic1/</link><description>&lt;img src="https://cdn.esawebb.org/archives/images/news/weic1.jpg"/&gt;</description></item>');
+assert(spItems.length === 1 && spItems[0].image.includes('/large/'), 'ESA Space RSS parser');
+
+const lmItem = parseLemmyPost(SOURCE_BY_KEY.get('lemmy_wallpapers'), {
+    post: {id: 55, name: 'Glacier [3840x2160]', url: 'https://lemmy.world/pictrs/image/a.png', nsfw: false, published: '2026-12-01T10:00:00Z'},
+    creator: {name: 'user1'},
+});
+assert(lmItem.width === 3840 && lmItem.rating === Rating.SAFE, 'Lemmy parser');
+
+const msItem = parseMastodonStatus(SOURCE_BY_KEY.get('masto_wallpapers'), {
+    id: '999', sensitive: false, created_at: '2026-12-01T10:00:00Z',
+    tags: [{name: 'wallpaper'}], media_attachments: [{type: 'image', url: 'https://files.mastodon.social/a.png', preview_url: 'https://files.mastodon.social/s.png', meta: {original: {width: 3840, height: 2160}}}],
+});
+assert(msItem.width === 3840 && msItem.rating === Rating.SAFE, 'Mastodon parser');
+
+const mkItemNote = parseMisskeyNote(SOURCE_BY_KEY.get('misskey_nsfw'), {
+    id: 'n1', text: 'Art', tags: ['nsfw', 'art'], createdAt: '2026-12-01T10:00:00Z',
+    files: [{type: 'image/jpeg', isSensitive: true, url: 'https://proxy.misskeyusercontent.jp/a.jpg', thumbnailUrl: 'https://proxy.misskeyusercontent.jp/t.jpg', properties: {width: 1920, height: 1080}}],
+});
+assert(mkItemNote.rating === Rating.ADULT && mkItemNote.width === 1920, 'Misskey parser');
+
+const danPost = parseDanbooruPost(SOURCE_BY_KEY.get('danbooru'), {
+    id: 500, rating: 'e', tag_string: 'landscape solo', file_url: 'https://cdn.donmai.us/a.jpg', preview_file_url: 'https://cdn.donmai.us/t.jpg', image_width: 2560, image_height: 1440,
+});
+assert(danPost.rating === Rating.ADULT && danPost.width === 2560, 'Danbooru parser');
+
+const e6Post = parseE621Post(SOURCE_BY_KEY.get('e621'), {
+    id: 600, rating: 'e', flags: {deleted: false}, file: {url: 'https://static1.e621.net/a.png', width: 2000, height: 1200}, preview: {url: 'https://static1.e621.net/t.jpg'}, tags: {general: ['scenery'], artist: ['art1']},
+});
+assert(e6Post.rating === Rating.ADULT && e6Post.width === 2000, 'e621 parser');
+
+const gbPost = parseGelbooruPost(SOURCE_BY_KEY.get('tbib'), {
+    id: 700, rating: 'explicit', directory: '100', image: 'abc.jpg', width: 1920, height: 1080, tags: 'scenery',
+});
+assert(gbPost.rating === Rating.ADULT && gbPost.image.includes('/images/100/abc.jpg'), 'Gelbooru parser');
+
+const phItems = parsePahealXml(SOURCE_BY_KEY.get('r34_paheal'),
+    "<posts><post id='750' file_name='a.png' file_url='https://r34i.paheal-cdn.net/1/2/abc' preview_url='https://r34t.paheal.net/1/2/abc' width='1920' height='1080' tags='scenery art' date='2026-12-01 10:00:00' author='a1'/></posts>");
+assert(phItems.length === 1 && phItems[0].rating === Rating.ADULT, 'Rule34 Paheal XML parser');
+
+const derpiPost = parsePhilomenaItem(SOURCE_BY_KEY.get('derpibooru'), {
+    id: 800, width: 2560, height: 1440, tags: ['explicit', 'scenery'],
+    representations: {full: 'https://derpicdn.net/a.png', small: 'https://derpicdn.net/s.png'},
+});
+assert(derpiPost.rating === Rating.ADULT && derpiPost.width === 2560, 'Philomena parser');
+
+const eshPost = parseEShuushuuItem(SOURCE_BY_KEY.get('eshuushuu'), {
+    image_id: 900, width: 2560, height: 1440, url: 'https://cdn.e-shuushuu.net/fullsize/a.jpg', medium_url: 'https://cdn.e-shuushuu.net/medium/a.jpg',
+});
+assert(eshPost.rating === Rating.SAFE && eshPost.width === 2560, 'E-Shuushuu parser');
+
+const nmoePost = parseNekosMoeItem(SOURCE_BY_KEY.get('nekos_moe'), {
+    id: 'abc123', nsfw: true, tags: ['scenery'], artist: 'art',
+});
+assert(nmoePost.rating === Rating.ADULT && nmoePost.image === 'https://nekos.moe/image/abc123', 'Nekos.moe parser');
+
+// 5c. DiscoveryMemory (compact persistence, unseen priority, affinity, RAM-only sensitive isolation) + dedupe
+const memTmp = GLib.dir_make_tmp('duvar-mem-test-XXXXXX');
+const prevDataHome = GLib.getenv('XDG_DATA_HOME');
+GLib.setenv('XDG_DATA_HOME', memTmp, true);
+try {
+    const mem = new DiscoveryMemory(5120, false);
+    const seenSfw = {id: 'wh:seen1', provider: 'Wallhaven', title: 'Forest', tags: ['forest', 'mountain'], width: 3840, height: 2160, rating: Rating.SAFE, image: 'https://example.org/1.jpg'};
+    const unseenSfw = {id: 'wh:fresh1', provider: 'Wallhaven', title: 'Alpine', tags: ['forest', 'mountain'], width: 3840, height: 2160, rating: Rating.SAFE, image: 'https://example.org/2.jpg'};
+    const sensItem = {id: 'dan:adult1', provider: 'Danbooru', title: 'Adult', tags: ['art'], width: 1920, height: 1080, rating: Rating.ADULT, image: 'https://example.org/3.jpg'};
+    mem.recordSeen(seenSfw, 1_700_000_000);
+    mem.recordSeen(sensItem, 1_700_000_000);
+    mem.recordEngagement(seenSfw, SeenFlag.APPLIED, 8, 1_700_000_010);
+    mem.flush();
+    assert(mem.noveltyDelta(unseenSfw.id, 1_700_000_020) > mem.noveltyDelta(seenSfw.id, 1_700_000_020), 'Unseen item gets higher novelty score than seen item');
+    assert(mem.affinityBonus(unseenSfw) > 0, 'Local affinity boosts matching provider/tags/aspect');
+    const rankedWithMem = sortWallpapers([seenSfw, unseenSfw], 'source', 1, '', {memory: mem, nowSec: 1_700_000_020, display: {width: 2560, height: 1440, ratio: 16 / 9}});
+    assert(rankedWithMem[0].id === 'wh:fresh1', 'Recommended sort places unseen matching wallpaper ahead of already-seen');
+    const hiddenSeen = sortWallpapers([seenSfw, unseenSfw], 'source', 1, '', {memory: mem, hideSeen: true, nowSec: 1_700_000_020});
+    assert(hiddenSeen.length === 1 && hiddenSeen[0].id === 'wh:fresh1', 'hideSeen hides previously seen wallpapers');
+
+    // Reload from disk: SFW persists, sensitive stayed RAM-only when remember_sensitive=false
+    const memReloaded = new DiscoveryMemory(5120, false);
+    assert(memReloaded.hasSeen(seenSfw.id), 'SFW seen record persists cleanly on disk');
+    assert(!memReloaded.hasSeen(sensItem.id), 'Sensitive seen record never leaks to disk when remember_sensitive is false');
+    memReloaded.clearAll();
+
+    // Cross-source dedupe removes identical canonical URLs across different remote providers
+    const deduped = dedupeWallpapers([
+        {id: 'a:1', provider: 'Wallhaven', image: 'https://cdn.example.org/pic.jpg?w=1920'},
+        {id: 'b:2', provider: 'Openverse', image: 'https://cdn.example.org/pic.jpg?w=1280'},
+        {id: 'c:3', provider: 'Picsum', image: 'https://cdn.example.org/other.jpg'},
+    ]);
+    assert(deduped.length === 2, `Cross-source dedupe expected 2, got ${deduped.length}`);
+} finally {
+    if (prevDataHome) GLib.setenv('XDG_DATA_HOME', prevDataHome, true);
+    else GLib.unsetenv('XDG_DATA_HOME');
+    GLib.spawn_command_line_sync(`rm -rf ${GLib.shell_quote(memTmp)}`);
+}
+
 // 6. Trash & restore preserves bytes and refuses overwrite
 const tmpDir = GLib.dir_make_tmp('duvar-trash-test-XXXXXX');
 const tmpFile = GLib.build_filenamev([tmpDir, 'sample.png']);
@@ -340,4 +469,4 @@ for (const f of jsFiles) {
     }
 }
 
-console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 17 sources, recursive local index, ${checkedIcons.size} unique icons verified)`);
+console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales, 200 topics, 87 sources, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);

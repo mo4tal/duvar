@@ -7,6 +7,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 import {createI18n} from '../i18n.js';
+import {detectDisplayMetrics, DiscoveryMemory, SeenFlag} from './discovery.js';
 import {
     compatibilityNotes, defaultPolicy, enabledSources, policyAccepts,
     Rating, ratingLabel, sortWallpapers, sourceLabel,
@@ -199,6 +200,8 @@ export function populateGallery(window, settings, extPath) {
     window.search_enabled = false;
     const config = loadConfig();
     const engine = new GalleryEngine(config.cache_mib);
+    const memory = new DiscoveryMemory(config.memory_mib || 1024, config.remember_sensitive);
+    const displayMetrics = detectDisplayMetrics();
 
     const provider = new Gtk.CssProvider();
     provider.load_from_string(GALLERY_CSS);
@@ -262,6 +265,7 @@ export function populateGallery(window, settings, extPath) {
                 config.favorites.unshift(item);
                 if (config.favorites.length > 128) config.favorites.length = 128;
                 added = true;
+                memory.recordEngagement(item, SeenFlag.FAVORITED, 5);
             }
             scheduleSave();
             if (showingFavorites) renderExploreGrid(false);
@@ -309,6 +313,7 @@ export function populateGallery(window, settings, extPath) {
                     width: res.width || item.width,
                     height: res.height || item.height,
                 };
+                memory.recordEngagement(enriched, applyTarget ? (SeenFlag.DOWNLOADED | SeenFlag.APPLIED) : SeenFlag.DOWNLOADED, applyTarget ? 8 : 4);
                 downloads = downloads.filter(d => d.item?.id !== item.id);
                 downloads.unshift({
                     item: enriched,
@@ -340,6 +345,7 @@ export function populateGallery(window, settings, extPath) {
             });
         },
         onConfigChanged(reloadExplore = false) {
+            memory.setOptions(config.memory_mib || 1024, config.remember_sensitive);
             scheduleSave();
             syncCompatAndSummaries();
             if (reloadExplore) {
@@ -434,9 +440,19 @@ export function populateGallery(window, settings, extPath) {
     });
     const refreshKeepBtn = makeIconButton('view-refresh-symbolic', t('explore.refresh_keep'), ['flat']);
     const refreshAllBtn = makeIconButton('edit-clear-all-symbolic', t('common.refresh'), ['flat']);
+    const hideSeenCheck = new Gtk.CheckButton({
+        label: t('explore.hide_seen'),
+        active: Boolean(config.behavior.hide_seen),
+    });
+    hideSeenCheck.connect('toggled', () => {
+        config.behavior.hide_seen = hideSeenCheck.active;
+        scheduleSave();
+        renderExploreGrid(true);
+    });
     const historyListBox = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 2});
     toolsBox.append(refreshKeepBtn);
     toolsBox.append(refreshAllBtn);
+    toolsBox.append(hideSeenCheck);
     toolsBox.append(new Gtk.Separator());
     toolsBox.append(historyListBox);
     toolsPopover.set_child(toolsBox);
@@ -612,6 +628,7 @@ export function populateGallery(window, settings, extPath) {
             const localUri = item.local ? item.image : dl ? Gio.File.new_for_path(dl.path).get_uri() : null;
             if (localUri) {
                 applyWallpaper(localUri, target);
+                memory.recordEngagement(item, SeenFlag.APPLIED, 8);
                 state.refreshUndoState();
                 state.toast(t(target === 'light' ? 'lightbox.toast_light_set' : 'lightbox.toast_dark_set'));
             } else {
@@ -633,6 +650,8 @@ export function populateGallery(window, settings, extPath) {
         const item = rowObj?.item;
         refs.item = item;
         if (!item) return;
+        if (!showingFavorites && !item.local)
+            memory.recordSeen(item);
 
         refs.titleLbl.label = item.title || item.provider || 'Duvar';
         const dims = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : '';
@@ -691,8 +710,10 @@ export function populateGallery(window, settings, extPath) {
     });
     gridView.connect('activate', (_g, pos) => {
         const currentList = currentVisibleExploreItems();
-        if (pos < currentList.length)
+        if (pos < currentList.length) {
+            memory.recordEngagement(currentList[pos], SeenFlag.OPENED, 2);
             openLightbox(window, state, currentList, pos);
+        }
     });
 
     const exploreScroll = new Gtk.ScrolledWindow({
@@ -762,7 +783,11 @@ export function populateGallery(window, settings, extPath) {
                     (f.tags || []).some(tg => tg.toLowerCase().includes(q));
             })
             : rawItems.filter(item => policyAccepts(config.policy, item));
-        return sortWallpapers(base, config.gallery_order, randomSeed, config.query);
+        return sortWallpapers(base, config.gallery_order, randomSeed, config.query, {
+            memory: showingFavorites ? null : memory,
+            display: displayMetrics,
+            hideSeen: !showingFavorites && Boolean(config.behavior.hide_seen),
+        });
     };
 
     const updateAlertBar = () => {
@@ -869,6 +894,7 @@ export function populateGallery(window, settings, extPath) {
         updateFooterOnly(count);
     };
 
+    const MAX_CONCURRENT_SEARCHES = 6;
     const fetchNextPages = (retryFailed = false) => {
         if (showingFavorites || destroyed) return;
         const sources = enabledSources(config);
@@ -877,8 +903,17 @@ export function populateGallery(window, settings, extPath) {
             return;
         }
         const cancel = searchCancel;
-        let launched = 0;
-        for (const src of sources) {
+        const hasQuery = config.query.trim().length > 0;
+        // Prioritize search-capable sources when a query is typed, and live sources before static repos
+        const orderedSources = sources.slice().sort((a, b) => {
+            if (hasQuery && Boolean(a.search) !== Boolean(b.search))
+                return a.search ? -1 : 1;
+            if (Boolean(a.curatedStatic) !== Boolean(b.curatedStatic))
+                return a.curatedStatic ? 1 : -1;
+            return 0;
+        });
+        const pending = [];
+        for (const src of orderedSources) {
             let cur = cursors.get(src.id);
             if (!cur) {
                 cur = {page: 0, loading: false, exhausted: false, failed: false};
@@ -889,43 +924,55 @@ export function populateGallery(window, settings, extPath) {
             cur.loading = true;
             cur.failed = false;
             providerErrors.delete(src.id);
-            launched++;
-            const nextPage = cur.page + 1;
-            engine.search(src.id, config, nextPage, state.wallhavenKey, cancel).then(batch => {
-                if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
-                cur.loading = false;
-                cur.page = nextPage;
-                cur.exhausted = !batch.hasMore;
-                if (batch.notice === 'wallhaven_key_needed')
-                    wallhavenKeyNotice = true;
-                let addedCount = 0;
-                for (const item of batch.items) {
-                    if (!seenIds.has(item.id) && rawItems.length < 5000) {
-                        seenIds.add(item.id);
-                        rawItems.push(item);
-                        addedCount++;
-                    }
-                }
-                if (addedCount > 0) {
-                    consecutiveEmptyPages = 0;
-                    renderExploreGrid(false);
-                } else {
-                    const anyStillLoading = [...cursors.values()].some(c => c.loading);
-                    if (!anyStillLoading) consecutiveEmptyPages++;
-                    updateFooterOnly(exploreStore.get_n_items());
-                }
-            }).catch(err => {
-                if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
-                cur.loading = false;
-                cur.failed = true;
-                const msg = String(err?.message || err);
-                providerErrors.set(src.id, msg);
-                logDiag('search', src.id, msg);
-                updateFooterOnly(exploreStore.get_n_items());
-            });
+            pending.push({src, cur, nextPage: cur.page + 1});
         }
-        if (launched > 0)
-            updateFooterOnly(exploreStore.get_n_items());
+        if (pending.length === 0) return;
+
+        let activeWorkers = 0;
+        const pump = () => {
+            while (!destroyed && cancel === searchCancel && !cancel.is_cancelled() &&
+                activeWorkers < MAX_CONCURRENT_SEARCHES && pending.length > 0) {
+                const {src, cur, nextPage} = pending.shift();
+                activeWorkers++;
+                engine.search(src.id, config, nextPage, state.wallhavenKey, cancel).then(batch => {
+                    if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
+                    cur.loading = false;
+                    cur.page = nextPage;
+                    cur.exhausted = !batch.hasMore;
+                    if (batch.notice === 'wallhaven_key_needed')
+                        wallhavenKeyNotice = true;
+                    let addedCount = 0;
+                    for (const item of batch.items) {
+                        if (!seenIds.has(item.id) && rawItems.length < 5000) {
+                            seenIds.add(item.id);
+                            rawItems.push(item);
+                            addedCount++;
+                        }
+                    }
+                    if (addedCount > 0) {
+                        consecutiveEmptyPages = 0;
+                        renderExploreGrid(false);
+                    } else {
+                        const anyStillLoading = [...cursors.values()].some(c => c.loading);
+                        if (!anyStillLoading) consecutiveEmptyPages++;
+                        updateFooterOnly(exploreStore.get_n_items());
+                    }
+                }).catch(err => {
+                    if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
+                    cur.loading = false;
+                    cur.failed = true;
+                    const msg = String(err?.message || err);
+                    providerErrors.set(src.id, msg);
+                    logDiag('search', src.id, msg);
+                    updateFooterOnly(exploreStore.get_n_items());
+                }).finally(() => {
+                    activeWorkers--;
+                    pump();
+                });
+            }
+        };
+        updateFooterOnly(exploreStore.get_n_items());
+        pump();
     };
 
     const startFreshSearch = () => {
@@ -1633,10 +1680,10 @@ export function populateGallery(window, settings, extPath) {
         subtitle: t('settings.cache_limit_desc'),
         adjustment: new Gtk.Adjustment({
             lower: 64,
-            upper: 1024,
+            upper: 5120,
             step_increment: 64,
-            page_increment: 128,
-            value: Math.max(64, Math.min(1024, config.cache_mib || 256)),
+            page_increment: 256,
+            value: Math.max(64, Math.min(5120, config.cache_mib || 256)),
         }),
     });
     cacheLimitRow.add_prefix(new Gtk.Image({icon_name: 'drive-harddisk-symbolic'}));
@@ -1650,6 +1697,28 @@ export function populateGallery(window, settings, extPath) {
     });
     cacheGroup.add(cacheLimitRow);
 
+    const memoryLimitRow = new Adw.SpinRow({
+        title: t('settings.memory_limit_title'),
+        subtitle: t('settings.memory_limit_desc'),
+        adjustment: new Gtk.Adjustment({
+            lower: 64,
+            upper: 5120,
+            step_increment: 128,
+            page_increment: 512,
+            value: Math.max(64, Math.min(5120, config.memory_mib || 1024)),
+        }),
+    });
+    memoryLimitRow.add_prefix(new Gtk.Image({icon_name: 'document-open-recent-symbolic'}));
+    memoryLimitRow.connect('notify::value', () => {
+        const val = Math.round(memoryLimitRow.value);
+        if (val === config.memory_mib) return;
+        config.memory_mib = val;
+        memory.setOptions(val, config.remember_sensitive);
+        scheduleSave();
+        refreshCacheStatsAsync();
+    });
+    cacheGroup.add(memoryLimitRow);
+
     const cacheExp = new Adw.ExpanderRow({
         title: t('settings.cache_manage'),
         subtitle: '…',
@@ -1657,9 +1726,15 @@ export function populateGallery(window, settings, extPath) {
     cacheExp.add_prefix(new Gtk.Image({icon_name: 'preferences-other-symbolic'}));
     const refreshCacheStatsAsync = () => {
         if (destroyed) return;
+        const ms = memory.stats();
+        const memText = t('settings.memory_stats', {
+            count: String(ms.count),
+            size: formatBytes(ms.bytes),
+            limit: String(ms.limitMib),
+        });
         cacheStatsAsync().then(st => {
             if (!destroyed)
-                cacheExp.subtitle = `${formatBytes(st.bytes)} · ${st.thumbnails} / ${st.originals}`;
+                cacheExp.subtitle = `${formatBytes(st.bytes)} · ${st.thumbnails}/${st.originals} · ${memText}`;
         }).catch(() => {});
     };
 
@@ -1674,11 +1749,22 @@ export function populateGallery(window, settings, extPath) {
             state.toast(t('common.done'));
         }).catch(() => {});
     });
+    const clearMemoryRow = new Adw.ButtonRow({
+        title: t('settings.clear_memory'),
+        start_icon_name: 'document-open-recent-symbolic',
+    });
+    clearMemoryRow.connect('activated', () => {
+        memory.clearAll();
+        refreshCacheStatsAsync();
+        renderExploreGrid(false);
+        state.toast(t('common.done'));
+    });
     const clearSensRow = new Adw.ButtonRow({
         title: t('settings.clear_sensitive'),
         start_icon_name: 'security-low-symbolic',
     });
     clearSensRow.connect('activated', () => {
+        memory.clearSensitive();
         clearSensitiveCacheAsync().then(() => {
             refreshCacheStatsAsync();
             state.toast(t('common.done'));
@@ -1714,7 +1800,7 @@ export function populateGallery(window, settings, extPath) {
         subtitle: GLib.markup_escape_text(t('settings.shortcuts_desc'), -1),
     });
     shortcutsRow.add_prefix(new Gtk.Image({icon_name: 'input-keyboard-symbolic'}));
-    for (const r of [clearThumbsRow, clearSensRow, exportDiagRow, shortcutsRow]) cacheExp.add_row(r);
+    for (const r of [clearThumbsRow, clearMemoryRow, clearSensRow, exportDiagRow, shortcutsRow]) cacheExp.add_row(r);
     cacheGroup.add(cacheExp);
     settingsPage.add(cacheGroup);
 
@@ -1825,6 +1911,7 @@ export function populateGallery(window, settings, extPath) {
         for (const cancel of activeDownloads.values()) cancel.cancel();
         activeDownloads.clear();
         flushSensitiveCache();
+        memory.destroy();
         for (const sid of factorySignals) {
             try { factory.disconnect(sid); } catch {}
         }

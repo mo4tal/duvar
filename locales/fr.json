@@ -63,7 +63,8 @@
     "status_line": "{count} images · {state} · {sources} sources",
     "tools_history": "Outils et historique",
     "recent_searches": "Recherches récentes",
-    "refresh_keep": "Actualiser en gardant les résultats"
+    "refresh_keep": "Actualiser en gardant les résultats",
+    "hide_seen": "Masquer les fonds déjà vus"
   },
   "lightbox": {
     "zoom_100": "100 % pixels réels (1)",
@@ -182,7 +183,7 @@
     "history_title": "Mémoriser l’historique de recherche",
     "history_desc": "Désactivé par défaut. Le désactiver efface l’historique.",
     "group_cache": "Cache et maintenance",
-    "cache_desc": "Cache partagé de 256 Mio pour vignettes et aperçus. Aucun service en arrière-plan une fois fermé.",
+    "cache_desc": "Cache configurable jusqu’à 5 Go pour miniatures/originaux et mémoire de découverte dédiée.",
     "cache_manage": "Gestion du cache",
     "clear_thumbs": "Vider le cache des vignettes",
     "clear_sensitive": "Vider le cache sensible",
@@ -191,7 +192,11 @@
     "shortcuts_title": "Raccourcis clavier et souris",
     "shortcuts_desc": "Ctrl+F : chercher · Ctrl+1–5 : onglets · Aperçu : molette zoom · glisser déplacer · clic droit menu · ←/→ parcourir · I : infos · 0/1 : ajuster/100%",
     "cache_limit_title": "Limite du cache (Mio)",
-    "cache_limit_desc": "Espace disque maximal pour les miniatures redimensionnées et le cache des originaux."
+    "cache_limit_desc": "Espace disque maximal pour les miniatures redimensionnées et le cache des originaux.",
+    "memory_limit_title": "Limite de mémoire de découverte (MiB)",
+    "memory_limit_desc": "Quota disque distinct pour l’historique vu et le profil local de recommandations (jusqu’à 5 Go).",
+    "clear_memory": "Effacer la mémoire de découverte",
+    "memory_stats": "{count} vus · {size} / {limit} MiB"
   },
   "about": {
     "row_title": "À propos de Duvar",
@@ -200,13 +205,13 @@
     "credits_title": "Inspiration et écosystème",
     "ack_title": "Note de conception",
     "ack_body": "Conçu et vérifié via un flux de développement assisté par IA (vibe coding)",
-    "whats_new_intro": "Duvar 0.10.0 apporte des transitions sombre/clair fluides et sans scintillement, un style Libadwaita épuré, une recherche/tri repensés dans Explorer et 4 nouvelles sources SFW sans clé API.",
-    "whats_new_1": "Changement de thème sans scintillement : gtk-theme se synchronise immédiatement (0 ms) avec color-scheme, supprimant les flashs dans Antigravity/Electron, Qt et GTK",
-    "whats_new_2": "Transitions plus rapides : feuilles Direct Shell pré-générées, chemins rapides sans accès disque et planification PRIORITY_HIGH_IDLE",
-    "whats_new_3": "Fidélité Libadwaita : suppression du cadre gris opaque superflu derrière AdwSpinRow et AdwEntryRow",
-    "whats_new_4": "Recherche et tri repensés : changer de tri relance les requêtes serveur, Wallhaven utilise la pertinence complète et Entrée recherche instantanément",
-    "whats_new_5": "Classement Recommandé intelligent : combine pertinence des termes, bonus qualité HD/4K et entrelacement équitable multi-sources",
-    "whats_new_6": "4 nouvelles sources SFW sans clé API (17 au total) : Lorem Picsum, iNaturalist (v2), Konachan (SFW) et Safebooru"
+    "whats_new_intro": "Duvar 0.11.0 ajoute 70 nouvelles sources sans clé API (87 au total), une Mémoire de Découverte ultracompacte jusqu’à 5 Go et un classement adapté à votre écran.",
+    "whats_new_1": "70 nouvelles sources (87 au total) : 30 flux dynamiques, 20 dépôts GitHub sélectionnés et 20 sources dynamiques NSFW",
+    "whats_new_2": "Mémoire de Découverte ultracompacte (~34 octets/image, jusqu’à 5 Go) privilégiant les fonds inédits",
+    "whats_new_3": "Profil d’affinité local et score adapté à la définition et au ratio de votre écran",
+    "whats_new_4": "Option Masquer déjà vus, déduplication inter-sources et file de 6 requêtes parallèles",
+    "whats_new_5": "Fenêtre Sources repensée avec recherche instantanée, 6 catégories et actions groupées",
+    "whats_new_6": "Confidentialité fail-closed : les vues sensibles restent en RAM par défaut"
   },
   "colors": {
     "group_theme_title": "Thème issu du fond d’écran",
@@ -349,7 +354,16 @@
     "group_museum_desc": "Œuvres de musées en libre accès (nécessite la permission Non classé).",
     "group_local_title": "Collection locale",
     "group_local_desc": "Analyse asynchrone et récursive de vos dossiers locaux.",
-    "wh_top_range_title": "Période Toplist Wallhaven"
+    "wh_top_range_title": "Période Toplist Wallhaven",
+    "group_community_title": "Communautés actives et art",
+    "group_community_desc": "Flux communautaires et d’art numérique mis à jour en continu.",
+    "group_github_title": "Dépôts GitHub bureau (20 collections)",
+    "group_github_desc": "Collections bureau sélectionnées avec cache d’arborescence de 7 jours.",
+    "search_placeholder": "Rechercher parmi 87 sources…",
+    "bulk_enable_visible": "Activer visibles",
+    "bulk_disable_visible": "Désactiver visibles",
+    "bulk_defaults": "Valeurs par défaut",
+    "filter_all": "Tous les groupes"
   },
   "compat": {
     "no_sources": "Aucune source active ; activez au moins une source.",

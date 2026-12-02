@@ -1,4 +1,4 @@
-// Pure-GJS async HTTP engine (libsoup 3), 17 wallpaper providers,
+// Pure-GJS async HTTP engine (libsoup 3), 87 wallpaper providers,
 // deduplicated 6-net / 3-decode LIFO thumbnail pipeline with 240-item RAM LRU &
 // scaled async disk cache (remote + local + Freedesktop reuse), 3-min search TTL cache,
 // async recursive local folder indexer, and verified wallpaper downloader.
@@ -7,10 +7,11 @@ import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
+import {searchExtraSource} from './adapters-extra.js';
 import {selectedTopicQueryTerms} from './catalog.js';
 import {
     APP_VERSION, parseDimension, parseTerms, policyAccepts, Rating,
-    urlExtension, wallhavenPurity,
+    SOURCE_BY_ID, urlExtension, wallhavenPurity,
 } from './model.js';
 import {
     cancelPendingLocalIndexSave, defaultDownloadDir, ensureDir,
@@ -617,7 +618,7 @@ export class GalleryEngine {
     }
 
     setCacheLimit(mib) {
-        this._cacheMib = Math.max(32, Math.min(1024, Number(mib) || 256));
+        this._cacheMib = Math.max(32, Math.min(5120, Number(mib) || 256));
     }
 
     clearSearchCache() {
@@ -760,6 +761,14 @@ export class GalleryEngine {
         });
     }
 
+    async fetchText(url, maxBytes, cancellable) {
+        const bytes = await this.fetchBytes(url, maxBytes || 2 * 1024 * 1024, cancellable);
+        const raw = bytes.get_data();
+        if (!raw || raw.length === 0)
+            throw new Error('Kaynak boş yanıt döndürdü');
+        return decoder.decode(raw);
+    }
+
     async fetchJson(url, cancellable) {
         const bytes = await this.fetchBytes(url, 4 * 1024 * 1024, cancellable);
         const raw = bytes.get_data();
@@ -769,6 +778,60 @@ export class GalleryEngine {
         if (text.startsWith('<'))
             throw new Error('Kaynak JSON yerine HTML döndürdü');
         return JSON.parse(text);
+    }
+
+    fetchPostJson(url, payload, cancellable) {
+        validateHttpsUrl(url);
+        const host = urlHost(url);
+        const until = this._hostCooldowns.get(host) || 0;
+        if (until > Date.now()) {
+            const waitSec = Math.ceil((until - Date.now()) / 1000);
+            return Promise.reject(new Error(`Hız sınırı (${host}) — ${waitSec}s bekle`));
+        }
+        return new Promise((resolve, reject) => {
+            if (this._destroyed || cancellable?.is_cancelled()) {
+                reject(new Error('İptal edildi'));
+                return;
+            }
+            const msg = Soup.Message.new('POST', url);
+            const bodyBytes = new GLib.Bytes(new TextEncoder().encode(JSON.stringify(payload ?? {})));
+            msg.set_request_body_from_bytes('application/json', bodyBytes);
+            this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancellable, (_sess, res) => {
+                try {
+                    const bytes = this._session.send_and_read_finish(res);
+                    const status = msg.get_status();
+                    if (status === 429) {
+                        const retryRaw = msg.get_response_headers()?.get_one('Retry-After');
+                        const retrySec = Math.max(3, Math.min(60, parseInt(retryRaw || '12', 10) || 12));
+                        this._hostCooldowns.set(host, Date.now() + retrySec * 1000);
+                        reject(new Error(`HTTP 429 (${retrySec}s)`));
+                        return;
+                    }
+                    if (status >= 500) {
+                        this._hostCooldowns.set(host, Date.now() + 6000);
+                        reject(new Error(`HTTP ${status}`));
+                        return;
+                    }
+                    if (status < 200 || status >= 300) {
+                        reject(new Error(`HTTP ${status}`));
+                        return;
+                    }
+                    const raw = bytes.get_data();
+                    if (!raw || raw.length === 0) {
+                        reject(new Error('Kaynak boş yanıt döndürdü'));
+                        return;
+                    }
+                    const text = decoder.decode(raw).trim();
+                    if (text.startsWith('<')) {
+                        reject(new Error('Kaynak JSON yerine HTML döndürdü'));
+                        return;
+                    }
+                    resolve(JSON.parse(text));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
     }
 
     async _wallhavenJson(url, cancellable) {
@@ -1054,7 +1117,7 @@ export class GalleryEngine {
         ]);
     }
 
-    // All 17 wallpaper providers with 3-min RAM TTL search cache
+    // All 87 wallpaper providers with 3-min RAM TTL search cache
     async search(provider, config, page, apiKey, cancellable) {
         const useCache = config.gallery_order !== 'random' && provider !== 'Yerel';
         const cacheKey = useCache ? this._searchCacheKey(provider, config, page, Boolean(apiKey)) : null;
@@ -1072,7 +1135,9 @@ export class GalleryEngine {
         case 'Picsum': batch = await this._searchPicsum(config, page, cancellable); break;
         case 'iNaturalist': batch = await this._searchInaturalist(config, page, cancellable); break;
         case 'NASA': batch = await this._searchNasa(config, page, cancellable); break;
-        case 'Bing': batch = await this._searchBing(config, page, cancellable); break;
+        case 'Bing': batch = await this._searchBing(config, page, cancellable, 'en-US', 'Bing'); break;
+        case 'BingJP': batch = await this._searchBing(config, page, cancellable, 'ja-JP', 'BingJP'); break;
+        case 'BingDE': batch = await this._searchBing(config, page, cancellable, 'de-DE', 'BingDE'); break;
         case 'Commons': batch = await this._searchCommons(config, page, cancellable); break;
         case 'Civitai': batch = await this._searchCivitai(config, page, cancellable); break;
         case 'Konachan': batch = await this._searchKonachan(config, page, cancellable); break;
@@ -1084,7 +1149,12 @@ export class GalleryEngine {
         case 'Cleveland': batch = await this._searchCleveland(config, page, cancellable); break;
         case 'The Met': batch = await this._searchMet(config, page, cancellable); break;
         case 'Yerel': batch = await this._searchLocal(config, page, cancellable); break;
-        default: throw new Error(`Bilinmeyen kaynak: ${provider}`);
+        default: {
+            const src = SOURCE_BY_ID.get(provider);
+            if (!src) throw new Error(`Bilinmeyen kaynak: ${provider}`);
+            batch = await searchExtraSource(this, src, config, page, cancellable);
+            break;
+        }
         }
 
         if (cacheKey && batch) {
@@ -1493,9 +1563,9 @@ export class GalleryEngine {
         return {items, rejected: parsed.length - items.length, hasMore};
     }
 
-    async _searchBing(config, page, cancellable) {
+    async _searchBing(config, page, cancellable, mkt = 'en-US', providerId = 'Bing') {
         if (page > 2 || !config.policy.safe) return {items: [], rejected: 0, hasMore: false};
-        const u = `https://www.bing.com/HPImageArchive.aspx?format=js&idx=${(page - 1) * 4}&n=4&mkt=en-US&uhd=1`;
+        const u = `https://www.bing.com/HPImageArchive.aspx?format=js&idx=${(page - 1) * 4}&n=4&mkt=${encodeURIComponent(mkt)}&uhd=1`;
         const data = await this.fetchJson(u, cancellable);
         const list = Array.isArray(data?.images) ? data.images : [];
         const needle = config.query.trim().toLowerCase();
@@ -1504,7 +1574,7 @@ export class GalleryEngine {
             if (v.wp !== true) continue;
             const base = String(v.urlbase ?? '');
             if (!base.startsWith('/th?id=OHR.')) continue;
-            const w = blankItem('Bing', `bing:${String(v.hsh ?? '')}`);
+            const w = blankItem(providerId, `bing:${mkt}:${String(v.hsh ?? '')}`);
             w.title = String(v.title ?? 'Bing Daily');
             w.thumbnail = `https://www.bing.com${base}_320x180.jpg`;
             w.preview_url = `https://www.bing.com${base}_1280x720.jpg`;
