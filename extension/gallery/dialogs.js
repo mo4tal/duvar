@@ -424,7 +424,9 @@ export function openSourcesDialog(parent, state) {
     oauthExp.add_row(oauthActionsRow);
 
     let oauthCancel = null;
+    let dialogClosed = false;
     const updateOAuthUi = () => {
+        if (dialogClosed) return;
         oauthExp.subtitle = state.redditAuth
             ? t('sources.reddit_oauth_connected', {user: state.redditAuth.username || 'reddit'})
             : t('sources.reddit_oauth_disconnected');
@@ -444,7 +446,7 @@ export function openSourcesDialog(parent, state) {
             ? connectRedditAppOnly(state.engine._session, cid, sec, oauthCancel)
             : startRedditOAuthFlow(state.engine._session, cid, '', oauthCancel);
         flow.then(res => {
-            oauthLoginBtn.sensitive = true;
+            if (!dialogClosed) oauthLoginBtn.sensitive = true;
             state.redditAuth = res.auth;
             state.engine?.setRedditAuth(res.auth, res.accessToken, res.expiresAt);
             state.engine?.clearSearchCache();
@@ -452,8 +454,8 @@ export function openSourcesDialog(parent, state) {
             state.toast(t('sources.reddit_oauth_connected', {user: res.auth.username || 'reddit'}));
             state.onConfigChanged(true);
         }).catch(err => {
-            oauthLoginBtn.sensitive = true;
-            if (!oauthCancel || oauthCancel.is_cancelled()) return;
+            if (!dialogClosed) oauthLoginBtn.sensitive = true;
+            if (dialogClosed || !oauthCancel || oauthCancel.is_cancelled()) return;
             state.toast(String(err?.message || err));
         });
     });
@@ -462,14 +464,17 @@ export function openSourcesDialog(parent, state) {
             state.redditAuth = null;
             state.engine?.setRedditAuth(null);
             state.engine?.clearSearchCache();
-            clientIdRow.text = '';
-            clientSecretRow.text = '';
-            updateOAuthUi();
+            if (!dialogClosed) {
+                clientIdRow.text = '';
+                clientSecretRow.text = '';
+                updateOAuthUi();
+            }
             state.toast(t('common.done'));
             state.onConfigChanged(true);
         }).catch(() => {});
     });
     dialog.connect('closed', () => {
+        dialogClosed = true;
         if (oauthCancel) {
             oauthCancel.cancel();
             oauthCancel = null;
@@ -633,12 +638,16 @@ export function openSourcesDialog(parent, state) {
         [t('sources.wh_cat_anime'), 'applications-graphics-symbolic'],
         [t('sources.wh_cat_people'), 'avatar-default-symbolic'],
     ];
+    let syncingWhCats = false;
     catDefs.forEach(([label, iconName], idx) => {
         const row = new Adw.SwitchRow({title: label, active: Boolean(config.categories[idx])});
         row.add_prefix(new Gtk.Image({icon_name: iconName}));
         row.connect('notify::active', () => {
+            if (syncingWhCats) return;
             if (!row.active && config.categories.filter((v, i) => i !== idx && v).length === 0) {
+                syncingWhCats = true;
                 row.active = true;
+                syncingWhCats = false;
                 return;
             }
             config.categories[idx] = row.active;
@@ -684,11 +693,12 @@ export function openSourcesDialog(parent, state) {
 
     const keyRow = new Adw.PasswordEntryRow({
         title: t('sources.wh_key_title'),
+        text: state.wallhavenKey || '',
         show_apply_button: true,
     });
     keyRow.add_prefix(new Gtk.Image({icon_name: 'dialog-password-symbolic'}));
     loadWallhavenKey().then(k => {
-        if (k) keyRow.text = k;
+        if (!dialogClosed && k && !keyRow.text) keyRow.text = k;
     }).catch(() => {});
     keyRow.connect('apply', () => {
         const val = keyRow.text.trim();

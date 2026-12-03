@@ -245,6 +245,8 @@ export function populateGallery(window, settings, extPath) {
     let displayedIds = [];
     const displayedIdSet = new Set();
     const pendingBatchItems = [];
+    const boundListItems = new Set(); // active bound Gtk.ListItem widgets for live in-place visual sync
+    const uiStateListeners = new Set(); // live subscribers (e.g. open Lightbox) for fav/download/trash changes
     const deferredThumbBinds = new Map(); // listItem -> {item, refs}
     const paintQueue = []; // {refs, itemId, tex}
     let wallhavenKeyNotice = false;
@@ -268,8 +270,86 @@ export function populateGallery(window, settings, extPath) {
     const activeDownloads = new Map(); // id -> Gio.Cancellable
     let lastInternalDownloadMs = 0;
     let suppressSearchChanged = false;
+    let suppressFavToggle = false;
     let searchGen = 0;
     let activeLightboxDialog = null;
+    let activeLightboxToast = null;
+
+    const notifyUiState = event => {
+        if (destroyed) return;
+        for (const cb of [...uiStateListeners]) {
+            try { cb(event); } catch {}
+        }
+    };
+
+    const isItemOwned = item => {
+        if (!item || item.local) return false;
+        if (downloadedById.has(item.id)) return true;
+        const ownedPath = typeof item._ownedLocal === 'string' ? item._ownedLocal : item._ownedLocal?.path;
+        if (ownedPath) {
+            if (GLib.file_test(ownedPath, GLib.FileTest.IS_REGULAR))
+                return true;
+            item._ownedLocal = null;
+        }
+        return false;
+    };
+
+    const syncCardFavorite = (refs, item) => {
+        if (!refs || !item) return;
+        const isFav = state.isFavorite(item.id);
+        refs.syncingFav = true;
+        try {
+            if (refs.fav.active !== isFav) refs.fav.active = isFav;
+            refs.fav.icon_name = isFav ? 'starred-symbolic' : 'non-starred-symbolic';
+            if (isFav) refs.fav.add_css_class('duvar-fav-active');
+            else refs.fav.remove_css_class('duvar-fav-active');
+        } finally {
+            refs.syncingFav = false;
+        }
+    };
+
+    const syncCardOwned = (refs, item) => {
+        if (!refs || !item) return;
+        refs.ownedBadge.visible = isItemOwned(item);
+    };
+
+    const syncCardSubtitle = (refs, item) => {
+        if (!refs || !item) return;
+        const dims = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : '';
+        refs.subLbl.label = dims ? `${item.provider} · ${dims}` : item.provider;
+    };
+
+    const syncBoundCards = ({favorites = false, owned = false, dims = false, itemId = null} = {}) => {
+        if (destroyed) return;
+        for (const listItem of boundListItems) {
+            const refs = listItem._refs;
+            const item = refs?.item;
+            if (!item) continue;
+            if (itemId && item.id !== itemId) continue;
+            if (favorites) syncCardFavorite(refs, item);
+            if (owned) syncCardOwned(refs, item);
+            if (dims) syncCardSubtitle(refs, item);
+        }
+    };
+
+    const clearOwnedRef = (itemId, trashedPath = null) => {
+        const shouldClear = it => {
+            if (!it || !it._ownedLocal) return false;
+            if (itemId && it.id === itemId) return true;
+            const p = typeof it._ownedLocal === 'string' ? it._ownedLocal : it._ownedLocal?.path;
+            return Boolean(trashedPath && p === trashedPath);
+        };
+        for (const it of rawItems) {
+            if (shouldClear(it)) it._ownedLocal = null;
+        }
+        for (const it of config.favorites) {
+            if (shouldClear(it)) it._ownedLocal = null;
+        }
+        for (const listItem of boundListItems) {
+            const it = listItem._refs?.item;
+            if (shouldClear(it)) it._ownedLocal = null;
+        }
+    };
 
     const state = {
         t,
@@ -280,8 +360,19 @@ export function populateGallery(window, settings, extPath) {
         wallhavenKey: '',
         redditAuth: null,
         toast: msg => {
-            if (!destroyed) window.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
+            if (destroyed) return;
+            if (activeLightboxToast) {
+                activeLightboxToast(String(msg));
+                return;
+            }
+            window.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
         },
+        subscribeUiState: cb => {
+            if (typeof cb !== 'function') return () => {};
+            uiStateListeners.add(cb);
+            return () => uiStateListeners.delete(cb);
+        },
+        isDownloading: id => activeDownloads.has(id),
         isFavorite: id => config.favorites.some(f => f.id === id),
         findDownloaded: id => {
             const hit = downloadedById.get(id);
@@ -306,13 +397,19 @@ export function populateGallery(window, settings, extPath) {
             }
             scheduleSave();
             if (showingFavorites) renderExploreGrid(false);
+            syncBoundCards({favorites: true});
+            notifyUiState({type: 'favorite', itemId: item.id, added});
             return added;
         },
-        removeDownloadRecord(itemId) {
+        removeDownloadRecord(itemId, trashedPath = null) {
+            const existing = downloadedById.get(itemId);
+            clearOwnedRef(itemId, trashedPath || existing?.path || null);
             downloads = downloads.filter(d => d.item?.id !== itemId);
             rebuildDownloadIndex();
             saveDownloads(downloads);
             renderDownloads();
+            syncBoundCards({owned: true});
+            notifyUiState({type: 'download-removed', itemId});
         },
         restoreDownloadRecord(rec) {
             if (!downloads.some(d => d.item?.id === rec.item?.id)) {
@@ -321,6 +418,21 @@ export function populateGallery(window, settings, extPath) {
                 saveDownloads(downloads);
                 renderDownloads();
             }
+            syncBoundCards({owned: true});
+            notifyUiState({type: 'download-restored', itemId: rec?.item?.id});
+        },
+        notifyFileTrashed(itemId, trashedPath = null) {
+            clearOwnedRef(itemId, trashedPath);
+            rebuildDownloadIndex();
+            renderDownloads();
+            syncBoundCards({owned: true});
+            notifyUiState({type: 'file-trashed', itemId});
+        },
+        notifyFileRestored(itemId = null) {
+            rebuildDownloadIndex();
+            renderDownloads();
+            syncBoundCards({owned: true});
+            notifyUiState({type: 'file-restored', itemId});
         },
         enqueueDownload(item, applyTarget) {
             if (activeDownloads.has(item.id)) return;
@@ -339,6 +451,7 @@ export function populateGallery(window, settings, extPath) {
 
             const cancel = new Gio.Cancellable();
             activeDownloads.set(item.id, cancel);
+            notifyUiState({type: 'download-start', itemId: item.id});
             const destDir = config.download_directory || defaultDownloadDir();
             engine.downloadWallpaper(item, destDir, cancel).then(res => {
                 lastInternalDownloadMs = Date.now();
@@ -352,6 +465,10 @@ export function populateGallery(window, settings, extPath) {
                     width: res.width || item.width,
                     height: res.height || item.height,
                 };
+                if (res.width > 0 && res.height > 0 && (!item.width || !item.height)) {
+                    item.width = res.width;
+                    item.height = res.height;
+                }
                 memory.recordEngagement(enriched, applyTarget ? (SeenFlag.DOWNLOADED | SeenFlag.APPLIED) : SeenFlag.DOWNLOADED, applyTarget ? 8 : 4);
                 downloads = downloads.filter(d => d.item?.id !== item.id);
                 downloads.unshift({
@@ -366,6 +483,8 @@ export function populateGallery(window, settings, extPath) {
                 saveDownloads(downloads);
                 renderDownloads();
                 renderQueue();
+                syncBoundCards({owned: true, dims: true, itemId: item.id});
+                notifyUiState({type: 'download-done', itemId: item.id});
                 if (applyTarget) {
                     applyWallpaper(res.uri, applyTarget);
                     state.refreshUndoState();
@@ -380,6 +499,7 @@ export function populateGallery(window, settings, extPath) {
                 if (destroyed) return;
                 saveQueue(queue);
                 renderQueue();
+                notifyUiState({type: 'download-end', itemId: item.id});
                 if (!cancel.is_cancelled())
                     state.toast(`${t('common.failed')}: ${job.error}`);
             });
@@ -403,8 +523,13 @@ export function populateGallery(window, settings, extPath) {
             searchEntry.text = tag;
             suppressSearchChanged = false;
             config.query = tag;
+            scheduleSave();
             showingFavorites = false;
-            favToggle.active = false;
+            exploreDirtyWhileFav = false;
+            suppressFavToggle = true;
+            if (favToggle.active) favToggle.active = false;
+            suppressFavToggle = false;
+            syncCompatAndSummaries();
             window.set_visible_page(explorePage);
             startFreshSearch();
         },
@@ -636,6 +761,7 @@ export function populateGallery(window, settings, extPath) {
 
         const fav = new Gtk.ToggleButton({
             icon_name: 'non-starred-symbolic',
+            tooltip_text: t('explore.favorites_tooltip'),
             halign: Gtk.Align.END,
             valign: Gtk.Align.START,
             margin_top: 6,
@@ -680,10 +806,8 @@ export function populateGallery(window, settings, extPath) {
         fav.connect('toggled', () => {
             const refs = listItem._refs;
             if (refs.syncingFav || !refs.item) return;
-            const added = state.toggleFavorite(refs.item);
-            fav.icon_name = added ? 'starred-symbolic' : 'non-starred-symbolic';
-            if (added) fav.add_css_class('duvar-fav-active');
-            else fav.remove_css_class('duvar-fav-active');
+            // toggleFavorite synchronously syncs all bound cards (safe even when showingFavorites splices/recycles this listItem)
+            state.toggleFavorite(refs.item);
         });
         const applyTarget = target => {
             const item = listItem._refs.item;
@@ -868,14 +992,17 @@ export function populateGallery(window, settings, extPath) {
         const rowObj = listItem.get_item();
         const item = rowObj?.item;
         refs.item = item;
-        if (!item) return;
+        if (!item) {
+            boundListItems.delete(listItem);
+            return;
+        }
+        boundListItems.add(listItem);
         if (!showingFavorites)
             memory.recordSeen(item);
 
         refs.titleLbl.label = item.title || item.provider || 'Duvar';
-        const dims = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : '';
-        refs.subLbl.label = dims ? `${item.provider} · ${dims}` : item.provider;
-        refs.ownedBadge.visible = Boolean(!item.local && (item._ownedLocal || downloadedById.has(item.id)));
+        syncCardSubtitle(refs, item);
+        syncCardOwned(refs, item);
 
         // Clean non-redundant rating badge with semantic colors
         refs.badge.remove_css_class('duvar-badge-sketchy');
@@ -888,13 +1015,7 @@ export function populateGallery(window, settings, extPath) {
             else if (item.rating === Rating.ADULT) refs.badge.add_css_class('duvar-badge-adult');
         }
 
-        const isFav = state.isFavorite(item.id);
-        refs.syncingFav = true;
-        refs.fav.active = isFav;
-        refs.fav.icon_name = isFav ? 'starred-symbolic' : 'non-starred-symbolic';
-        if (isFav) refs.fav.add_css_class('duvar-fav-active');
-        else refs.fav.remove_css_class('duvar-fav-active');
-        refs.syncingFav = false;
+        syncCardFavorite(refs, item);
 
         refs.pic.add_css_class('duvar-card-img');
         refs.failedIcon.visible = false;
@@ -918,6 +1039,7 @@ export function populateGallery(window, settings, extPath) {
 
     factorySignals.push(factory.connect('unbind', (_f, listItem) => {
         if (destroyed) return;
+        boundListItems.delete(listItem);
         deferredThumbBinds.delete(listItem);
         const refs = listItem._refs;
         if (refs?.cancel) {
@@ -979,10 +1101,21 @@ export function populateGallery(window, settings, extPath) {
                     };
                 },
                 onDeadItem: itemId => schedulePruneDeadCard(itemId),
+                onLoaded: (it, w, h) => {
+                    if (w > 0 && h > 0 && (!it.width || !it.height)) {
+                        it.width = w;
+                        it.height = h;
+                        syncBoundCards({dims: true, itemId: it.id});
+                    }
+                },
+                onToastOverlay: fn => { activeLightboxToast = fn; },
             });
             activeLightboxDialog = dlg;
             dlg?.connect('closed', () => {
-                if (activeLightboxDialog === dlg) activeLightboxDialog = null;
+                if (activeLightboxDialog === dlg) {
+                    activeLightboxDialog = null;
+                    activeLightboxToast = null;
+                }
             });
         }
     });
@@ -1461,8 +1594,12 @@ export function populateGallery(window, settings, extPath) {
         }
         config.query = searchEntry.text.trim();
         scheduleSave();
-        if (showingFavorites) renderExploreGrid(true);
-        else startFreshSearch();
+        if (showingFavorites) {
+            exploreDirtyWhileFav = true;
+            renderExploreGrid(true);
+        } else {
+            startFreshSearch();
+        }
     };
     searchEntry.connect('search-changed', () => {
         if (suppressSearchChanged) return;
@@ -1486,14 +1623,17 @@ export function populateGallery(window, settings, extPath) {
         syncCompatAndSummaries();
         // Always re-query active providers so server-side sorting (relevance, date_added,
         // favorites/resolution, ratios=landscape, random) fetches genuinely sorted pages.
-        if (!showingFavorites)
+        if (!showingFavorites) {
             startFreshSearch();
-        else
+        } else {
+            exploreDirtyWhileFav = true;
             renderExploreGrid(true);
+        }
     });
     categoriesBtn.connect('clicked', () => openTopicsDialog(window, state));
     sourcesBtn.connect('clicked', () => openSourcesDialog(window, state));
     favToggle.connect('toggled', () => {
+        if (suppressFavToggle) return;
         showingFavorites = favToggle.active;
         syncCompatAndSummaries();
         if (!showingFavorites && (exploreDirtyWhileFav || (rawItems.length === 0 && enabledSources(config).length > 0))) {
@@ -1640,7 +1780,18 @@ export function populateGallery(window, settings, extPath) {
                 subtitle: GLib.markup_escape_text([rec.item.provider, dims, formatBytes(rec.bytes || 0)].filter(Boolean).join(' · '), -1),
                 activatable: true,
             });
-            row.connect('activated', () => openLightbox(window, state, dlItems, idx));
+            row.connect('activated', () => {
+                const dlg = openLightbox(window, state, dlItems, idx, {
+                    onToastOverlay: fn => { activeLightboxToast = fn; },
+                });
+                activeLightboxDialog = dlg;
+                dlg?.connect('closed', () => {
+                    if (activeLightboxDialog === dlg) {
+                        activeLightboxDialog = null;
+                        activeLightboxToast = null;
+                    }
+                });
+            });
 
             // Crisp 64x40 async thumbnail preview
             const thumbPic = new Gtk.Picture({
@@ -1704,8 +1855,8 @@ export function populateGallery(window, settings, extPath) {
                     const token = trashFile(rec.path);
                     engine.localInventory.removePath(rec.path);
                     engine.invalidateLocalIndex();
-                    if (!rec.manualDrop) state.removeDownloadRecord(rec.item.id);
-                    else renderDownloads();
+                    if (!rec.manualDrop) state.removeDownloadRecord(rec.item.id, rec.path);
+                    else state.notifyFileTrashed(rec.item.id, rec.path);
                     const undoT = new Adw.Toast({
                         title: t('lightbox.toast_trashed'),
                         button_label: t('common.undo'),
@@ -1784,6 +1935,8 @@ export function populateGallery(window, settings, extPath) {
         downloads = loadDownloads();
         rebuildDownloadIndex();
         renderDownloads();
+        syncBoundCards({owned: true});
+        syncDirectoryWatchers();
     });
     qRetryBtn.connect('clicked', () => {
         const failedJobs = queue.filter(j => j.status === 'failed' && j.item);
@@ -1819,6 +1972,7 @@ export function populateGallery(window, settings, extPath) {
     compatGroup.add(compatRowsBox);
     filtersPage.add(compatGroup);
 
+    let syncingFilters = false;
     const permGroup = new Adw.PreferencesGroup({
         title: t('filters.permissions_title'),
         description: t('filters.permissions_desc'),
@@ -1831,6 +1985,7 @@ export function populateGallery(window, settings, extPath) {
         });
         row.add_prefix(new Gtk.Image({icon_name: iconName}));
         row.connect('notify::active', () => {
+            if (syncingFilters) return;
             config.policy[field] = row.active;
             state.onConfigChanged(true);
             renderDownloads();
@@ -1872,6 +2027,7 @@ export function populateGallery(window, settings, extPath) {
     });
     resRow.add_prefix(new Gtk.Image({icon_name: 'preferences-desktop-display-symbolic'}));
     resRow.connect('notify::selected', () => {
+        if (syncingFilters) return;
         const p = resPresets[resRow.selected];
         if (!p) return;
         config.policy.minimum_width = p[0];
@@ -1893,6 +2049,7 @@ export function populateGallery(window, settings, extPath) {
     });
     orientRow.add_prefix(new Gtk.Image({icon_name: 'orientation-landscape-symbolic'}));
     orientRow.connect('notify::selected', () => {
+        if (syncingFilters) return;
         const p = orientPresets[orientRow.selected];
         if (!p) return;
         config.policy.orientation = p[0];
@@ -1911,6 +2068,7 @@ export function populateGallery(window, settings, extPath) {
             active: config.policy.formats.includes(fmt),
         });
         tb.connect('toggled', () => {
+            if (syncingFilters) return;
             const set = new Set(config.policy.formats);
             if (tb.active) set.add(fmt);
             else set.delete(fmt);
@@ -1930,6 +2088,7 @@ export function populateGallery(window, settings, extPath) {
     });
     missingDimsRow.add_prefix(new Gtk.Image({icon_name: 'view-dual-symbolic'}));
     missingDimsRow.connect('notify::active', () => {
+        if (syncingFilters) return;
         config.policy.allow_missing_dimensions = missingDimsRow.active;
         state.onConfigChanged(true);
     });
@@ -1956,12 +2115,14 @@ export function populateGallery(window, settings, extPath) {
     };
     const incEntry = new Adw.EntryRow({title: t('filters.include_tags_label'), text: config.policy.include_tags || ''});
     incEntry.connect('changed', () => {
+        if (syncingFilters) return;
         config.policy.include_tags = incEntry.text;
         config.policy.include_enabled = incEntry.text.trim().length > 0;
         scheduleTagSearch();
     });
     const excEntry = new Adw.EntryRow({title: t('filters.exclude_tags_label'), text: config.policy.exclude_tags || ''});
     excEntry.connect('changed', () => {
+        if (syncingFilters) return;
         config.policy.exclude_tags = excEntry.text;
         config.policy.exclude_enabled = excEntry.text.trim().length > 0;
         scheduleTagSearch();
@@ -1971,17 +2132,26 @@ export function populateGallery(window, settings, extPath) {
         start_icon_name: 'edit-undo-symbolic',
     });
     resetSafeBtn.connect('activated', () => {
+        if (tagFilterTimer) {
+            GLib.Source.remove(tagFilterTimer);
+            tagFilterTimer = 0;
+        }
         config.policy = defaultPolicy();
-        sfwRow.active = true;
-        sketchyRow.active = false;
-        explicitRow.active = false;
-        unknownRow.active = false;
-        resRow.selected = 0;
-        orientRow.selected = 0;
-        missingDimsRow.active = false;
-        incEntry.text = '';
-        excEntry.text = '';
-        for (const [, tb] of fmtToggles) tb.active = false;
+        syncingFilters = true;
+        try {
+            sfwRow.active = true;
+            sketchyRow.active = false;
+            explicitRow.active = false;
+            unknownRow.active = false;
+            resRow.selected = 0;
+            orientRow.selected = 0;
+            missingDimsRow.active = false;
+            incEntry.text = '';
+            excEntry.text = '';
+            for (const [, tb] of fmtToggles) tb.active = false;
+        } finally {
+            syncingFilters = false;
+        }
         state.onConfigChanged(true);
         renderDownloads();
     });
@@ -2278,10 +2448,12 @@ export function populateGallery(window, settings, extPath) {
     aboutGroup.add(aboutRow);
     settingsPage.add(aboutGroup);
 
-    // Refresh cache stats lazily when Settings page becomes visible
+    // Refresh cache stats & undo availability lazily when Settings page becomes visible
     window.connect('notify::visible-page', () => {
-        if (window.get_visible_page() === settingsPage)
+        if (window.get_visible_page() === settingsPage) {
             refreshCacheStatsAsync();
+            state.refreshUndoState();
+        }
     });
 
     // =========================================================================
@@ -2377,6 +2549,8 @@ export function populateGallery(window, settings, extPath) {
         pendingDeadPruneIds.clear();
         if (paintIdleId) { GLib.Source.remove(paintIdleId); paintIdleId = 0; }
         paintQueue.length = 0;
+        boundListItems.clear();
+        uiStateListeners.clear();
         deferredThumbBinds.clear();
         if (searchCancel) { searchCancel.cancel(); searchCancel = null; }
         if (prefetchCancel) { prefetchCancel.cancel(); prefetchCancel = null; }
@@ -2393,6 +2567,7 @@ export function populateGallery(window, settings, extPath) {
             try { activeLightboxDialog.close(); } catch {}
             activeLightboxDialog = null;
         }
+        activeLightboxToast = null;
         activeLightboxSync = null;
         gridView.set_model(null);
         gridView.set_factory(null);
@@ -2416,6 +2591,8 @@ export function populateGallery(window, settings, extPath) {
             renderDownloads();
             if (!showingFavorites && exploreStore.get_n_items() > 0 && !isUserScrolling)
                 renderExploreGrid(false);
+            syncBoundCards({owned: true});
+            notifyUiState({type: 'inventory'});
         }).catch(() => {});
         engine.watchDirectories(dirs, () => {
             if (destroyed) return;
@@ -2435,6 +2612,8 @@ export function populateGallery(window, settings, extPath) {
                 } else if (!showingFavorites && exploreStore.get_n_items() > 0 && !isUserScrolling) {
                     renderExploreGrid(false);
                 }
+                syncBoundCards({owned: true});
+                notifyUiState({type: 'inventory'});
             }).catch(() => {});
         });
     };

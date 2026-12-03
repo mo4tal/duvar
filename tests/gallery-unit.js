@@ -32,7 +32,7 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.14.0', `Expected APP_VERSION 0.14.0, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.14.1', `Expected APP_VERSION 0.14.1, got ${APP_VERSION}`);
 assert(CURRENT_SCHEMA_VERSION === 3, `Expected CURRENT_SCHEMA_VERSION 3, got ${CURRENT_SCHEMA_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction

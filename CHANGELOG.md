@@ -2,6 +2,24 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.14.1] — 2026-12-03
+
+### Fixed
+- **Live Favorite Visual Sync Between Lightbox & Explore Cards (`ui.js`, `lightbox.js`):**
+  - Tracked active bound `Gtk.ListItem` cards and added in-place favorite synchronization (`syncBoundCards`) so toggling favorites inside the Pro Lightbox (including across `←`/`→` slides) immediately updates the star toggle, icon (`starred-symbolic` / `non-starred-symbolic`), and gold `.duvar-fav-active` highlight on Explore cards without splicing or losing scroll position.
+  - Fixed a card-recycling bug in **Favorites** view where unfavoriting card `N` caused `exploreStore.splice()` to recycle that widget onto the next favorite card `N+1` and then overwrite its star icon with `non-starred-symbolic`.
+  - Wrapped `syncFavoriteBtn()` inside `favSyncing` re-entrancy protection and added the missing favorite tooltip to Explore cards.
+- **Live Download / "On Disk" Badge & Lightbox Action Sync (`ui.js`, `lightbox.js`):**
+  - Added a live UI state subscription (`state.subscribeUiState`) so finishing a download, trashing, or restoring a wallpaper immediately updates the Explore card's **"On disk"** (`ownedBadge`) badge and live-toggles the open Lightbox's Download / Trash / Open Folder buttons.
+  - Fixed `resolveLocalRecord()` in `lightbox.js` passing the `item._ownedLocal` object (instead of `item._ownedLocal.path`) to `GLib.file_test()` and restoring a raw string on trash Undo; also enabled Trash support for manual-drop files opened from the Downloads tab.
+  - Updated Lightbox right-click context menu to check `resolveLocalRecord()` + active download state and show the downloading toast consistently, prevented duplicate download toast spam while in-flight, and routed async download/apply toasts to the active Lightbox overlay when open.
+  - Updated Explore card resolution subtitles in place once Lightbox decodes originals whose source omitted dimensions (`onLoaded`), tracked Downloads-tab Lightbox dialogs for clean window teardown, and refreshed local inventory + ownership badges on Downloads refresh.
+- **Explore Favorites Mode, Filters Reset & Dialog State Hygiene (`ui.js`, `dialogs.js`):**
+  - Fixed changing search query or sort order while in **Favorites** mode not marking Explore dirty (`exploreDirtyWhileFav = true`), which previously left stale Explore results upon exiting Favorites.
+  - Guarded `searchByTag()` against firing a redundant intermediate render/search when leaving Favorites mode, and guarded Filters' **Reset to safe defaults** (`resetSafeBtn`) with `syncingFilters` + timer cancellation to prevent a 10× cascading reload storm.
+  - Refreshed the Settings **Undo** button sensitivity when switching to the Settings tab (so wallpapers applied from the Colors tab are reflected immediately).
+  - Hardened `openSourcesDialog()` with a `syncingWhCats` rollback guard and `dialogClosed` guards for async keyring/OAuth callbacks.
+
 ## [0.14.0] — 2026-12-03
 
 ### Added

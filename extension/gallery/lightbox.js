@@ -231,8 +231,9 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
     dialog.set_child(toasts);
 
     const toast = msg => {
-        if (!closed) toasts.add_toast(new Adw.Toast({title: msg, timeout: 3}));
+        if (!closed) toasts.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
     };
+    options.onToastOverlay?.(toast);
 
     const currentItem = () => items[index];
 
@@ -380,8 +381,13 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         addItem(t('common.apply_light'), 'weather-clear-symbolic', () => applyCurrent('light'));
         addItem(t('common.apply_dark'), 'weather-clear-night-symbolic', () => applyCurrent('dark'));
         addItem(t('common.apply'), 'preferences-desktop-wallpaper-symbolic', () => applyCurrent('both'));
-        if (!currentItem().local && !state.findDownloaded(currentItem().id))
-            addItem(t('common.download'), 'folder-download-symbolic', () => state.enqueueDownload(currentItem(), null));
+        const cur = currentItem();
+        if (cur && !cur.local && !resolveLocalRecord(cur) && !state.isDownloading?.(cur.id)) {
+            addItem(t('common.download'), 'folder-download-symbolic', () => {
+                state.enqueueDownload(cur, null);
+                toast(t('common.downloading'));
+            });
+        }
         pop.set_child(menuBox);
         pop.connect('closed', () => pop.unparent());
         pop.popup();
@@ -473,21 +479,60 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         if (split.show_sidebar) maybeLoadLazyTags();
     });
 
+    let favSyncing = false;
+
     const syncFavoriteBtn = item => {
-        const isFav = state.isFavorite(item.id);
-        favBtn.active = isFav;
-        favBtn.icon_name = isFav ? 'starred-symbolic' : 'non-starred-symbolic';
-        if (isFav) favBtn.add_css_class('duvar-fav-active');
-        else favBtn.remove_css_class('duvar-fav-active');
+        const isFav = Boolean(item && state.isFavorite(item.id));
+        favSyncing = true;
+        try {
+            if (favBtn.active !== isFav) favBtn.active = isFav;
+            favBtn.icon_name = isFav ? 'starred-symbolic' : 'non-starred-symbolic';
+            if (isFav) favBtn.add_css_class('duvar-fav-active');
+            else favBtn.remove_css_class('duvar-fav-active');
+        } finally {
+            favSyncing = false;
+        }
     };
 
     const resolveLocalRecord = item => {
         if (!item) return null;
         const dl = state.findDownloaded(item.id);
         if (dl) return dl;
-        if (item._ownedLocal && GLib.file_test(item._ownedLocal, GLib.FileTest.IS_REGULAR))
-            return {path: item._ownedLocal, item, synthetic: true};
+        const ownedPath = typeof item._ownedLocal === 'string' ? item._ownedLocal : item._ownedLocal?.path;
+        if (ownedPath && GLib.file_test(ownedPath, GLib.FileTest.IS_REGULAR))
+            return {path: ownedPath, item, synthetic: true, ownedLocal: item._ownedLocal};
+        if (item.local && item.id?.startsWith('dl_local:') && item.image?.startsWith('file://')) {
+            try {
+                const p = Gio.File.new_for_uri(item.image).get_path();
+                if (p && GLib.file_test(p, GLib.FileTest.IS_REGULAR))
+                    return {path: p, item, synthetic: true, manualDrop: true};
+            } catch {}
+        }
         return null;
+    };
+
+    const syncLocalButtons = () => {
+        const item = currentItem();
+        if (!item) {
+            lightBtn.sensitive = false;
+            darkBtn.sensitive = false;
+            favBtn.sensitive = false;
+            dlBtn.visible = false;
+            trashBtn.visible = false;
+            openFolderBtn.visible = false;
+            sourceBtn.visible = false;
+            return;
+        }
+        lightBtn.sensitive = true;
+        darkBtn.sensitive = true;
+        favBtn.sensitive = true;
+        const dl = resolveLocalRecord(item);
+        const downloading = Boolean(state.isDownloading?.(item.id));
+        dlBtn.visible = !item.local && !dl;
+        dlBtn.sensitive = !downloading;
+        trashBtn.visible = Boolean(dl);
+        openFolderBtn.visible = Boolean(dl) || Boolean(item.local);
+        sourceBtn.visible = Boolean(item.landing && item.landing.startsWith('https://'));
     };
 
     const applyCurrent = target => {
@@ -502,6 +547,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                 : target === 'dark' ? 'lightbox.toast_dark_set' : 'lightbox.toast_both_set';
             toast(t(key));
         } else {
+            if (state.isDownloading?.(item.id)) return;
             state.enqueueDownload(item, target);
             toast(t('common.downloading'));
         }
@@ -510,7 +556,6 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
     lightBtn.connect('clicked', () => applyCurrent('light'));
     darkBtn.connect('clicked', () => applyCurrent('dark'));
 
-    let favSyncing = false;
     favBtn.connect('toggled', () => {
         if (favSyncing) return;
         const item = currentItem();
@@ -522,7 +567,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
 
     dlBtn.connect('clicked', () => {
         const item = currentItem();
-        if (!item) return;
+        if (!item || state.isDownloading?.(item.id)) return;
         state.enqueueDownload(item, null);
         toast(t('common.downloading'));
     });
@@ -532,13 +577,16 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         if (!item) return;
         const dl = resolveLocalRecord(item);
         if (!dl) return;
+        const prevOwned = item._ownedLocal;
         try {
             const token = trashFile(dl.path);
             engine.localInventory?.removePath?.(dl.path);
             engine.invalidateLocalIndex?.();
             delete item._ownedLocal;
             if (!dl.synthetic)
-                state.removeDownloadRecord(dl.item.id);
+                state.removeDownloadRecord(dl.item.id, dl.path);
+            else
+                state.notifyFileTrashed?.(item.id, dl.path);
             const undoToast = new Adw.Toast({
                 title: t('lightbox.toast_trashed'),
                 button_label: t('common.undo'),
@@ -550,18 +598,22 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                     engine.invalidateLocalIndex?.();
                     if (!dl.synthetic)
                         state.restoreDownloadRecord(dl);
-                    else
-                        item._ownedLocal = dl.path;
+                    else if (prevOwned)
+                        item._ownedLocal = prevOwned;
+                    state.syncDirectoryWatchers?.();
+                    state.notifyFileRestored?.(item.id);
                     toast(t('lightbox.toast_restored'));
-                    loadCurrent();
+                    if (!closed) {
+                        syncLocalButtons();
+                        if (currentItem()?.id === item.id && !picture.get_paintable())
+                            loadCurrent();
+                    }
                 } catch (e) {
                     toast(e.message);
                 }
             });
             toasts.add_toast(undoToast);
-            trashBtn.visible = false;
-            openFolderBtn.visible = false;
-            dlBtn.visible = !item.local;
+            syncLocalButtons();
         } catch (e) {
             toast(e.message);
         }
@@ -636,6 +688,14 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         ? options.subscribeItems(() => syncLiveItems())
         : null;
 
+    const unsubUiState = typeof state.subscribeUiState === 'function'
+        ? state.subscribeUiState(() => {
+            if (closed) return;
+            syncFavoriteBtn(currentItem());
+            syncLocalButtons();
+        })
+        : null;
+
     const prefetchAhead = () => {
         if (prefetchCancel) {
             prefetchCancel.cancel();
@@ -667,6 +727,8 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             spinner.visible = false;
             picture.set_paintable(null);
             qualityLabel.label = t('explore.no_results');
+            syncFavoriteBtn(null);
+            syncLocalButtons();
             updateNavButtons();
             return;
         }
@@ -678,15 +740,8 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         updateNavButtons();
         maybeRequestMore();
 
-        favSyncing = true;
         syncFavoriteBtn(item);
-        favSyncing = false;
-
-        const dl = resolveLocalRecord(item);
-        dlBtn.visible = !item.local && !dl;
-        trashBtn.visible = Boolean(dl);
-        openFolderBtn.visible = Boolean(dl) || item.local;
-        sourceBtn.visible = Boolean(item.landing && item.landing.startsWith('https://'));
+        syncLocalButtons();
 
         nativeW = 0;
         nativeH = 0;
@@ -769,6 +824,8 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                     spinner.spinning = false;
                     spinner.visible = false;
                     qualityLabel.label = t('explore.no_results');
+                    syncFavoriteBtn(null);
+                    syncLocalButtons();
                     updateNavButtons();
                     return;
                 }
@@ -834,8 +891,12 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
 
     dialog.connect('closed', () => {
         closed = true;
+        options.onToastOverlay?.(null);
         if (typeof unsubItems === 'function') {
             try { unsubItems(); } catch {}
+        }
+        if (typeof unsubUiState === 'function') {
+            try { unsubUiState(); } catch {}
         }
         if (loadCancel) {
             loadCancel.cancel();

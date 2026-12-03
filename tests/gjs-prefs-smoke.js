@@ -194,9 +194,65 @@ app.connect('activate', () => {
             await delay(450);
             if (exploreVadj.get_value() > 1)
                 throw new Error(`Local sort caused runaway scroll (value=${exploreVadj.get_value()})`);
-            // Restore favorites mode for step 9 topic/SFW checks
+
+            // 8c. Verify Lightbox favorite toggle updates Explore card visually in place (add & remove)
+            const firstCardFav = () => {
+                const cards = widgets(grid).filter(w => w instanceof Gtk.Box && w.has_css_class('duvar-card'));
+                if (cards.length === 0) throw new Error('No bound Explore cards found');
+                const btn = widgets(cards[0]).find(w => w instanceof Gtk.ToggleButton && w.has_css_class('duvar-card-osd-btn'));
+                if (!btn) throw new Error('Missing favorite toggle on Explore card');
+                return btn;
+            };
+            const cardFavBefore = firstCardFav();
+            if (cardFavBefore.active || cardFavBefore.icon_name !== 'non-starred-symbolic' || cardFavBefore.has_css_class('duvar-fav-active'))
+                throw new Error(`Expected initial Explore card unfavorited, got active=${cardFavBefore.active} icon=${cardFavBefore.icon_name}`);
+
+            grid.emit('activate', 0);
+            await wait(() => window.get_visible_dialog() !== null, 'Explore Lightbox did not open');
+            const lbFavTest = window.get_visible_dialog();
+            const lbFavBtn = widgets(lbFavTest).find(w => w instanceof Gtk.ToggleButton && w.has_css_class('duvar-icon-btn'));
+            if (!lbFavBtn) throw new Error('Missing Lightbox favorite toggle');
+            lbFavBtn.set_active(true);
+            await delay(100);
+            lbFavTest.close();
+            await delay(150);
+
+            const cardFavAfterAdd = firstCardFav();
+            if (!cardFavAfterAdd.active || cardFavAfterAdd.icon_name !== 'starred-symbolic' || !cardFavAfterAdd.has_css_class('duvar-fav-active'))
+                throw new Error(`Explore card did not visually sync after Lightbox favorite add (active=${cardFavAfterAdd.active}, icon=${cardFavAfterAdd.icon_name}, css=${cardFavAfterAdd.has_css_class('duvar-fav-active')})`);
+
+            grid.emit('activate', 0);
+            await wait(() => window.get_visible_dialog() !== null, 'Explore Lightbox did not reopen');
+            const lbFavTest2 = window.get_visible_dialog();
+            const lbFavBtn2 = widgets(lbFavTest2).find(w => w instanceof Gtk.ToggleButton && w.has_css_class('duvar-icon-btn'));
+            if (!lbFavBtn2 || !lbFavBtn2.active) throw new Error('Reopened Lightbox did not reflect favorited state');
+            lbFavBtn2.set_active(false);
+            await delay(100);
+            lbFavTest2.close();
+            await delay(150);
+
+            const cardFavAfterRem = firstCardFav();
+            if (cardFavAfterRem.active || cardFavAfterRem.icon_name !== 'non-starred-symbolic' || cardFavAfterRem.has_css_class('duvar-fav-active'))
+                throw new Error(`Explore card did not visually sync after Lightbox favorite remove (active=${cardFavAfterRem.active}, icon=${cardFavAfterRem.icon_name})`);
+
+            // Restore favorites mode for step 8d/9 checks
             if (favBtn) favBtn.set_active(true);
             await delay(200);
+
+            // 8d. Verify unfavoriting a card in Favorites mode does NOT corrupt recycled next card's star icon
+            const favCountBefore = grid.get_model().get_n_items();
+            const favCardsBefore = widgets(grid).filter(w => w instanceof Gtk.Box && w.has_css_class('duvar-card'));
+            const favCard1Btn = widgets(favCardsBefore[1]).find(w => w instanceof Gtk.ToggleButton && w.has_css_class('duvar-card-osd-btn'));
+            if (!favCard1Btn) throw new Error('Missing favorite toggle on card 1 in Favorites mode');
+            favCard1Btn.set_active(false);
+            await delay(150);
+            if (grid.get_model().get_n_items() !== favCountBefore - 1)
+                throw new Error(`Expected favorites count ${favCountBefore - 1}, got ${grid.get_model().get_n_items()}`);
+            for (const c of widgets(grid).filter(w => w instanceof Gtk.Box && w.has_css_class('duvar-card'))) {
+                const b = widgets(c).find(w => w instanceof Gtk.ToggleButton && w.has_css_class('duvar-card-osd-btn'));
+                if (!b || !b.active || b.icon_name !== 'starred-symbolic' || !b.has_css_class('duvar-fav-active'))
+                    throw new Error(`Recycled card in Favorites mode lost star icon (active=${b?.active}, icon=${b?.icon_name}, css=${b?.has_css_class('duvar-fav-active')})`);
+            }
 
             // 9. Verify 200 Topics dialog + live topic filtering + SFW fail-closed hiding
             const explore = widgets(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Keşfet');
@@ -224,6 +280,13 @@ app.connect('activate', () => {
             if (grid.get_model().get_n_items() !== 0)
                 throw new Error('Disabling SFW did not hide SFW items');
 
+            const resetBtn = widgets(filtersPage).find(w => w instanceof Adw.ButtonRow && w.start_icon_name === 'edit-undo-symbolic');
+            if (!resetBtn) throw new Error('Missing Filters reset safe button');
+            resetBtn.emit('activated');
+            await delay(150);
+            if (!sfwRow.active || grid.get_model().get_n_items() !== favCountBefore - 1)
+                throw new Error(`Reset safe defaults did not restore SFW favorites (sfw=${sfwRow.active}, count=${grid.get_model().get_n_items()})`);
+
             print(JSON.stringify({
                 pure_gjs: true,
                 all_five_tabs: true,
@@ -233,6 +296,9 @@ app.connect('activate', () => {
                 lightbox_1800px: true,
                 native_zoom_100: true,
                 independent_apply_undo: true,
+                lightbox_fav_live_sync: true,
+                favorites_recycle_sync: true,
+                filters_reset_clean: true,
                 colors_tab: true,
                 sources_12: true,
                 topics_200_live_filter: true,
