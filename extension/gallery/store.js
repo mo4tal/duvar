@@ -2,7 +2,7 @@
 // trash/restore, wallpaper undo, diagnostics ring buffer, and GNOME Keyring (libsecret).
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {APP_VERSION, defaultConfig, persistentConfig, Rating, validateConfig} from './model.js';
+import {APP_VERSION, CURRENT_SCHEMA_VERSION, defaultConfig, persistentConfig, Rating, validateConfig} from './model.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8');
@@ -151,7 +151,7 @@ export function loadConfig() {
     }
     const path = GLib.build_filenamev([configDir(), 'preferences.json']);
     const raw = readJsonFile(path, null);
-    if (raw && typeof raw.schema_version === 'number' && raw.schema_version > 2) {
+    if (raw && typeof raw.schema_version === 'number' && raw.schema_version > CURRENT_SCHEMA_VERSION) {
         configWritable = false;
         return validateConfig(raw);
     }

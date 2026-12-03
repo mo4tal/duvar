@@ -632,6 +632,7 @@ export class LocalInventoryIndex {
             const prev = this._entries.get(e.path);
             if (prev) {
                 // Merge metadata (e.g., Duvar downloads.json remoteId + scanned file facts)
+                this._unindexEntry(prev);
                 if (!prev.remoteId && e.remoteId) prev.remoteId = e.remoteId;
                 if (!prev.width && e.width) prev.width = e.width;
                 if (!prev.height && e.height) prev.height = e.height;

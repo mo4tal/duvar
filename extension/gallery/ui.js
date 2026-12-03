@@ -228,8 +228,10 @@ export function populateGallery(window, settings, extPath) {
     let searchTimer = 0;
     let tagFilterTimer = 0;
     let batchFlushTimer = 0;
+    let deadPruneTimer = 0;
     let scrollIdleTimer = 0;
     let paintIdleId = 0;
+    const pendingDeadPruneIds = new Set();
     let randomSeed = Math.floor(Math.random() * 1e9) || 1;
     let showingFavorites = false;
     let exploreDirtyWhileFav = false;
@@ -262,8 +264,12 @@ export function populateGallery(window, settings, extPath) {
     };
     rebuildDownloadIndex();
 
-    let queue = loadQueue();
+    let queue = loadQueue().map(j => (j && j.status === 'downloading' ? {...j, status: 'failed', error: j.error || 'Interrupted'} : j));
     const activeDownloads = new Map(); // id -> Gio.Cancellable
+    let lastInternalDownloadMs = 0;
+    let suppressSearchChanged = false;
+    let searchGen = 0;
+    let activeLightboxDialog = null;
 
     const state = {
         t,
@@ -283,7 +289,7 @@ export function populateGallery(window, settings, extPath) {
             if (engine.localInventory.size > 0) {
                 const invHit = engine.localInventory.matchRemoteItem({id});
                 if (invHit?.entry?.path && GLib.file_test(invHit.entry.path, GLib.FileTest.IS_REGULAR))
-                    return {path: invHit.entry.path, item: {id}};
+                    return {path: invHit.entry.path, item: {id}, synthetic: true};
             }
             return null;
         },
@@ -335,10 +341,12 @@ export function populateGallery(window, settings, extPath) {
             activeDownloads.set(item.id, cancel);
             const destDir = config.download_directory || defaultDownloadDir();
             engine.downloadWallpaper(item, destDir, cancel).then(res => {
+                lastInternalDownloadMs = Date.now();
                 activeDownloads.delete(item.id);
                 job.status = 'done';
                 job.path = res.path;
                 saveQueue(queue);
+                if (destroyed) return;
                 const enriched = {
                     ...item,
                     width: res.width || item.width,
@@ -369,6 +377,7 @@ export function populateGallery(window, settings, extPath) {
                 activeDownloads.delete(item.id);
                 job.status = cancel.is_cancelled() ? 'cancelled' : 'failed';
                 job.error = String(err?.message || err);
+                if (destroyed) return;
                 saveQueue(queue);
                 renderQueue();
                 if (!cancel.is_cancelled())
@@ -390,13 +399,16 @@ export function populateGallery(window, settings, extPath) {
             }
         },
         searchByTag(tag) {
+            suppressSearchChanged = true;
             searchEntry.text = tag;
+            suppressSearchChanged = false;
             config.query = tag;
             showingFavorites = false;
             favToggle.active = false;
             window.set_visible_page(explorePage);
             startFreshSearch();
         },
+        syncDirectoryWatchers: () => {},
         refreshUndoState: () => {},
     };
 
@@ -726,6 +738,54 @@ export function populateGallery(window, settings, extPath) {
         });
     };
 
+    const flushDeadCardPrune = () => {
+        if (deadPruneTimer) {
+            GLib.Source.remove(deadPruneTimer);
+            deadPruneTimer = 0;
+        }
+        if (destroyed || showingFavorites || isUserScrolling || pendingDeadPruneIds.size === 0) return;
+        const deadSet = new Set(pendingDeadPruneIds);
+        pendingDeadPruneIds.clear();
+        // Remove dead items from rawItems (keep in seenIds so pagination never re-adds them)
+        for (let i = rawItems.length - 1; i >= 0; i--) {
+            if (deadSet.has(rawItems[i].id))
+                rawItems.splice(i, 1);
+        }
+        // Remove dead cards from exploreStore in reverse order while preserving scroll position
+        const vadjCur = exploreScroll.get_vadjustment();
+        const savedScroll = vadjCur.value;
+        let removedAny = false;
+        suppressScrollUntilMs = Math.max(suppressScrollUntilMs, Date.now() + 200);
+        for (let i = exploreStore.get_n_items() - 1; i >= 0; i--) {
+            const it = exploreStore.get_item(i)?.item;
+            if (it && deadSet.has(it.id)) {
+                exploreStore.remove(i);
+                displayedIdSet.delete(it.id);
+                removedAny = true;
+            }
+        }
+        if (removedAny) {
+            displayedIds = displayedIds.filter(id => !deadSet.has(id));
+            if (savedScroll > 0 && vadjCur.value !== savedScroll)
+                vadjCur.value = Math.min(savedScroll, Math.max(0, vadjCur.upper - vadjCur.page_size));
+            const remaining = exploreStore.get_n_items();
+            exploreScroll.visible = remaining > 0;
+            emptyExplore.visible = remaining === 0;
+            updateFooterOnly(remaining);
+        }
+    };
+
+    const schedulePruneDeadCard = itemId => {
+        if (destroyed || showingFavorites || !itemId) return;
+        pendingDeadPruneIds.add(itemId);
+        if (isUserScrolling || deadPruneTimer) return;
+        deadPruneTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 220, () => {
+            deadPruneTimer = 0;
+            flushDeadCardPrune();
+            return GLib.SOURCE_REMOVE;
+        });
+    };
+
     const startThumbLoad = (refs, item) => {
         if (destroyed || !item || refs.item?.id !== item.id) return;
         const cached = engine.getCachedTexture(item.id);
@@ -739,6 +799,7 @@ export function populateGallery(window, settings, extPath) {
             refs.pic.set_paintable(null);
             refs.pic.remove_css_class('duvar-img-loading');
             refs.failedIcon.visible = true;
+            if (!item.local) schedulePruneDeadCard(item.id);
             return;
         }
         if (refs.cancel) {
@@ -756,6 +817,8 @@ export function populateGallery(window, settings, extPath) {
             if (destroyed || cancel.is_cancelled() || refs.item?.id !== item.id) return;
             refs.pic.remove_css_class('duvar-img-loading');
             refs.failedIcon.visible = true;
+            if (!item.local && engine.isDeadThumb(item.id))
+                schedulePruneDeadCard(item.id);
         });
     };
 
@@ -777,7 +840,10 @@ export function populateGallery(window, settings, extPath) {
             const it = exploreStore.get_item(i)?.item;
             if (!it || engine.getCachedTexture(it.id) || engine.isDeadThumb(it.id)) continue;
             queued++;
-            engine.loadThumbnail(it, cancel).catch(() => {});
+            engine.loadThumbnail(it, cancel).catch(() => {
+                if (!destroyed && !cancel.is_cancelled() && !it.local && engine.isDeadThumb(it.id))
+                    schedulePruneDeadCard(it.id);
+            });
         }
     };
 
@@ -875,14 +941,49 @@ export function populateGallery(window, settings, extPath) {
         // Read directly from exploreStore so the opened wallpaper ALWAYS matches the clicked card!
         const n = exploreStore.get_n_items();
         if (pos < 0 || pos >= n) return;
+        const clicked = exploreStore.get_item(pos)?.item;
+        if (!clicked) return;
         const displayed = [];
+        let targetIdx = 0;
         for (let i = 0; i < n; i++) {
             const it = exploreStore.get_item(i)?.item;
-            if (it) displayed.push(it);
+            if (!it) continue;
+            if (it.id !== clicked.id && engine.isDeadThumb(it.id)) continue;
+            if (it.id === clicked.id) targetIdx = displayed.length;
+            displayed.push(it);
         }
-        if (pos < displayed.length) {
-            memory.recordEngagement(displayed[pos], SeenFlag.OPENED, 2);
-            openLightbox(window, state, displayed, pos);
+        if (displayed.length > 0) {
+            memory.recordEngagement(displayed[targetIdx], SeenFlag.OPENED, 2);
+            const collectLiveExplore = () => {
+                const list = [];
+                for (let i = 0; i < exploreStore.get_n_items(); i++) {
+                    const it = exploreStore.get_item(i)?.item;
+                    if (it && !engine.isDeadThumb(it.id)) list.push(it);
+                }
+                return list;
+            };
+            const dlg = openLightbox(window, state, displayed, targetIdx, {
+                getLiveItems: collectLiveExplore,
+                hasMore: () => !showingFavorites && [...cursors.values()].some(c => !c.exhausted && !c.failed),
+                isLoading: () => [...cursors.values()].some(c => c.loading),
+                requestMore: () => {
+                    if (!showingFavorites && !destroyed)
+                        fetchNextPages(false);
+                },
+                subscribeItems: cb => {
+                    activeLightboxSync = cb;
+                    const sigId = exploreStore.connect('items-changed', () => cb());
+                    return () => {
+                        if (activeLightboxSync === cb) activeLightboxSync = null;
+                        try { exploreStore.disconnect(sigId); } catch {}
+                    };
+                },
+                onDeadItem: itemId => schedulePruneDeadCard(itemId),
+            });
+            activeLightboxDialog = dlg;
+            dlg?.connect('closed', () => {
+                if (activeLightboxDialog === dlg) activeLightboxDialog = null;
+            });
         }
     });
 
@@ -952,7 +1053,7 @@ export function populateGallery(window, settings, extPath) {
                     (f.provider || '').toLowerCase().includes(q) ||
                     (f.tags || []).some(tg => tg.toLowerCase().includes(q));
             })
-            : rawItems.filter(item => policyAccepts(config.policy, item));
+            : rawItems.filter(item => !engine.isDeadThumb(item.id) && policyAccepts(config.policy, item));
         return sortWallpapers(base, config.gallery_order, randomSeed, config.query, {
             memory: showingFavorites ? null : memory,
             display: displayMetrics,
@@ -1003,6 +1104,8 @@ export function populateGallery(window, settings, extPath) {
         alertBar.visible = false;
     };
 
+    let activeLightboxSync = null;
+
     const updateFooterOnly = count => {
         const activeCount = enabledSources(config).length;
         const anyLoading = [...cursors.values()].some(c => c.loading);
@@ -1015,8 +1118,11 @@ export function populateGallery(window, settings, extPath) {
             : t('explore.all_loaded');
         statusLabel.label = t('explore.status_line', {count, state: stateText, sources: activeCount});
         retryFailedBtn.visible = anyFailed && !anyLoading;
-        loadMoreBtn.visible = anyMore && !anyLoading && count > 0;
+        loadMoreBtn.visible = anyMore && !anyLoading;
         updateAlertBar();
+        if (activeLightboxSync) {
+            try { activeLightboxSync(); } catch {}
+        }
     };
 
     const resetExploreScrollTop = () => {
@@ -1094,7 +1200,7 @@ export function populateGallery(window, settings, extPath) {
         // If user has scrolled down or is actively scrolling, NEVER splice above the viewport!
         // Sort only the incoming batch and append cleanly to the tail (zero-jank, zero scroll lockup).
         if (scrolledDown && exploreStore.get_n_items() > 0) {
-            const accepted = incoming.filter(item => !displayedIdSet.has(item.id) && policyAccepts(config.policy, item));
+            const accepted = incoming.filter(item => !displayedIdSet.has(item.id) && !engine.isDeadThumb(item.id) && policyAccepts(config.policy, item));
             if (accepted.length > 0) {
                 const sortedTail = sortWallpapers(accepted, config.gallery_order, randomSeed, config.query, {
                     memory,
@@ -1247,12 +1353,22 @@ export function populateGallery(window, settings, extPath) {
     };
 
     const startFreshSearch = () => {
+        searchGen++;
+        if (searchTimer) {
+            GLib.Source.remove(searchTimer);
+            searchTimer = 0;
+        }
         if (searchCancel) searchCancel.cancel();
         if (prefetchCancel) { prefetchCancel.cancel(); prefetchCancel = null; }
         if (batchFlushTimer) {
             GLib.Source.remove(batchFlushTimer);
             batchFlushTimer = 0;
         }
+        if (deadPruneTimer) {
+            GLib.Source.remove(deadPruneTimer);
+            deadPruneTimer = 0;
+        }
+        pendingDeadPruneIds.clear();
         searchCancel = new Gio.Cancellable();
         memory.beginBrowseSession();
         rawItems.length = 0;
@@ -1287,7 +1403,9 @@ export function populateGallery(window, settings, extPath) {
             const btn = makeIconButton('document-open-recent-symbolic', q, ['flat']);
             btn.connect('clicked', () => {
                 toolsPopover.popdown();
+                suppressSearchChanged = true;
                 searchEntry.text = q;
+                suppressSearchChanged = false;
                 config.query = q;
                 startFreshSearch();
             });
@@ -1314,6 +1432,7 @@ export function populateGallery(window, settings, extPath) {
             isUserScrolling = false;
             engine.setScrolling(false);
             flushDeferredThumbBinds();
+            flushDeadCardPrune();
             prefetchBelowViewport();
             return GLib.SOURCE_REMOVE;
         });
@@ -1346,6 +1465,7 @@ export function populateGallery(window, settings, extPath) {
         else startFreshSearch();
     };
     searchEntry.connect('search-changed', () => {
+        if (suppressSearchChanged) return;
         if (searchTimer) GLib.Source.remove(searchTimer);
         searchTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 340, () => {
             searchTimer = 0;
@@ -2224,6 +2344,7 @@ export function populateGallery(window, settings, extPath) {
     // Keyboard shortcuts: Ctrl+F search, Ctrl+1..5 tabs
     const winKeys = new Gtk.EventControllerKey();
     winKeys.connect('key-pressed', (_c, keyval, _keycode, mod) => {
+        if (window.get_visible_dialog?.()) return false;
         if (!(mod & Gdk.ModifierType.CONTROL_MASK)) return false;
         if (keyval === Gdk.KEY_f || keyval === Gdk.KEY_F) {
             window.set_visible_page(explorePage);
@@ -2251,7 +2372,9 @@ export function populateGallery(window, settings, extPath) {
         if (searchTimer) { GLib.Source.remove(searchTimer); searchTimer = 0; }
         if (tagFilterTimer) { GLib.Source.remove(tagFilterTimer); tagFilterTimer = 0; }
         if (batchFlushTimer) { GLib.Source.remove(batchFlushTimer); batchFlushTimer = 0; }
+        if (deadPruneTimer) { GLib.Source.remove(deadPruneTimer); deadPruneTimer = 0; }
         if (scrollIdleTimer) { GLib.Source.remove(scrollIdleTimer); scrollIdleTimer = 0; }
+        pendingDeadPruneIds.clear();
         if (paintIdleId) { GLib.Source.remove(paintIdleId); paintIdleId = 0; }
         paintQueue.length = 0;
         deferredThumbBinds.clear();
@@ -2266,6 +2389,11 @@ export function populateGallery(window, settings, extPath) {
             try { factory.disconnect(sid); } catch {}
         }
         factorySignals.length = 0;
+        if (activeLightboxDialog) {
+            try { activeLightboxDialog.close(); } catch {}
+            activeLightboxDialog = null;
+        }
+        activeLightboxSync = null;
         gridView.set_model(null);
         gridView.set_factory(null);
         exploreStore.remove_all();
@@ -2291,10 +2419,12 @@ export function populateGallery(window, settings, extPath) {
         }).catch(() => {});
         engine.watchDirectories(dirs, () => {
             if (destroyed) return;
+            const isRecentOwnDownload = (Date.now() - lastInternalDownloadMs) < 3500;
             engine.refreshLocalInventoryAsync(config.local_directory, dlDir, downloads).then(() => {
                 if (destroyed) return;
                 renderDownloads();
-                if (!showingFavorites && config.local) {
+                if (!isRecentOwnDownload && !showingFavorites && config.local &&
+                    config.local_directory && config.local_directory !== dlDir) {
                     const cur = cursors.get('Yerel');
                     if (cur) {
                         cur.page = 0;
@@ -2308,6 +2438,7 @@ export function populateGallery(window, settings, extPath) {
             }).catch(() => {});
         });
     };
+    state.syncDirectoryWatchers = syncDirectoryWatchers;
 
     // Load optional Reddit OAuth2 credentials from GNOME Keyring in background
     loadRedditAuth().catch(() => null).then(auth => {
@@ -2327,11 +2458,13 @@ export function populateGallery(window, settings, extPath) {
             if (!destroyed) state.wallhavenKey = k || '';
         });
     } else if (config.wallhaven && config.policy.adult) {
+        const bootGen = searchGen;
         loadWallhavenKey().catch(() => '').then(k => {
             if (destroyed) return;
             state.wallhavenKey = k || '';
             syncCompatAndSummaries();
-            startFreshSearch();
+            if (searchGen === bootGen)
+                startFreshSearch();
         });
     } else {
         startFreshSearch();

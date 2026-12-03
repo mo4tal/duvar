@@ -19,7 +19,7 @@
 
 <br />
 
-[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-187-official-sources--custom-reddit) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
+[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-199-official-sources--custom-reddit) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
 
 </div>
 
@@ -74,7 +74,7 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
   <tr>
     <td width="50%" valign="top">
       <h4>🚀 Async Pure-GJS + Soup 3 Engine</h4>
-      Separated 6-net / 3-decode LIFO thumbnail pipeline with request deduplication, pre-scaled async disk thumbnails (remote & local + Freedesktop reuse), 240-item RAM LRU, 3-minute search TTL cache, and zero-splice incremental appending.
+      Separated 8-net / 3-decode LIFO thumbnail pipeline with request deduplication, pre-scaled async disk thumbnails (remote & local + Freedesktop reuse), 400-item RAM LRU, 5-minute RAM + 2-hour privacy-safe disk search cache, and zero-splice incremental appending.
     </td>
     <td width="50%" valign="top">
       <h4>🔒 Fail-Closed Safety & Clean Disk</h4>
@@ -156,16 +156,16 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 187+ Official Sources & Custom Reddit
+## 🌐 199+ Official Sources & Custom Reddit
 
-Duvar connects exclusively to documented open APIs and curated repositories, scaling smoothly with a 6-wide concurrent search queue, per-host rate limiting, cross-mirror MD5 deduplication, and freeze-free progressive thumbnail loading:
+Duvar connects exclusively to documented open APIs and curated repositories, scaling smoothly with a 12-lane concurrent search queue, per-host rate limiting, cross-mirror MD5 deduplication, Imgur removed-image filtering, and freeze-free progressive thumbnail loading:
 
-- **Live Photography, 4K Desktop & Space (22 sources):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japan / Germany UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Skies & HDRI, Flickr Public Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons
-- **Live Communities & Digital Art (17 sources):** ArtStation Trending & Latest, DeviantArt (Wallpapers / Digital Art / Sci-Fi / Photography), Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Konachan (SFW), Safebooru (SFW)
+- **Live Photography, 4K Desktop, Space & Bluesky (26 sources):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japan / Germany UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Skies & HDRI, Flickr Public Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons, Bluesky Photography / Nature / Landscape / Astrophotography
+- **Live Communities & Digital Art (22 sources):** ArtStation Trending & Latest, DeviantArt (Wallpapers / Digital Art / Sci-Fi / Photography), Bluesky Art: What's Hot, Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `!digitalart`, `!astrophotography`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Nekos.best (SFW), e926 (SFW), Konachan (SFW), Safebooru (SFW)
 - **Curated GitHub Desktop Collections (20 static repos · 7-day tree cache):** `dharmx/walls`, `whoisYoges/lwalpapers`, `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, `Everforest`
-- **Reddit Communities (50 SFW + 50 NSFW + Unlimited Custom `r/...` · Optional OAuth2):** 50 curated SFW desktop subreddits (`r/wallpapers`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/UHDwallpapers`, `r/ImaginaryLandscapes`, …) + 50 opt-in NSFW subreddits + user-added custom `r/subreddits`. Works **without login** via Arctic Shift archive and upgrades to live **`oauth.reddit.com`** when you optionally connect your Reddit account (stored encrypted in GNOME Keyring).
-- **NSFW-Capable Live Boorus & Fediverse *(24 total · all opt-in, fail-closed & tag-protected)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#hentai`, `#nudeart`, `#pinup`)
-- **Open-Access Museums & Local (4 sources):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), Local Folder (recursive async index)
+- **Reddit Communities (50 SFW + 50 NSFW + Unlimited Custom `r/...`):** 50 live-verified SFW desktop subreddits (`r/wallpaper`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/AnimeWallpapersSFW`, `r/ImaginaryLandscapes`, …) + 50 live-verified opt-in NSFW subreddits + user-added custom `r/subreddits`. Works **without login** via the Arctic Shift public archive (no Reddit account needed; optional OAuth2 slot remains for pre-approved/registered Data API clients under Reddit's Responsible Builder Policy, stored encrypted in GNOME Keyring).
+- **NSFW-Capable Live Boorus, Fediverse & Bluesky *(26 total · all opt-in, fail-closed & tag-protected)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Bluesky (`NSFW Art`, `Best NSFW Art 18+`, `R18 Illustrations`), Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#hentai`, `#nudeart`, `#pinup`)
+- **Open-Access Museums & Local (5 sources):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), SMK National Gallery of Denmark (CC0 IIIF), Local Folder (recursive async index)
 
 Full capability matrix & safety contracts: [**docs/SOURCES.md**](docs/SOURCES.md)
 
@@ -211,7 +211,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 | [**AGENTS.md**](AGENTS.md) | Complete codebase map, invariants & version contracts for developers & AI assistants |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Key-by-key translation guide showing exact screen, file & widget context |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Packaging, release verification & EGO store instructions (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | All 87 wallpaper provider API contracts & fail-closed safety policies |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | All 199+ wallpaper provider API contracts & fail-closed safety policies |
 | [**CHANGELOG.md**](CHANGELOG.md) | Version history and release highlights |
 | [**integrations/**](integrations/) | Optional Antigravity CLI seed helper (`antigravity-sync.js`) & Ghostty terminal palette sync (`ghostty-sync.py` + systemd unit) |
 
@@ -219,7 +219,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 
 <div align="center">
 <sub>
-Duvar 0.11.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
+Duvar 0.14.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
 Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Designed and verified through an AI-assisted development (vibe coding) workflow · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

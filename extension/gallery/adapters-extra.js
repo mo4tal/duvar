@@ -1,10 +1,11 @@
-// Declarative multi-family provider adapters for Duvar's 87-source ecosystem.
+// Declarative multi-family provider adapters for Duvar's 199-source live ecosystem.
 // Covers: 20 curated GitHub wallpaper repos (7-day disk tree cache + raw CDN),
 // Windows Spotlight 4K, Peapix, ArtStation, DeviantArt RSS, ESA/ESO Space RSS,
 // Polyhaven 4K HDRI, Flickr Public, Wikimedia Featured Categories, GBIF Wildlife,
-// Lemmy, Mastodon, Misskey, E-Shuushuu, Danbooru, e621, Gelbooru family,
-// Rule34 Paheal XML, Philomena family (Derpibooru/Ponybooru/Manebooru/Twibooru/
-// Ponerpics/Tantabus), and Nekos.moe.
+// Bluesky Public Feeds (SFW & NSFW), SMK National Gallery of Denmark (CC0),
+// Lemmy, Mastodon, Misskey, E-Shuushuu, Nekos.best, e926, Danbooru, e621,
+// Gelbooru family, Rule34 Paheal XML, Philomena family (Derpibooru/Ponybooru/
+// Twibooru/Ponerpics/Tantabus), Nekos.moe, and Reddit (Arctic Shift + optional OAuth2).
 import GLib from 'gi://GLib';
 import {selectedTopicQueryTerms} from './catalog.js';
 import {parseDimension, policyAccepts, Rating} from './model.js';
@@ -32,15 +33,16 @@ function hasBlockedText(text) {
 }
 
 export function protectExtraItem(item) {
-    if (item.rating === Rating.SAFE) return true;
     if (hasBlockedText(item.title)) return false;
-    if (!Array.isArray(item.tags)) return false;
-    for (const raw of item.tags) {
-        const clean = String(raw ?? '').toLowerCase().replace(/_/g, ' ').trim();
-        if (BLOCKED_TAGS.has(clean) || hasBlockedText(clean))
-            return false;
+    if (Array.isArray(item.tags)) {
+        for (const raw of item.tags) {
+            const clean = String(raw ?? '').toLowerCase().replace(/_/g, ' ').trim();
+            if (BLOCKED_TAGS.has(clean) || hasBlockedText(clean))
+                return false;
+        }
     }
-    return true;
+    if (item.rating === Rating.SAFE) return true;
+    return Array.isArray(item.tags);
 }
 
 function validateHttps(raw) {
@@ -368,13 +370,13 @@ export function parseLemmyPost(src, entry) {
     });
 }
 
-export function parseMastodonStatus(src, status) {
-    const media = Array.isArray(status?.media_attachments)
-        ? status.media_attachments.find(m => m?.type === 'image' && isImageHttps(m?.url))
-        : null;
-    if (!media) throw new Error('Görsel eki yok');
-    const image = String(media.url);
-    const thumb = isImageHttps(media.preview_url) ? media.preview_url : image;
+const MAX_MULTI_IMAGES_PER_POST = 6;
+
+export function parseMastodonStatusItems(src, status) {
+    const medias = Array.isArray(status?.media_attachments)
+        ? status.media_attachments.filter(m => m?.type === 'image' && isImageHttps(m?.url)).slice(0, MAX_MULTI_IMAGES_PER_POST)
+        : [];
+    if (medias.length === 0) return [];
     const isAdultFeed = Boolean(src.params?.adult);
     const isSensitive = Boolean(status?.sensitive) || isAdultFeed;
     const tags = [
@@ -382,58 +384,93 @@ export function parseMastodonStatus(src, status) {
         src.params?.tag || '',
     ].filter(Boolean);
     const contentText = stripHtml(status?.content ?? '').slice(0, 140);
-    const altText = String(media.description ?? '').trim().slice(0, 140);
-    const title = altText || contentText || `${src.label} · ${status.id}`;
     const rating = isAdultFeed ? Rating.ADULT : (isSensitive ? Rating.SKETCHY : Rating.SAFE);
-    const item = makeItem(src.id, `masto:${src.key}:${status.id}`, {
-        title,
-        thumbnail: thumb,
-        preview_url: image,
-        image,
-        landing: String(status?.url ?? ''),
-        rating,
-        tags: [...new Set(tags)].slice(0, 32),
-        width: parseDimension(media?.meta?.original?.width),
-        height: parseDimension(media?.meta?.original?.height),
-        author: String(status?.account?.display_name || status?.account?.username || ''),
-        license: `Fediverse · ${src.params.host}`,
-        created_at: parseDateSec(status?.created_at),
-    });
-    if (!protectExtraItem(item)) throw new Error('Engellenen içerik');
-    return item;
+    const total = medias.length;
+    const out = [];
+    for (let i = 0; i < total; i++) {
+        const media = medias[i];
+        const image = String(media.url);
+        const thumb = isImageHttps(media.preview_url) ? media.preview_url : image;
+        const altText = String(media.description ?? '').trim().slice(0, 140);
+        const baseTitle = altText || contentText || `${src.label} · ${status.id}`;
+        const title = total > 1 ? `${baseTitle} (${i + 1}/${total})` : baseTitle;
+        const item = makeItem(src.id, i === 0 ? `masto:${src.key}:${status.id}` : `masto:${src.key}:${status.id}#${i + 1}`, {
+            title,
+            thumbnail: thumb,
+            preview_url: image,
+            image,
+            landing: String(status?.url ?? ''),
+            rating,
+            tags: [...new Set(tags)].slice(0, 32),
+            width: parseDimension(media?.meta?.original?.width),
+            height: parseDimension(media?.meta?.original?.height),
+            author: String(status?.account?.display_name || status?.account?.username || ''),
+            license: `Fediverse · ${src.params.host}`,
+            created_at: parseDateSec(status?.created_at),
+        });
+        if (protectExtraItem(item)) out.push(item);
+    }
+    return out;
 }
 
-export function parseMisskeyNote(src, note) {
-    const file = Array.isArray(note?.files)
-        ? note.files.find(f => String(f?.type ?? '').startsWith('image/') && String(f?.url ?? '').startsWith('https://'))
-        : null;
-    if (!file) throw new Error('Görsel eki yok');
-    const image = validateHttps(String(file.url));
-    const thumb = file.thumbnailUrl && String(file.thumbnailUrl).startsWith('https://')
-        ? validateHttps(String(file.thumbnailUrl)) : image;
+export function parseMastodonStatus(src, status) {
+    const list = parseMastodonStatusItems(src, status);
+    if (list.length === 0) throw new Error('Görsel eki yok');
+    return list[0];
+}
+
+export function parseMisskeyNoteItems(src, note) {
+    const files = Array.isArray(note?.files)
+        ? note.files.filter(f => {
+            const tp = String(f?.type ?? '').toLowerCase();
+            return tp.startsWith('image/') && tp !== 'image/gif' && tp !== 'image/svg+xml' &&
+                String(f?.url ?? '').startsWith('https://');
+        }).slice(0, MAX_MULTI_IMAGES_PER_POST)
+        : [];
+    if (files.length === 0) return [];
     const isAdultFeed = Boolean(src.params?.adult);
-    const isSensitive = Boolean(file.isSensitive) || isAdultFeed;
     const tags = [
         ...(Array.isArray(note?.tags) ? note.tags.map(String) : []),
         src.params?.tag || '',
     ].filter(Boolean);
     const text = stripHtml(note?.text ?? '').slice(0, 140);
-    const item = makeItem(src.id, `misskey:${src.key}:${note.id}`, {
-        title: text || `${src.label} · ${note.id}`,
-        thumbnail: thumb,
-        preview_url: image,
-        image,
-        landing: `https://${src.params.host}/notes/${note.id}`,
-        rating: isAdultFeed ? Rating.ADULT : (isSensitive ? Rating.SKETCHY : Rating.SAFE),
-        tags: [...new Set(tags)].slice(0, 32),
-        width: parseDimension(file?.properties?.width),
-        height: parseDimension(file?.properties?.height),
-        author: String(note?.user?.name || note?.user?.username || ''),
-        license: `Misskey · ${src.params.host}`,
-        created_at: parseDateSec(note?.createdAt),
-    });
-    if (!protectExtraItem(item)) throw new Error('Engellenen içerik');
-    return item;
+    const total = files.length;
+    const out = [];
+    for (let i = 0; i < total; i++) {
+        const file = files[i];
+        let image;
+        let thumb;
+        try {
+            image = validateHttps(String(file.url));
+            thumb = file.thumbnailUrl && String(file.thumbnailUrl).startsWith('https://')
+                ? validateHttps(String(file.thumbnailUrl)) : image;
+        } catch { continue; }
+        const isSensitive = Boolean(file.isSensitive) || Boolean(note?.cw) || isAdultFeed;
+        const baseTitle = text || `${src.label} · ${note.id}`;
+        const title = total > 1 ? `${baseTitle} (${i + 1}/${total})` : baseTitle;
+        const item = makeItem(src.id, i === 0 ? `misskey:${src.key}:${note.id}` : `misskey:${src.key}:${note.id}#${i + 1}`, {
+            title,
+            thumbnail: thumb,
+            preview_url: image,
+            image,
+            landing: `https://${src.params.host}/notes/${note.id}`,
+            rating: isAdultFeed ? Rating.ADULT : (isSensitive ? Rating.SKETCHY : Rating.SAFE),
+            tags: [...new Set(tags)].slice(0, 32),
+            width: parseDimension(file?.properties?.width),
+            height: parseDimension(file?.properties?.height),
+            author: String(note?.user?.name || note?.user?.username || ''),
+            license: `Misskey · ${src.params.host}`,
+            created_at: parseDateSec(note?.createdAt),
+        });
+        if (protectExtraItem(item)) out.push(item);
+    }
+    return out;
+}
+
+export function parseMisskeyNote(src, note) {
+    const list = parseMisskeyNoteItems(src, note);
+    if (list.length === 0) throw new Error('Görsel eki yok');
+    return list[0];
 }
 
 export function parseDanbooruPost(src, v) {
@@ -466,7 +503,7 @@ export function parseDanbooruPost(src, v) {
 }
 
 export function parseE621Post(src, v) {
-    if (v?.flags?.deleted) throw new Error('Silinmiş kayıt');
+    if (v?.flags?.deleted || v?.flags?.banned) throw new Error('Silinmiş kayıt');
     const id = Number(v?.id);
     if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
     const orig = v?.files?.original || v?.file || {};
@@ -508,6 +545,7 @@ export function parseE621Post(src, v) {
 }
 
 export function parseGelbooruPost(src, v) {
+    if (v?.status === 'deleted' || v?.is_deleted === true) throw new Error('Silinmiş kayıt');
     const id = Number(v?.id);
     if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
     const {host, imgBase} = src.params;
@@ -571,6 +609,7 @@ export function parsePahealXml(src, xmlText) {
 }
 
 export function parsePhilomenaItem(src, v) {
+    if (v?.deletion_reason || v?.hidden_from_users || v?.duplicate_of) throw new Error('Silinmiş veya gizli kayıt');
     const id = Number(v?.id);
     if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
     const abs = u => {
@@ -651,95 +690,151 @@ export function parseNekosMoeItem(src, v) {
     return item;
 }
 
-export function parseRedditPost(src, post) {
-    if (!post || post.removed_by_category || post.is_video || post.stickied)
-        throw new Error('Görsel gönderisi değil');
-    const id = String(post.id ?? '').trim();
-    if (!id) throw new Error('Geçersiz kimlik');
+export function parseNekosBestItem(src, v) {
+    const image = String(v?.url ?? '').trim();
+    if (!isImageHttps(image)) throw new Error('Geçersiz görsel URL');
+    const idPart = image.split('/').pop()?.replace(/\.[^.]+$/, '') || sha256Hex(image).slice(0, 14);
+    const artist = String(v?.artist_name ?? '').trim();
+    const landing = String(v?.source_url ?? v?.artist_href ?? '');
+    const item = makeItem(src.id, `nekosbest:${idPart}`, {
+        title: artist ? `Nekos.best · ${artist}` : `Nekos.best · ${idPart.slice(0, 8)}`,
+        thumbnail: image,
+        preview_url: image,
+        image,
+        landing: landing.startsWith('https://') ? landing : '',
+        rating: Rating.SAFE,
+        tags: ['anime', 'illustration', 'sfw', src.params?.category || 'waifu'],
+        width: parseDimension(v?.dimensions?.width),
+        height: parseDimension(v?.dimensions?.height),
+        author: artist,
+        license: 'Nekos.best · sanatçı telif hakkı',
+    });
+    if (!protectExtraItem(item)) throw new Error('Engellenen içerik');
+    return item;
+}
 
-    let image = '';
-    let previewUrl = '';
-    let thumb = '';
-    let width = 0;
-    let height = 0;
+export function parseBlueskyFeedItems(src, entry) {
+    const post = entry?.post;
+    if (!post) return [];
+    const emb = post.embed || {};
+    const imgs = (Array.isArray(emb.images) ? emb.images
+        : (Array.isArray(emb.media?.images) ? emb.media.images : [])).slice(0, MAX_MULTI_IMAGES_PER_POST);
+    if (imgs.length === 0) return [];
+
+    const labels = (Array.isArray(post.labels) ? post.labels : [])
+        .map(l => String(l?.val ?? '').toLowerCase());
+    const hasAdultLabel = labels.some(l => l === 'porn' || l === 'sexual' || l === 'nudity' || l === 'nsfw' || l === 'graphic-media');
+    const hasSuggestiveLabel = labels.some(l => l === 'suggestive' || l === 'mild');
+    const isAdultFeed = Boolean(src.params?.adult);
+    if (!isAdultFeed && hasAdultLabel) return [];
+
+    const rating = isAdultFeed ? Rating.ADULT
+        : hasAdultLabel ? Rating.ADULT
+        : hasSuggestiveLabel ? Rating.SKETCHY
+        : Rating.SAFE;
+
+    const text = stripHtml(String(post.record?.text ?? '')).trim();
+    const hashtags = [...text.matchAll(/#([A-Za-z0-9_\u00c0-\u024f]{2,32})/g)].map(m => m[1].toLowerCase());
+    const handle = String(post.author?.handle ?? '').trim();
+    const rkey = String(post.uri ?? '').split('/').pop() || sha256Hex(String(imgs[0]?.fullsize ?? '')).slice(0, 12);
+    const landing = handle && rkey ? `https://bsky.app/profile/${handle}/post/${rkey}` : '';
+    const total = imgs.length;
+    const out = [];
+    for (let i = 0; i < total; i++) {
+        const imgObj = imgs[i];
+        const image = String(imgObj?.fullsize ?? '').trim();
+        const thumb = String(imgObj?.thumb ?? image).trim();
+        try {
+            validateHttps(image);
+            validateHttps(thumb);
+        } catch { continue; }
+        const alt = stripHtml(String(imgObj?.alt ?? '')).trim();
+        const baseTitle = (alt || text || `${src.label} · ${rkey}`).slice(0, 132);
+        const title = total > 1 ? `${baseTitle} (${i + 1}/${total})` : baseTitle;
+        const item = makeItem(src.id, i === 0 ? `bsky:${src.key}:${rkey}` : `bsky:${src.key}:${rkey}#${i + 1}`, {
+            title,
+            thumbnail: thumb,
+            preview_url: image,
+            image,
+            landing,
+            rating,
+            tags: [...new Set([...hashtags, 'bluesky', ...(isAdultFeed ? ['nsfw', 'art'] : ['photography'])])].slice(0, 24),
+            width: parseDimension(imgObj?.aspectRatio?.width),
+            height: parseDimension(imgObj?.aspectRatio?.height),
+            author: String(post.author?.displayName || (handle ? `@${handle}` : '')),
+            license: 'Bluesky · yaratıcı telif hakkı',
+            created_at: parseDateSec(post.record?.createdAt || post.indexedAt),
+        });
+        if (protectExtraItem(item)) out.push(item);
+    }
+    return out;
+}
+
+export function parseBlueskyFeedPost(src, entry) {
+    const list = parseBlueskyFeedItems(src, entry);
+    if (list.length === 0) throw new Error('Görsel eki yok');
+    return list[0];
+}
+
+export function parseSmkItem(src, v) {
+    const objNo = String(v?.object_number ?? '').trim();
+    if (!objNo) throw new Error('Geçersiz kimlik');
+    const iiif = String(v?.image_iiif_id ?? '').trim();
+    const thumb = String(v?.image_thumbnail ?? '').trim() || (iiif ? `${iiif}/full/!800,800/0/default.jpg` : '');
+    const preview = iiif ? `${iiif}/full/!1920,1920/0/default.jpg` : thumb;
+    const image = iiif ? `${iiif}/full/!2560,2560/0/default.jpg` : String(v?.image_native ?? thumb);
+    if (!thumb || !image) throw new Error('Görsel eksik');
+    validateHttps(thumb);
+    validateHttps(image);
+    const titleObj = Array.isArray(v?.titles)
+        ? (v.titles.find(t => t?.language === 'engelsk') || v.titles[0])
+        : null;
+    const title = String(titleObj?.title ?? `SMK · ${objNo}`).trim();
+    const artist = Array.isArray(v?.artist) ? v.artist.filter(Boolean).join(', ') : '';
+    const tags = [
+        ...(Array.isArray(v?.techniques) ? v.techniques : []),
+        ...(Array.isArray(v?.object_names) ? v.object_names.map(x => x?.name || x) : []),
+        'museum', 'cc0', 'art',
+    ].map(s => String(s ?? '').trim()).filter(Boolean);
+    return makeItem('SMK', `smk:${objNo}`, {
+        title,
+        thumbnail: thumb,
+        preview_url: preview.startsWith('https://') ? preview : image,
+        image,
+        landing: String(v?.frontend_url || `https://open.smk.dk/artwork/image/${encodeURIComponent(objNo)}`),
+        rating: Rating.UNKNOWN,
+        tags: [...new Set(tags)].slice(0, 24),
+        width: parseDimension(v?.image_width),
+        height: parseDimension(v?.image_height),
+        author: artist,
+        license: 'CC0 · SMK National Gallery of Denmark',
+        created_at: parseDateSec(v?.production_date?.[0]?.start),
+    });
+}
+
+export function parseRedditPostItems(src, post) {
+    if (!post || post.removed_by_category || post.removed_by || post.banned_by || post.is_video || post.stickied)
+        return [];
+    const stxt = String(post.selftext ?? '').trim().toLowerCase();
+    if (stxt === '[deleted]' || stxt === '[removed]')
+        return [];
+    if (post.author === '[deleted]' && Number(post.score ?? 0) <= 1)
+        return [];
+    const id = String(post.id ?? '').trim();
+    if (!id) return [];
 
     const rawUrl = String(post.url_overridden_by_dest || post.url || '').trim().replace(/&amp;/g, '&');
-    // Skip dead/video-only hosts immediately
     if (/^https?:\/\/(?:v\.redd\.it|(?:www\.)?(?:gfycat|redgifs)\.com)\//i.test(rawUrl))
-        throw new Error('Video veya geçersiz barındırıcı');
-
-    if (isImageHttps(rawUrl)) {
-        image = rawUrl;
-    } else if (post.is_gallery && post.media_metadata && typeof post.media_metadata === 'object') {
-        const orderedIds = Array.isArray(post?.gallery_data?.items)
-            ? post.gallery_data.items.map(x => x?.media_id).filter(Boolean)
-            : Object.keys(post.media_metadata);
-        for (const mid of orderedIds) {
-            const meta = post.media_metadata[mid];
-            if (!meta || meta.status !== 'valid' || meta.e !== 'Image') continue;
-            const mime = String(meta.m || 'image/jpeg').toLowerCase();
-            const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
-            const cand = meta?.s?.u ? String(meta.s.u).replace(/&amp;/g, '&') : `https://i.redd.it/${mid}.${ext}`;
-            if (cand.startsWith('https://')) {
-                image = cand.includes('preview.redd.it') ? `https://i.redd.it/${mid}.${ext}` : cand;
-                if (cand.includes('preview.redd.it'))
-                    previewUrl = cand;
-                width = parseDimension(meta?.s?.x);
-                height = parseDimension(meta?.s?.y);
-                if (Array.isArray(meta.p) && meta.p.length > 0) {
-                    const pick = meta.p.find(p => (p.x || 0) >= 320 && (p.x || 0) <= 640) || meta.p[meta.p.length - 1];
-                    if (pick?.u) thumb = String(pick.u).replace(/&amp;/g, '&');
-                    const hi = meta.p[meta.p.length - 1];
-                    if (!previewUrl && hi?.u) previewUrl = String(hi.u).replace(/&amp;/g, '&');
-                }
-                break;
-            }
-        }
-    }
-
-    if (!image) throw new Error('Doğrudan görsel yok');
-    validateHttps(image);
-
-    const prevImg = post?.preview?.images?.[0];
-    if (prevImg?.source) {
-        if (!width) width = parseDimension(prevImg.source.width);
-        if (!height) height = parseDimension(prevImg.source.height);
-        if (!previewUrl && prevImg.source.url) {
-            const u = String(prevImg.source.url).replace(/&amp;/g, '&');
-            if (u.startsWith('https://')) previewUrl = u;
-        }
-    }
-    if (Array.isArray(prevImg?.resolutions) && prevImg.resolutions.length > 0) {
-        if (!thumb) {
-            const pick = prevImg.resolutions.find(r => (r.width || 0) >= 320 && (r.width || 0) <= 640) ||
-                prevImg.resolutions[prevImg.resolutions.length - 1];
-            if (pick?.url) {
-                const u = String(pick.url).replace(/&amp;/g, '&');
-                if (u.startsWith('https://')) thumb = u;
-            }
-        }
-        if (!previewUrl) {
-            const hi = prevImg.resolutions[prevImg.resolutions.length - 1];
-            if (hi?.url) {
-                const u = String(hi.url).replace(/&amp;/g, '&');
-                if (u.startsWith('https://')) previewUrl = u;
-            }
-        }
-    }
-    if (!previewUrl) previewUrl = image;
-    if (!thumb) thumb = previewUrl;
-    validateHttps(thumb);
-    validateHttps(previewUrl);
-
-    const title = stripHtml(String(post.title ?? '')).trim() || `r/${src.params.subreddit} · ${id}`;
-    if (!width || !height) {
-        const dm = title.match(/[\[(]?\s*(\d{3,5})\s*[x×]\s*(\d{3,5})\s*[\])]?/i);
-        if (dm) {
-            width = parseDimension(dm[1]);
-            height = parseDimension(dm[2]);
-        }
-    }
+        return [];
     const isAdult = Boolean(src.params?.adult) || Boolean(post.over_18);
+    // Imgur permanently deleted all NSFW & anonymous images in May 2023 (redirects to 161x81 removed.png)
+    if (isAdult && /^https?:\/\/(?:[a-z0-9-]+\.)?imgur\.com\//i.test(rawUrl))
+        return [];
+
+    const baseTitle = stripHtml(String(post.title ?? '')).trim() || `r/${src.params.subreddit} · ${id}`;
+    const titleDimMatch = baseTitle.match(/[\[(]?\s*(\d{3,5})\s*[x×]\s*(\d{3,5})\s*[\])]?/i);
+    const titleW = titleDimMatch ? parseDimension(titleDimMatch[1]) : 0;
+    const titleH = titleDimMatch ? parseDimension(titleDimMatch[2]) : 0;
     const flair = stripHtml(String(post.link_flair_text ?? '')).trim().toLowerCase();
     const tags = [
         String(post.subreddit || src.params.subreddit || '').toLowerCase(),
@@ -748,23 +843,116 @@ export function parseRedditPost(src, post) {
     ].filter(Boolean);
     const perm = String(post.permalink ?? '');
     const landing = perm.startsWith('/') ? `https://www.reddit.com${perm}` : `https://www.reddit.com/r/${src.params.subreddit}/comments/${id}/`;
+    const author = post.author && post.author !== '[deleted]' ? `u/${post.author}` : '';
+    const createdAt = parseDateSec(post.created_utc || post.created);
 
-    const item = makeItem(src.id, `reddit:${src.params.subreddit.toLowerCase()}:${id}`, {
-        title,
-        thumbnail: thumb,
-        preview_url: previewUrl,
-        image,
-        landing,
-        rating: isAdult ? Rating.ADULT : Rating.SAFE,
-        tags: [...new Set(tags)].slice(0, 24),
-        width,
-        height,
-        author: post.author && post.author !== '[deleted]' ? `u/${post.author}` : '',
-        license: `Reddit · r/${src.params.subreddit}`,
-        created_at: parseDateSec(post.created_utc || post.created),
-    });
-    if (!protectExtraItem(item)) throw new Error('Engellenen içerik');
-    return item;
+    const slides = [];
+    if (isImageHttps(rawUrl)) {
+        let previewUrl = '';
+        let thumb = '';
+        let width = 0;
+        let height = 0;
+        const prevImg = post?.preview?.images?.[0];
+        if (prevImg?.source) {
+            width = parseDimension(prevImg.source.width);
+            height = parseDimension(prevImg.source.height);
+            if (prevImg.source.url) {
+                const u = String(prevImg.source.url).replace(/&amp;/g, '&');
+                if (u.startsWith('https://')) previewUrl = u;
+            }
+        }
+        if (Array.isArray(prevImg?.resolutions) && prevImg.resolutions.length > 0) {
+            const pick = prevImg.resolutions.find(r => (r.width || 0) >= 320 && (r.width || 0) <= 640) ||
+                prevImg.resolutions[prevImg.resolutions.length - 1];
+            if (pick?.url) {
+                const u = String(pick.url).replace(/&amp;/g, '&');
+                if (u.startsWith('https://')) thumb = u;
+            }
+            if (!previewUrl) {
+                const hi = prevImg.resolutions[prevImg.resolutions.length - 1];
+                if (hi?.url) {
+                    const u = String(hi.url).replace(/&amp;/g, '&');
+                    if (u.startsWith('https://')) previewUrl = u;
+                }
+            }
+        }
+        slides.push({
+            image: rawUrl,
+            previewUrl: previewUrl || rawUrl,
+            thumb: thumb || previewUrl || rawUrl,
+            width: width || titleW,
+            height: height || titleH,
+            caption: '',
+        });
+    } else if (post.is_gallery && post.media_metadata && typeof post.media_metadata === 'object') {
+        const galleryItems = Array.isArray(post?.gallery_data?.items)
+            ? post.gallery_data.items.filter(x => x?.media_id)
+            : Object.keys(post.media_metadata).map(media_id => ({media_id}));
+        for (const gItem of galleryItems) {
+            if (slides.length >= MAX_MULTI_IMAGES_PER_POST) break;
+            const mid = gItem.media_id;
+            const meta = post.media_metadata[mid];
+            if (!meta || meta.status !== 'valid' || meta.e !== 'Image') continue;
+            const mime = String(meta.m || 'image/jpeg').toLowerCase();
+            const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+            const cand = meta?.s?.u ? String(meta.s.u).replace(/&amp;/g, '&') : `https://i.redd.it/${mid}.${ext}`;
+            if (!cand.startsWith('https://')) continue;
+            const image = cand.includes('preview.redd.it') ? `https://i.redd.it/${mid}.${ext}` : cand;
+            let previewUrl = cand.includes('preview.redd.it') ? cand : '';
+            let thumb = '';
+            const width = parseDimension(meta?.s?.x) || titleW;
+            const height = parseDimension(meta?.s?.y) || titleH;
+            if (Array.isArray(meta.p) && meta.p.length > 0) {
+                const pick = meta.p.find(p => (p.x || 0) >= 320 && (p.x || 0) <= 640) || meta.p[meta.p.length - 1];
+                if (pick?.u) thumb = String(pick.u).replace(/&amp;/g, '&');
+                const hi = meta.p[meta.p.length - 1];
+                if (!previewUrl && hi?.u) previewUrl = String(hi.u).replace(/&amp;/g, '&');
+            }
+            slides.push({
+                image,
+                previewUrl: previewUrl || image,
+                thumb: thumb || previewUrl || image,
+                width,
+                height,
+                caption: stripHtml(String(gItem.caption ?? '')).trim().slice(0, 60),
+            });
+        }
+    }
+
+    const total = slides.length;
+    const out = [];
+    for (let i = 0; i < total; i++) {
+        const s = slides[i];
+        try {
+            validateHttps(s.image);
+            validateHttps(s.thumb);
+            validateHttps(s.previewUrl);
+        } catch { continue; }
+        const labelBase = s.caption ? `${baseTitle} · ${s.caption}` : baseTitle;
+        const title = total > 1 ? `${labelBase} (${i + 1}/${total})` : baseTitle;
+        const item = makeItem(src.id, i === 0 ? `reddit:${src.params.subreddit.toLowerCase()}:${id}` : `reddit:${src.params.subreddit.toLowerCase()}:${id}#${i + 1}`, {
+            title,
+            thumbnail: s.thumb,
+            preview_url: s.previewUrl,
+            image: s.image,
+            landing,
+            rating: isAdult ? Rating.ADULT : Rating.SAFE,
+            tags: [...new Set(tags)].slice(0, 24),
+            width: s.width,
+            height: s.height,
+            author,
+            license: `Reddit · r/${src.params.subreddit}`,
+            created_at: createdAt,
+        });
+        if (protectExtraItem(item)) out.push(item);
+    }
+    return out;
+}
+
+export function parseRedditPost(src, post) {
+    const list = parseRedditPostItems(src, post);
+    if (list.length === 0) throw new Error('Doğrudan görsel yok');
+    return list[0];
 }
 
 // =============================================================================
@@ -892,7 +1080,10 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
                     parsed.push(it);
             } catch {}
         }
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 20};
     }
 
@@ -913,7 +1104,10 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             if (needle) it._serverMatchedQuery = true;
             if (topicTerms.length > 0) it._serverMatchedTopics = true;
         }
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: parsed.length >= 12 && page < 5};
     }
 
@@ -921,7 +1115,10 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         if (!config.policy.safe || page > 1) return {items: [], rejected: 0, hasMore: false};
         const xml = await engine.fetchText(src.params.url, 2 * 1024 * 1024, cancellable);
         const parsed = parseSpaceRss(src, xml).filter(it => !needle || tokensMatch(needle, `${it.title} ${it.tags.join(' ')}`));
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -998,7 +1195,10 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             if (needle) it._serverMatchedQuery = true;
             parsed.push(it);
         }
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1052,37 +1252,49 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         if (!config.policy.safe) return {items: [], rejected: 0, hasMore: false};
         const params = {
             mediaType: 'StillImage',
-            limit: 24,
-            offset: (page - 1) * 24,
+            limit: 40,
+            offset: (page - 1) * 40,
         };
         if (effectiveQuery) params.q = effectiveQuery;
         const data = await engine.fetchJson(queryUrl('https://api.gbif.org/v1/occurrence/search', params), cancellable);
         const list = Array.isArray(data?.results) ? data.results : [];
         const parsed = [];
         for (const r of list) {
-            const m = Array.isArray(r?.media) ? r.media.find(x => x?.type === 'StillImage' && String(x?.identifier ?? '').startsWith('https://')) : null;
-            if (!m) continue;
-            const img = String(m.identifier);
-            try { validateHttps(img); } catch { continue; }
+            const imgs = Array.isArray(r?.media)
+                ? r.media.filter(x => x?.type === 'StillImage' && String(x?.identifier ?? '').startsWith('https://')).slice(0, 4)
+                : [];
+            if (imgs.length === 0) continue;
             const name = String(r.vernacularName || r.species || r.scientificName || 'Wildlife').trim();
             const place = String(r.country || r.locality || '').trim();
-            const it = makeItem('GBIF', `gbif:${r.key}`, {
-                title: place ? `${name} · ${place}` : name,
-                thumbnail: img,
-                preview_url: img,
-                image: img,
-                landing: `https://www.gbif.org/occurrence/${r.key}`,
-                rating: Rating.SAFE,
-                tags: [r.kingdom, r.class, r.order, r.species, 'wildlife', 'nature'].filter(Boolean).map(String),
-                author: String(m.creator || m.rightsHolder || ''),
-                license: String(m.license || 'CC · GBIF'),
-                created_at: parseDateSec(r.eventDate || m.created),
-            });
-            if (needle) it._serverMatchedQuery = true;
-            parsed.push(it);
+            const baseTitle = place ? `${name} · ${place}` : name;
+            const total = imgs.length;
+            for (let i = 0; i < total; i++) {
+                const m = imgs[i];
+                const img = String(m.identifier);
+                try { validateHttps(img); } catch { continue; }
+                const it = makeItem('GBIF', i === 0 ? `gbif:${r.key}` : `gbif:${r.key}#${i + 1}`, {
+                    title: total > 1 ? `${baseTitle} (${i + 1}/${total})` : baseTitle,
+                    thumbnail: img,
+                    preview_url: img,
+                    image: img,
+                    landing: `https://www.gbif.org/occurrence/${r.key}`,
+                    rating: Rating.SAFE,
+                    tags: [r.kingdom, r.class, r.order, r.species, 'wildlife', 'nature'].filter(Boolean).map(String),
+                    author: String(m.creator || m.rightsHolder || ''),
+                    license: String(m.license || 'CC · GBIF'),
+                    created_at: parseDateSec(r.eventDate || m.created),
+                });
+                if (needle) it._serverMatchedQuery = true;
+                parsed.push(it);
+                if (parsed.length >= 40) break;
+            }
+            if (parsed.length >= 40) break;
         }
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
-        return {items, rejected: parsed.length - items.length, hasMore: data?.endOfRecords === false};
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
+        return {items: items.slice(0, 24), rejected: parsed.length - Math.min(items.length, 24), hasMore: data?.endOfRecords === false};
     }
 
     case 'lemmy': {
@@ -1114,7 +1326,10 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
                 parsed.push(it);
             } catch {}
         }
-        const items = parsed.filter(w => protectExtraItem(w) && policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => protectExtraItem(w) && policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 20};
     }
 
@@ -1134,14 +1349,18 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         const list = Array.isArray(data) ? data : [];
         const parsed = [];
         for (const st of list) {
-            try {
-                const it = parseMastodonStatus(src, st);
+            for (const it of parseMastodonStatusItems(src, st)) {
                 if (needle && isAdult && !tokensMatch(needle, `${it.title} ${it.tags.join(' ')}`)) continue;
                 if (needle) it._serverMatchedQuery = true;
                 parsed.push(it);
-            } catch {}
+                if (parsed.length >= 48) break;
+            }
+            if (parsed.length >= 48) break;
         }
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1160,13 +1379,17 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         const list = Array.isArray(data) ? data : [];
         const parsed = [];
         for (const note of list) {
-            try {
-                const it = parseMisskeyNote(src, note);
+            for (const it of parseMisskeyNoteItems(src, note)) {
                 if (needle && !tokensMatch(needle, `${it.title} ${it.tags.join(' ')}`)) continue;
                 parsed.push(it);
-            } catch {}
+                if (parsed.length >= 48) break;
+            }
+            if (parsed.length >= 48) break;
         }
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1203,13 +1426,13 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         const qWords = config.query.trim().split(/\s+/).filter(Boolean);
         if (qWords.length > 0) tags.push(qWords[0].toLowerCase());
         else if (tags.length < 2) {
-            if (config.gallery_order === 'newest') tags.push('order:id_desc');
-            else if (config.gallery_order === 'random') tags.push('order:random');
-            else tags.push('order:score');
+            // Avoid order:score on Danbooru without -animated (2-tag anonymous limit makes order:score return 85%+ mp4 videos)
+            if (config.gallery_order === 'random') tags.push('order:random');
+            else tags.push('-animated');
         }
         if (tags.length > 2) tags.length = 2;
         const data = await engine.fetchJson(queryUrl(`https://${src.params.host}/posts.json`, {
-            limit: 24,
+            limit: 32,
             page,
             tags: tags.join(' '),
         }), cancellable);
@@ -1220,6 +1443,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
                 const it = parseDanbooruPost(src, v);
                 if (needle) it._serverMatchedQuery = true;
                 parsed.push(it);
+                if (parsed.length >= 24) break;
             } catch {}
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
@@ -1227,14 +1451,21 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
     }
 
     case 'e621': {
-        if (!config.policy.safe && !config.policy.sketchy && !config.policy.adult)
+        const safeOnly = Boolean(src.params?.safeOnly);
+        if (safeOnly && !config.policy.safe)
+            return {items: [], rejected: 0, hasMore: false};
+        if (!safeOnly && !config.policy.safe && !config.policy.sketchy && !config.policy.adult)
             return {items: [], rejected: 0, hasMore: false};
         const tags = ['-animated', '-cub', '-bestiality'];
-        const classes = [config.policy.safe, config.policy.sketchy, config.policy.adult].filter(Boolean).length;
-        if (classes === 1)
-            tags.push(config.policy.safe ? 'rating:s' : config.policy.sketchy ? 'rating:q' : 'rating:e');
-        else if (classes === 2 && !config.policy.safe)
-            tags.push('-rating:s');
+        if (safeOnly) {
+            tags.push('rating:s');
+        } else {
+            const classes = [config.policy.safe, config.policy.sketchy, config.policy.adult].filter(Boolean).length;
+            if (classes === 1)
+                tags.push(config.policy.safe ? 'rating:s' : config.policy.sketchy ? 'rating:q' : 'rating:e');
+            else if (classes === 2 && !config.policy.safe)
+                tags.push('-rating:s');
+        }
         const qWords = config.query.trim().split(/\s+/).filter(Boolean);
         for (const w of qWords.slice(0, 1)) tags.push(w.toLowerCase());
         if (config.gallery_order === 'newest') tags.push('order:id_desc');
@@ -1252,12 +1483,88 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         for (const v of list) {
             try {
                 const it = parseE621Post(src, v);
+                if (safeOnly && it.rating !== Rating.SAFE) continue;
                 if (needle) it._serverMatchedQuery = true;
                 parsed.push(it);
             } catch {}
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 24};
+    }
+
+    case 'bluesky_feed': {
+        const isAdultFeed = Boolean(src.params?.adult);
+        if (isAdultFeed && !config.policy.adult && !config.policy.sketchy)
+            return {items: [], rejected: 0, hasMore: false};
+        if (!isAdultFeed && !config.policy.safe && !config.policy.sketchy)
+            return {items: [], rejected: 0, hasMore: false};
+        const cursorKey = `${src.id}:${config.gallery_order}`;
+        if (page === 1) engine._bskyCursors?.delete(cursorKey);
+        const cursor = page > 1 ? (engine._bskyCursors?.get(cursorKey) || '') : '';
+        if (page > 1 && !cursor) return {items: [], rejected: 0, hasMore: false};
+        const data = await engine.fetchJson(queryUrl('https://public.api.bsky.app/xrpc/app.bsky.feed.getFeed', {
+            feed: src.params.feedUri,
+            limit: 30,
+            cursor: cursor || undefined,
+        }), cancellable);
+        const feed = Array.isArray(data?.feed) ? data.feed : [];
+        const nextCursor = String(data?.cursor ?? '');
+        if (nextCursor && engine._bskyCursors) engine._bskyCursors.set(cursorKey, nextCursor);
+        const parsed = [];
+        for (const entry of feed) {
+            for (const it of parseBlueskyFeedItems(src, entry)) {
+                if (needle && !tokensMatch(needle, `${it.title} ${it.author} ${it.tags.join(' ')}`)) continue;
+                parsed.push(it);
+                if (parsed.length >= 48) break;
+            }
+            if (parsed.length >= 48) break;
+        }
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        return {items, rejected: parsed.length - items.length, hasMore: Boolean(nextCursor) && page < 10};
+    }
+
+    case 'smk': {
+        if (!config.policy.unknown) return {items: [], rejected: 0, hasMore: false};
+        const q = effectiveQuery || 'landscape';
+        const pageSize = 20;
+        const data = await engine.fetchJson(queryUrl('https://api.smk.dk/api/v1/art/search/', {
+            keys: q,
+            filters: '[has_image:true],[public_domain:true]',
+            rows: pageSize,
+            offset: (page - 1) * pageSize,
+        }), cancellable);
+        const list = Array.isArray(data?.items) ? data.items : [];
+        const parsed = [];
+        for (const v of list) {
+            try {
+                const it = parseSmkItem(src, v);
+                if (needle) it._serverMatchedQuery = true;
+                if (topicTerms.length > 0) it._serverMatchedTopics = true;
+                parsed.push(it);
+            } catch {}
+        }
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        const found = Number(data?.found);
+        return {items, rejected: parsed.length - items.length, hasMore: Number.isFinite(found) ? page * pageSize < found : list.length >= pageSize};
+    }
+
+    case 'nekos_best': {
+        if (!config.policy.safe || page > 4) return {items: [], rejected: 0, hasMore: false};
+        const cat = src.params?.category || 'waifu';
+        const data = await engine.fetchJson(queryUrl(`https://nekos.best/api/v2/${encodeURIComponent(cat)}`, {
+            amount: 20,
+        }), cancellable);
+        const list = Array.isArray(data?.results) ? data.results : [];
+        const parsed = [];
+        for (const v of list) {
+            try {
+                const it = parseNekosBestItem(src, v);
+                if (needle && !tokensMatch(needle, `${it.title} ${it.author}`)) continue;
+                parsed.push(it);
+            } catch {}
+        }
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
+        return {items, rejected: parsed.length - items.length, hasMore: page < 4 && !needle};
     }
 
     case 'gelbooru': {
@@ -1419,13 +1726,17 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             if (nextAfter && engine._redditCursors) engine._redditCursors.set(cursorKey, nextAfter);
             const parsed = [];
             for (const ch of children) {
-                try {
-                    const it = parseRedditPost(src, ch?.data);
+                for (const it of parseRedditPostItems(src, ch?.data)) {
                     if (needle) it._serverMatchedQuery = true;
                     parsed.push(it);
-                } catch {}
+                    if (parsed.length >= 48) break;
+                }
+                if (parsed.length >= 48) break;
             }
-            const items = parsed.filter(w => policyAccepts(config.policy, w));
+            const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+            const items = typeof engine.filterAliveItems === 'function'
+                ? await engine.filterAliveItems(accepted, cancellable, 8)
+                : accepted;
             return {items, rejected: parsed.length - items.length, hasMore: Boolean(nextAfter)};
         }
 
@@ -1434,7 +1745,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         if (page > 1 && !beforeTs) return {items: [], rejected: 0, hasMore: false};
         const params = {
             subreddit: sub,
-            limit: 20,
+            limit: 40,
             sort: 'desc',
             before: beforeTs || undefined,
             title: effectiveQuery ? effectiveQuery.slice(0, 64) : undefined,
@@ -1453,12 +1764,16 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
                     await new Promise((resolve, reject) => {
                         let cid = 0;
                         const tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1600 * (attempt + 1), () => {
-                            if (cid && cancellable) cancellable.disconnect(cid);
+                            if (cid && cancellable && !cancellable.is_cancelled()) {
+                                try { cancellable.disconnect(cid); } catch {}
+                                cid = 0;
+                            }
                             resolve();
                             return GLib.SOURCE_REMOVE;
                         });
                         if (cancellable) {
                             cid = cancellable.connect(() => {
+                                cid = 0;
                                 GLib.Source.remove(tid);
                                 reject(new Error('İptal edildi'));
                             });
@@ -1475,16 +1790,20 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         for (const post of posts) {
             const ts = parseDateSec(post?.created_utc || post?.created);
             if (ts > 0 && (oldestSec === 0 || ts < oldestSec)) oldestSec = ts;
-            try {
-                const it = parseRedditPost(src, post);
+            for (const it of parseRedditPostItems(src, post)) {
                 if (needle) it._serverMatchedQuery = true;
                 parsed.push(it);
-            } catch {}
+                if (parsed.length >= 40) break;
+            }
+            if (parsed.length >= 40) break;
         }
         if (oldestSec > 0 && engine._redditCursors)
             engine._redditCursors.set(cursorKey, String(oldestSec - 1));
-        const items = parsed.filter(w => policyAccepts(config.policy, w));
-        return {items, rejected: parsed.length - items.length, hasMore: posts.length >= 20 && oldestSec > 0};
+        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
+        const items = typeof engine.filterAliveItems === 'function'
+            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            : accepted;
+        return {items, rejected: parsed.length - items.length, hasMore: posts.length >= 30 && oldestSec > 0};
     }
 
     default:

@@ -1,4 +1,4 @@
-// Modal dialogs: 200-Topic Selector (batched), 187+ Source Manager (8 groups, Custom Subreddits, Reddit OAuth2 & Wallhaven Keyring), and About Dialog.
+// Modal dialogs: 200-Topic Selector (batched), 199+ Source Manager (8 groups, Custom Subreddits, Approved Reddit OAuth2 & Wallhaven Keyring), and About Dialog.
 import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -317,7 +317,11 @@ export function openSourcesDialog(parent, state) {
                 grp.remove(row);
                 const idx = rowMeta.findIndex(m => m.row === row);
                 if (idx >= 0) rowMeta.splice(idx, 1);
+                const baseTitle = groupDefs.find(([k]) => k === groupKey)?.[1] || '';
+                const cnt = rowMeta.filter(m => m.groupKey === groupKey).length;
+                if (baseTitle) grp.title = `${baseTitle} (${cnt})`;
                 dialog.title = `${t('settings.sources_row')} (${allSources(config).length})`;
+                applyFilter();
                 state.onConfigChanged(true);
             });
             row.add_suffix(delBtn);
@@ -368,15 +372,24 @@ export function openSourcesDialog(parent, state) {
         title: t('sources.reddit_oauth_guide_title'),
         subtitle: GLib.markup_escape_text(t('sources.reddit_oauth_guide_desc', {uri: REDDIT_REDIRECT_URI}), -1),
     });
+    const oauthLinkBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 4, valign: Gtk.Align.CENTER});
+    const openPolicyBtn = new Gtk.Button({
+        label: 'Reddit API Policy',
+        css_classes: ['flat'],
+    });
+    openPolicyBtn.connect('clicked', () => {
+        try { Gio.AppInfo.launch_default_for_uri('https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy', null); } catch {}
+    });
     const openAppsBtn = new Gtk.Button({
-        label: 'reddit.com/prefs/apps',
-        valign: Gtk.Align.CENTER,
+        label: 'developers.reddit.com',
         css_classes: ['flat'],
     });
     openAppsBtn.connect('clicked', () => {
-        try { Gio.AppInfo.launch_default_for_uri('https://www.reddit.com/prefs/apps', null); } catch {}
+        try { Gio.AppInfo.launch_default_for_uri('https://developers.reddit.com/app-registration', null); } catch {}
     });
-    oauthHintRow.add_suffix(openAppsBtn);
+    oauthLinkBox.append(openPolicyBtn);
+    oauthLinkBox.append(openAppsBtn);
+    oauthHintRow.add_suffix(oauthLinkBox);
     oauthExp.add_row(oauthHintRow);
 
     const clientIdRow = new Adw.EntryRow({
@@ -440,6 +453,7 @@ export function openSourcesDialog(parent, state) {
             state.onConfigChanged(true);
         }).catch(err => {
             oauthLoginBtn.sensitive = true;
+            if (!oauthCancel || oauthCancel.is_cancelled()) return;
             state.toast(String(err?.message || err));
         });
     });
@@ -448,6 +462,8 @@ export function openSourcesDialog(parent, state) {
             state.redditAuth = null;
             state.engine?.setRedditAuth(null);
             state.engine?.clearSearchCache();
+            clientIdRow.text = '';
+            clientSecretRow.text = '';
             updateOAuthUi();
             state.toast(t('common.done'));
             state.onConfigChanged(true);
@@ -502,6 +518,7 @@ export function openSourcesDialog(parent, state) {
                             config.local_directory = p;
                             folderRow.subtitle = GLib.markup_escape_text(p, -1);
                             state.engine?.invalidateLocalIndex();
+                            state.syncDirectoryWatchers?.();
                             state.onConfigChanged(true);
                         }
                     } catch {}
@@ -529,15 +546,25 @@ export function openSourcesDialog(parent, state) {
             return;
         }
         const entry = {name: sub, nsfw: subNsfwToggle.active, enabled: true};
+        if ((config.custom_subreddits || []).length >= 100) {
+            state.toast(t('sources.custom_reddit_invalid'));
+            return;
+        }
         config.custom_subreddits = [entry, ...(config.custom_subreddits || [])].slice(0, 100);
         const src = makeCustomRedditSource(entry);
         if (src) {
             config[src.key] = true;
             const grpKey = entry.nsfw ? 'reddit_nsfw' : 'reddit_sfw';
             const grp = groupByKey.get(grpKey);
-            if (grp) addSourceRow(grp, grpKey, src, entry);
+            if (grp) {
+                addSourceRow(grp, grpKey, src, entry);
+                const baseTitle = groupDefs.find(([k]) => k === grpKey)?.[1] || '';
+                const cnt = rowMeta.filter(m => m.groupKey === grpKey).length;
+                if (baseTitle) grp.title = `${baseTitle} (${cnt})`;
+            }
             subEntryRow.text = '';
             dialog.title = `${t('settings.sources_row')} (${allSources(config).length})`;
+            applyFilter();
             state.toast(t('sources.custom_reddit_added', {sub: `r/${sub}`}));
             state.onConfigChanged(true);
         }
@@ -610,6 +637,10 @@ export function openSourcesDialog(parent, state) {
         const row = new Adw.SwitchRow({title: label, active: Boolean(config.categories[idx])});
         row.add_prefix(new Gtk.Image({icon_name: iconName}));
         row.connect('notify::active', () => {
+            if (!row.active && config.categories.filter((v, i) => i !== idx && v).length === 0) {
+                row.active = true;
+                return;
+            }
             config.categories[idx] = row.active;
             state.onConfigChanged(true);
         });

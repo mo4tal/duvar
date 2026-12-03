@@ -449,6 +449,10 @@ export default class Duvar extends Extension {
             if (this._antigravityKey === nextKey && record?.antigravityApplied)
                 return true;
         }
+        if (!pair) {
+            if (!record?.antigravityApplied && !record?.antigravityPrev && !this._antigravityKey)
+                return true;
+        }
         const path = this._antigravityConfigPath();
         const file = Gio.File.new_for_path(path);
         let rawBytes;
@@ -578,9 +582,14 @@ export default class Duvar extends Extension {
             if (previous !== null && original !== previous) {
                 // GTK may cache the parent stylesheet bytes in open processes.
                 // Neutralize our import for those providers before removing it.
-                if (!GLib.file_test(companion, GLib.FileTest.IS_SYMLINK))
-                    GLib.file_set_contents(companion, '/* Duvar palette disabled. */\n');
-                GLib.file_set_contents(path, original);
+                if (!GLib.file_test(companion, GLib.FileTest.IS_SYMLINK)) {
+                    this._writingFiles++;
+                    try { GLib.file_set_contents(companion, '/* Duvar palette disabled. */\n'); }
+                    finally { this._writingFiles--; }
+                }
+                this._writingFiles++;
+                try { GLib.file_set_contents(path, original); }
+                finally { this._writingFiles--; }
                 if (refresh && this._settings.get_boolean('palette-adwaita-refresh'))
                     this._refreshAdwaita();
             }
@@ -1112,6 +1121,7 @@ export default class Duvar extends Extension {
         this._repairAttempts = 0;
         this._repairWindowStart = 0;
         this._repairExhausted = false;
+        this._panelButtons = null;
         this._settings = null;
         this._iface = null;
         this._bg = null;

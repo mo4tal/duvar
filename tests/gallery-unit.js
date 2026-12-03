@@ -6,32 +6,34 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {
-    parseArtStationItem, parseDanbooruPost, parseDeviantArtRss, parseE621Post,
+    parseArtStationItem, parseBlueskyFeedItems, parseBlueskyFeedPost, parseDanbooruPost, parseDeviantArtRss, parseE621Post,
     parseEShuushuuItem, parseGelbooruPost, parseGithubTreeItem, parseLemmyPost,
-    parseMastodonStatus, parseMisskeyNote, parseNekosMoeItem, parsePahealXml,
-    parsePeapixItem, parsePhilomenaItem, parseRedditPost, parseSpaceRss, parseWinSpotlightEntry,
+    parseMastodonStatus, parseMastodonStatusItems, parseMisskeyNote, parseMisskeyNoteItems, parseNekosBestItem, parseNekosMoeItem, parsePahealXml,
+    parsePeapixItem, parsePhilomenaItem, parseRedditPost, parseRedditPostItems, parseSmkItem, parseSpaceRss, parseWinSpotlightEntry, protectExtraItem,
 } from '../extension/gallery/adapters-extra.js';
 import {allTopics, catalogAccepts, selectedTopicQueryTerms, topicSearchKey} from '../extension/gallery/catalog.js';
 import {contentHashFingerprint, dedupeWallpapers, DiscoveryMemory, SeenFlag} from '../extension/gallery/discovery.js';
+import {LocalInventoryIndex} from '../extension/gallery/matcher.js';
 import {
-    allSources, APP_VERSION, compatibilityNotes, defaultConfig, defaultPolicy,
+    allSources, APP_VERSION, compatibilityNotes, CURRENT_SCHEMA_VERSION, defaultConfig, defaultPolicy,
     describeSourceShort, enabledSources, makeCustomRedditSource, normalizeSubredditName,
     persistentConfig, policyAccepts, Rating, sortWallpapers, SOURCE_BY_KEY, SOURCES,
     summarizeSourceNames, validateConfig, wallhavenPurity,
 } from '../extension/gallery/model.js';
 import {
-    buildBooruTags, GalleryEngine, parseBooru, parseCivitai, parseDate,
-    parseInaturalist, parseKonachan, parseOpenverse, parsePicsum, parseSafebooru,
-    parseWallhaven, validateHttpsUrl,
+    buildBooruTags, GalleryEngine, isDeletedPlaceholderDims, isPermanentDeadError, parseBooru, parseCivitai, parseDate,
+    parseInaturalist, parseInaturalistItems, parseKonachan, parseOpenverse, parsePicsum, parseSafebooru,
+    parseWallhaven, readImageHeaderDims, validateHttpsUrl,
 } from '../extension/gallery/providers.js';
-import {restoreTrashedFile, trashFile} from '../extension/gallery/store.js';
+import {isConfigWritable, loadConfig, restoreTrashedFile, saveConfig, trashFile} from '../extension/gallery/store.js';
 import {createI18n, SUPPORTED_LANGUAGES} from '../extension/i18n.js';
 
 function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.13.1', `Expected APP_VERSION 0.13.1, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.14.0', `Expected APP_VERSION 0.14.0, got ${APP_VERSION}`);
+assert(CURRENT_SCHEMA_VERSION === 3, `Expected CURRENT_SCHEMA_VERSION 3, got ${CURRENT_SCHEMA_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
 const gen = allTopics(false);
@@ -85,10 +87,10 @@ assert(persistentConfig(cfg).policy.adult, 'remember_sensitive persists adult');
 const validated = validateConfig({local_directory: 'relative/path', cache_mib: 99999, memory_mib: 99999, wallhaven_top_range: 'bad'});
 assert(validated.local_directory === '' && validated.cache_mib === 5120 && validated.memory_mib === 5120 && validated.wallhaven_top_range === '1M', 'Config validation clamps 5 GB limits & rejects invalid values');
 
-// 3. 187-source registry (<= 20 curated static repos, 50 SFW Reddit, 50 NSFW Reddit, 24 opt-in adult_art, custom subreddits)
-assert(SOURCES.length === 187, `Expected 187 sources registered, got ${SOURCES.length}`);
-assert(new Set(SOURCES.map(s => s.id)).size === 187, 'Unique source IDs');
-assert(new Set(SOURCES.map(s => s.key)).size === 187, 'Unique source keys');
+// 3. 199-source live-verified registry (<= 20 curated static repos, 50 SFW Reddit, 50 NSFW Reddit, 26 opt-in adult_art, custom subreddits)
+assert(SOURCES.length === 199, `Expected 199 sources registered, got ${SOURCES.length}`);
+assert(new Set(SOURCES.map(s => s.id)).size === 199, 'Unique source IDs');
+assert(new Set(SOURCES.map(s => s.key)).size === 199, 'Unique source keys');
 assert(SOURCES.every(s => typeof s.desc === 'string' && s.desc.length > 10 && typeof s.descTr === 'string' && s.descTr.length > 10), 'Every source has clear EN + TR descriptions');
 const staticRepos = SOURCES.filter(s => s.curatedStatic);
 assert(staticRepos.length === 20, `Expected exactly 20 curated static GitHub repos (<=20 cap), got ${staticRepos.length}`);
@@ -97,14 +99,15 @@ const redditNsfw = SOURCES.filter(s => s.group === 'reddit_nsfw');
 assert(redditSfw.length === 50 && redditSfw.every(s => !s.nsfwCapable && !s.defaultEnabled), `Expected 50 SFW Reddit sources, got ${redditSfw.length}`);
 assert(redditNsfw.length === 50 && redditNsfw.every(s => s.nsfwCapable && !s.defaultEnabled), `Expected 50 NSFW Reddit sources, got ${redditNsfw.length}`);
 const nsfwGroup = SOURCES.filter(s => s.group === 'adult_art');
-assert(nsfwGroup.length === 24 && nsfwGroup.every(s => s.nsfwCapable && !s.defaultEnabled), `Expected 24 opt-in NSFW-capable sources, got ${nsfwGroup.length}`);
+assert(nsfwGroup.length === 26 && nsfwGroup.every(s => s.nsfwCapable && !s.defaultEnabled), `Expected 26 opt-in NSFW-capable sources, got ${nsfwGroup.length}`);
+assert(!SOURCE_BY_KEY.has('manebooru') && !SOURCE_BY_KEY.has('reddit_nsfw_hentaiwallpaper'), 'Broken/banned sources Manebooru and r/HentaiWallpaper removed');
 assert(enabledSources(defaultConfig()).length === 4, 'Default enabled sources: Wallhaven + Openverse + Picsum + WinSpotlight');
 assert(normalizeSubredditName('https://www.reddit.com/r/EarthPorn/') === 'EarthPorn', 'Subreddit URL normalization');
 assert(normalizeSubredditName('r/cyberpunk_2077') === 'cyberpunk_2077', 'Subreddit r/ prefix normalization');
 assert(normalizeSubredditName('bad sub!@#') === '', 'Invalid subreddit name rejected');
 const customCfg = validateConfig({custom_subreddits: [{name: 'r/OLED_Wallpapers', nsfw: false, enabled: true}]});
 assert(customCfg.custom_subreddits.length === 1 && customCfg.custom_subreddits[0].name === 'OLED_Wallpapers', 'Custom subreddit validated');
-assert(allSources(customCfg).length === 188 && enabledSources(customCfg).some(s => s.id === 'CustomReddit:OLED_Wallpapers'), 'Custom subreddit integrated into enabledSources');
+assert(allSources(customCfg).length === 200 && enabledSources(customCfg).some(s => s.id === 'CustomReddit:OLED_Wallpapers'), 'Custom subreddit integrated into enabledSources');
 assert(summarizeSourceNames(['A', 'B', 'C', 'D', 'E'], 3) === 'A, B, C (+2)', 'Concise source name summarizer');
 assert(describeSourceShort(SOURCE_BY_KEY.get('wallhaven'), null, 'tr').includes('HD/4K'), 'Detailed Turkish source description');
 assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false, picsum: false, win_spotlight: false}).length === 1, 'Empty sources warning');
@@ -263,7 +266,7 @@ const asItem = parseArtStationItem(SOURCE_BY_KEY.get('artstation_trending'), {
 });
 assert(asItem.image === 'https://cdnb.artstation.com/p/a/large/test.jpg' && asItem.preview_url === 'https://cdnb.artstation.com/p/a/medium/test.jpg', 'ArtStation parser strips timestamp prefix before /large/ and /medium/');
 
-const rdBackup = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpapers'), {
+const rdBackup = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpaper'), {
     id: 'abc99',
     title: 'Mountain [3840x2160]',
     url_overridden_by_dest: 'https://i.redd.it/deleted404.jpg',
@@ -277,13 +280,44 @@ const rdBackup = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpapers'), {
 });
 assert(rdBackup.preview_url.startsWith('https://preview.redd.it/deleted404.jpg?auto=webp&s=123') && rdBackup.thumbnail.includes('width=640'), 'Reddit parser preserves full-res preview.redd.it backup for 404 resilience');
 
+let imgurNsfwSkipped = false;
+try {
+    parseRedditPost(SOURCE_BY_KEY.get('reddit_nsfw_animewallpapernsfw'), {
+        id: 'deadimgur',
+        title: 'Old purged post',
+        url_overridden_by_dest: 'https://i.imgur.com/purged123.jpg',
+        over_18: true,
+    });
+} catch { imgurNsfwSkipped = true; }
+assert(imgurNsfwSkipped, 'Reddit parser skips dead May-2023 purged Imgur NSFW URLs');
+
+let deletedSelftextSkipped = false;
+try {
+    parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpaper'), {
+        id: 'del1',
+        title: 'Deleted post',
+        selftext: '[deleted]',
+        url_overridden_by_dest: 'https://i.redd.it/gone.jpg',
+    });
+} catch { deletedSelftextSkipped = true; }
+assert(deletedSelftextSkipped, 'Reddit parser skips [deleted] selftext posts');
+
+assert(isDeletedPlaceholderDims(161, 81, false), 'Imgur 161x81 removed banner flagged as deleted placeholder');
+assert(isDeletedPlaceholderDims(130, 60, false), 'Reddit 130x60 deleted stub flagged as deleted placeholder');
+assert(!isDeletedPlaceholderDims(1920, 1080, false), 'Real 1080p wallpaper passes placeholder check');
+assert(!isDeletedPlaceholderDims(1, 1, true), 'Local files bypass remote placeholder check');
+assert(isPermanentDeadError(new Error('HTTP 404')) && isPermanentDeadError(new Error('HTTP 410')) &&
+    isPermanentDeadError(new Error('HTTP 404 (Imgur görseli silinmiş)')), 'Permanent 404/410/removed errors classified as dead');
+assert(!isPermanentDeadError(new Error('HTTP 429 (12s)')) && !isPermanentDeadError(new Error('İptal edildi')), 'Transient 429/cancel errors not classified as permanently dead');
+
 const aiTags = buildBooruTags('AIBooru', {...defaultConfig(), gallery_order: 'source'});
 assert(aiTags.includes('order:id_desc'), `AIBooru default sort uses order:id_desc, got: ${aiTags.join(' ')}`);
 
 const engBuckets = new GalleryEngine(64);
-assert(engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('reddit_wallpapers')).throttled === true &&
-    engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('reddit_wallpapers')).maxActive === 1, 'Arctic Shift Reddit bucket is throttled to 1 lane');
+assert(engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('reddit_wallpaper')).throttled === true &&
+    engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('reddit_wallpaper')).maxActive === 1, 'Arctic Shift Reddit bucket is throttled to 1 lane');
 assert(engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('wallhaven')).throttled === false, 'Wallhaven runs on unthrottled lane');
+assert(engBuckets.sourceHostBucket(SOURCE_BY_KEY.get('bsky_photo')).host === 'public.api.bsky.app', 'Bluesky bucket registered');
 engBuckets.destroy();
 
 const daItems = parseDeviantArtRss(SOURCE_BY_KEY.get('da_wallpapers'),
@@ -347,12 +381,108 @@ const nmoePost = parseNekosMoeItem(SOURCE_BY_KEY.get('nekos_moe'), {
 });
 assert(nmoePost.rating === Rating.ADULT && nmoePost.image === 'https://nekos.moe/image/abc123', 'Nekos.moe parser');
 
-const redSingle = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpapers'), {
+const nbPost = parseNekosBestItem(SOURCE_BY_KEY.get('nekos_best'), {
+    url: 'https://nekos.best/api/v2/waifu/sample-123.png', artist_name: 'Artist',
+    source_url: 'https://www.pixiv.net/en/artworks/123', dimensions: {width: 1920, height: 1080},
+});
+assert(nbPost.rating === Rating.SAFE && nbPost.width === 1920, 'Nekos.best parser');
+
+const bskyPost = parseBlueskyFeedPost(SOURCE_BY_KEY.get('bsky_photo'), {
+    post: {
+        uri: 'at://did:plc:abc/app.bsky.feed.post/xyz123',
+        author: {handle: 'photog.bsky.social', displayName: 'Photog'},
+        record: {text: 'Sunset over #alps', createdAt: '2026-12-02T10:00:00Z'},
+        labels: [],
+        embed: {images: [{thumb: 'https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/img1', fullsize: 'https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc/img1', alt: 'Alpine sunset', aspectRatio: {width: 3840, height: 2160}}]},
+    },
+});
+assert(bskyPost.rating === Rating.SAFE && bskyPost.width === 3840 && bskyPost.tags.includes('alps'), 'Bluesky SFW feed parser');
+
+let bskyAdultBlockedOnSfw = false;
+try {
+    parseBlueskyFeedPost(SOURCE_BY_KEY.get('bsky_photo'), {
+        post: {
+            uri: 'at://did:plc:abc/app.bsky.feed.post/xyz999',
+            author: {handle: 'a.bsky.social'},
+            record: {text: 'test'},
+            labels: [{val: 'porn'}],
+            embed: {images: [{thumb: 'https://cdn.bsky.app/t', fullsize: 'https://cdn.bsky.app/f'}]},
+        },
+    });
+} catch { bskyAdultBlockedOnSfw = true; }
+assert(bskyAdultBlockedOnSfw, 'Bluesky SFW feed must drop adult-labeled posts');
+
+const smkPost = parseSmkItem(SOURCE_BY_KEY.get('smk'), {
+    object_number: 'KKS2004-95',
+    titles: [{title: 'Valley Landscape', language: 'engelsk'}],
+    artist: ['John Marin'],
+    image_thumbnail: 'https://iip-thumb.smk.dk/iiif/jp2/test/full/!1024,/0/default.jpg',
+    image_iiif_id: 'https://iip.smk.dk/iiif/jp2/test',
+    image_width: 5760,
+    image_height: 3840,
+});
+assert(smkPost.rating === Rating.UNKNOWN && smkPost.width === 5760 && smkPost.image.includes('!2560,2560'), 'SMK CC0 museum parser');
+
+const redSingle = parseRedditPost(SOURCE_BY_KEY.get('reddit_wallpaper'), {
     id: 'r1', title: 'Alpine Peak [3840x2160]', url: 'https://i.redd.it/sample123.jpeg',
-    over_18: false, subreddit: 'wallpapers', author: 'photog', created_utc: 1764000000,
-    permalink: '/r/wallpapers/comments/r1/alpine/',
+    over_18: false, subreddit: 'wallpaper', author: 'photog', created_utc: 1764000000,
+    permalink: '/r/wallpaper/comments/r1/alpine/',
 });
 assert(redSingle.width === 3840 && redSingle.height === 2160 && redSingle.rating === Rating.SAFE, 'Reddit single image parser');
+
+// Multi-image expansion across Reddit gallery, Bluesky, Mastodon, Misskey & iNaturalist
+const redMultiGallery = parseRedditPostItems(SOURCE_BY_KEY.get('reddit_wallpaper'), {
+    id: 'gal1', title: 'Day and Night Pair', is_gallery: true, over_18: false, subreddit: 'wallpaper',
+    gallery_data: {items: [{media_id: 'm1', caption: 'Day'}, {media_id: 'm2', caption: 'Night'}]},
+    media_metadata: {
+        m1: {status: 'valid', e: 'Image', m: 'image/png', s: {x: 3840, y: 2160, u: 'https://preview.redd.it/m1.png?s=1'}},
+        m2: {status: 'valid', e: 'Image', m: 'image/jpeg', s: {x: 3840, y: 2160, u: 'https://preview.redd.it/m2.jpg?s=2'}},
+    },
+});
+assert(redMultiGallery.length === 2 && redMultiGallery[0].id === 'reddit:wallpaper:gal1' && redMultiGallery[1].id === 'reddit:wallpaper:gal1#2' &&
+    redMultiGallery[0].title.includes('(1/2)') && redMultiGallery[1].title.includes('(2/2)'), 'Reddit gallery expands all slides');
+
+const bskyMulti = parseBlueskyFeedItems(SOURCE_BY_KEY.get('bsky_photo'), {
+    post: {
+        uri: 'at://did:plc:abc/app.bsky.feed.post/multi1',
+        author: {handle: 'p.bsky.social'},
+        record: {text: 'Two shots #landscape'},
+        labels: [],
+        embed: {images: [
+            {thumb: 'https://cdn.bsky.app/t1', fullsize: 'https://cdn.bsky.app/f1', aspectRatio: {width: 2000, height: 1200}},
+            {thumb: 'https://cdn.bsky.app/t2', fullsize: 'https://cdn.bsky.app/f2', aspectRatio: {width: 2400, height: 1600}},
+        ]},
+    },
+});
+assert(bskyMulti.length === 2 && bskyMulti[1].id.endsWith('#2') && bskyMulti[1].width === 2400, 'Bluesky expands multi-image posts');
+
+const mastoMulti = parseMastodonStatusItems(SOURCE_BY_KEY.get('masto_wallpapers'), {
+    id: 'm99', sensitive: false, tags: [{name: 'wallpaper'}],
+    media_attachments: [
+        {type: 'image', url: 'https://files.mastodon.social/1.jpg', preview_url: 'https://files.mastodon.social/t1.jpg', meta: {original: {width: 1920, height: 1080}}},
+        {type: 'image', url: 'https://files.mastodon.social/2.jpg', preview_url: 'https://files.mastodon.social/t2.jpg', meta: {original: {width: 2560, height: 1440}}},
+    ],
+});
+assert(mastoMulti.length === 2 && mastoMulti[1].id.endsWith('#2') && mastoMulti[1].width === 2560, 'Mastodon expands multi-image posts');
+
+const misskeyMulti = parseMisskeyNoteItems(SOURCE_BY_KEY.get('misskey_r18'), {
+    id: 'mk9', text: 'Set', tags: ['R18'],
+    files: [
+        {type: 'image/png', isSensitive: true, url: 'https://proxy.misskeyusercontent.jp/1.png', properties: {width: 1600, height: 2200}},
+        {type: 'image/png', isSensitive: true, url: 'https://proxy.misskeyusercontent.jp/2.png', properties: {width: 1800, height: 2400}},
+    ],
+});
+assert(misskeyMulti.length === 2 && misskeyMulti[1].id.endsWith('#2') && misskeyMulti[1].width === 1800, 'Misskey expands multi-image notes');
+
+const inatMulti = parseInaturalistItems({
+    id: 555,
+    taxon: {preferred_common_name: 'Red Fox'},
+    photos: [
+        {url: 'https://inaturalist-open-data.s3.amazonaws.com/photos/1/square.jpg', original_dimensions: {width: 2048, height: 1365}},
+        {url: 'https://inaturalist-open-data.s3.amazonaws.com/photos/2/square.jpg', original_dimensions: {width: 2048, height: 1536}},
+    ],
+});
+assert(inatMulti.length === 2 && inatMulti[1].id === 'inat:555#2' && inatMulti[1].title.includes('(2/2)'), 'iNaturalist expands multi-photo observations');
 
 const redGallery = parseRedditPost(SOURCE_BY_KEY.get('reddit_nsfw_ecchi'), {
     id: 'r2', title: 'Art Set', is_gallery: true, over_18: true, subreddit: 'ecchi',
@@ -562,4 +692,77 @@ for (const f of jsFiles) {
     }
 }
 
-console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales live-resolved, ${checkedTKeys.size} UI t() calls, 200 topics, 187 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);
+// 10. Regression tests: header dimension parsing, SAFE blocked-tag guard, dHash dedupe & schema_version=3 persistence
+{
+    // PNG header (161x81 Imgur removed stub vs 1920x1080 wallpaper)
+    const mkPngHdr = (w, h) => {
+        const b = new Uint8Array(24);
+        b.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 0);
+        b[16] = (w >>> 24) & 0xff; b[17] = (w >>> 16) & 0xff; b[18] = (w >>> 8) & 0xff; b[19] = w & 0xff;
+        b[20] = (h >>> 24) & 0xff; b[21] = (h >>> 16) & 0xff; b[22] = (h >>> 8) & 0xff; b[23] = h & 0xff;
+        return b;
+    };
+    const stubPng = readImageHeaderDims(mkPngHdr(161, 81));
+    assert(stubPng && stubPng.width === 161 && stubPng.height === 81, 'PNG header dims 161x81');
+    assert(isDeletedPlaceholderDims(stubPng.width, stubPng.height, false), '161x81 PNG detected as placeholder before upscaling');
+    const hdPng = readImageHeaderDims(mkPngHdr(1920, 1080));
+    assert(hdPng && hdPng.width === 1920 && hdPng.height === 1080 && !isDeletedPlaceholderDims(hdPng.width, hdPng.height, false), '1920x1080 PNG passes');
+
+    // JPEG SOF0 header (130x60 Reddit stub)
+    const jpgStub = new Uint8Array([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x3C, 0x00, 0x82, 0x03, 0x01, 0x11, 0x00, 0x00]);
+    const stubJpg = readImageHeaderDims(jpgStub);
+    assert(stubJpg && stubJpg.width === 130 && stubJpg.height === 60 && isDeletedPlaceholderDims(stubJpg.width, stubJpg.height, false), '130x60 JPEG stub detected');
+
+    // GIF header (100x50)
+    const gifStub = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 100, 0, 50, 0]);
+    const gDims = readImageHeaderDims(gifStub);
+    assert(gDims && gDims.width === 100 && gDims.height === 50, 'GIF header dims');
+
+    // SAFE items must still obey BLOCKED_TAGS
+    assert(!protectExtraItem({rating: Rating.SAFE, title: 'cute loli wallpaper', tags: ['wallpaper']}), 'protectExtraItem blocks unsafe keywords even on SAFE rating');
+    assert(protectExtraItem({rating: Rating.SAFE, title: 'Alpine sunrise', tags: ['mountains']}), 'protectExtraItem allows clean SAFE item');
+
+    // LocalInventoryIndex.replaceAll must not double-insert dHash buckets on duplicate paths
+    const inv = new LocalInventoryIndex();
+    inv.replaceAll([
+        {path: '/tmp/a.jpg', width: 1920, height: 1080, dhash64: '0123456789abcdef'},
+        {path: '/tmp/a.jpg', remoteId: 'wh:abc123', dhash64: '0123456789abcdef'},
+    ]);
+    for (let i = 0; i < 4; i++) {
+        for (const arr of inv._dhashBuckets[i].values())
+            assert(arr.length === 1, `Expected 1 entry in dHash bucket ${i}, got ${arr.length}`);
+    }
+
+    // Config persistence round-trip with schema_version=3 (must remain writable across restarts)
+    const prevXdgCfg = GLib.getenv('XDG_CONFIG_HOME');
+    const tmpCfgDir = GLib.dir_make_tmp('duvar-cfg-unit-XXXXXX');
+    try {
+        GLib.setenv('XDG_CONFIG_HOME', tmpCfgDir, true);
+        const c1 = defaultConfig();
+        c1.query = 'alps';
+        c1.policy.adult = true;
+        c1.policy.sensitive_topics = ['s003'];
+        c1.remember_sensitive = false;
+        assert(saveConfig(c1), 'First saveConfig succeeds');
+        const c2 = loadConfig();
+        assert(isConfigWritable(), 'schema_version=3 config remains writable after reload');
+        assert(c2.query === 'alps', 'Saved query persisted across reload');
+        assert(c2.policy.adult === false && c2.policy.sensitive_topics.length === 0, 'Fail-closed persistentConfig strips sensitive flags & topics when remember_sensitive is off');
+        c2.query = 'aurora';
+        assert(saveConfig(c2), 'Second saveConfig succeeds after reload');
+        const c3 = loadConfig();
+        assert(c3.query === 'aurora', 'Second mutation persisted');
+
+        // Future schema_version > CURRENT_SCHEMA_VERSION locks writes cleanly
+        const prefPath = GLib.build_filenamev([tmpCfgDir, 'duvar', 'preferences.json']);
+        GLib.file_set_contents(prefPath, JSON.stringify({schema_version: 99, query: 'future'}));
+        loadConfig();
+        assert(!isConfigWritable(), 'Future schema_version=99 sets configWritable=false');
+    } finally {
+        if (prevXdgCfg) GLib.setenv('XDG_CONFIG_HOME', prevXdgCfg, true);
+        else GLib.unsetenv('XDG_CONFIG_HOME');
+        try { GLib.spawn_command_line_sync(`rm -rf "${tmpCfgDir}"`); } catch {}
+    }
+}
+
+console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales live-resolved, ${checkedTKeys.size} UI t() calls, 200 topics, 199 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);

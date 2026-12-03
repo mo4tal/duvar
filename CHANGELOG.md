@@ -2,6 +2,29 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.14.0] — 2026-12-03
+
+### Added
+- **199+ Live-Verified Wallpaper Sources (`sources-catalog.js`, `adapters-extra.js`):**
+  - Audited all 187 previous sources live; removed broken/dead/banned feeds (`Manebooru`, 7 dead SFW subreddits, and 16 banned/dead NSFW subreddits including `r/HentaiWallpaper`).
+  - Added **13 new keyless 2026 sources**: 8 Bluesky feeds (`BskyPhoto`, `BskyNature`, `BskyLandscape`, `BskyAstro`, `BskyArtHot`, `BskyNSFWArt`, `BskyBestNSFW18`, `BskyR18Illust`), `LemmyDigitalArt`, `LemmyAstro`, `e926`, `NekosBest`, and `SMK` (National Gallery of Denmark CC0), plus 7 SFW and 16 NSFW live-verified replacement subreddits (**199 built-in sources** + unlimited custom `r/subreddits`).
+- **Universal Multi-Image Post Expansion (`adapters-extra.js`, `providers.js`):**
+  - Posts containing 2, 3, 4+ images/slides now expand into individual browsable cards (`#2`, `#3`, … with `(1/N)` titles) across **7 platforms**: Reddit galleries, Bluesky multi-image posts, Mastodon / Fosstodon / Pawoo attachments, Misskey notes, iNaturalist observations, GBIF occurrences, and The Met `additionalImages`.
+- **Live Lightbox Pagination & Auto-Skip Dead Slides (`lightbox.js`, `ui.js`):**
+  - Lightbox now syncs live with `exploreStore`, proactively fetches subsequent pages (`requestMore`) within 5 slides of the end, auto-advances when pressing `→` at the tail while pages load, and uses `CAPTURE`-phase key handling so `←` / `→` arrows always work regardless of button focus.
+  - Permanent 404/deleted originals in Lightbox automatically skip to the next live wallpaper and prune the dead card from Explore simultaneously.
+
+### Fixed
+- **4-Layer Deleted/404 Image & Placeholder Elimination (`providers.js`, `adapters-extra.js`, `ui.js`, `lightbox.js`):**
+  - Added header-level image dimension parsing (`readImageHeaderDims` for PNG/JPEG/WebP/GIF) so tiny deleted placeholders (Imgur `161×81` `removed.png`, Reddit `130×60` stubs) are rejected *before* `GdkPixbuf` upscaling — both live and when purging poisoned disk cache entries.
+  - Added parallel HTTP HEAD liveness probing (`filterAliveItems`) across Reddit, Lemmy, GBIF, Openverse, Flickr, Mastodon, Misskey, ArtStation, DeviantArt RSS, and ESA/ESO Space RSS, plus `HTTP 400/401` fallback chaining and strict MIME/status checks.
+- **Critical Persistence & Reliability Fixes (`store.js`, `model.js`, `providers.js`, `ui.js`, `dialogs.js`, `matcher.js`, `reddit-auth.js`, `extension.js`):**
+  - Fixed `schema_version` write-lock mismatch in `store.js` (`CURRENT_SCHEMA_VERSION = 3`) so preferences always remain writable across restarts.
+  - Fixed `config.remember_sensitive` lookup in `_canDiskCacheSearch`, Bluesky page-2 cursor disk caching, cancelled search cache poisoning, and `loadThumbnail` rapid-scroll cancel race.
+  - Fixed Local-source Explore reset on own downloads (`lastInternalDownloadMs` guard in `syncDirectoryWatchers`), double-search races on tag/history click, `LocalInventoryIndex` duplicate dHash bucket entries, ghost `downloading` queue recovery on restart, and `reddit-auth.js` loopback `/favicon.ico` handling.
+  - Updated Reddit OAuth2 guidance across all 10 locales and docs to reflect Reddit's 2026 Responsible Builder Policy (`developers.reddit.com/app-registration` + zero-login Arctic Shift default).
+  - Avoided unnecessary `~/.gemini/config/config.json` reads in `extension.js` when Antigravity sync is disabled, and guarded `_syncAdwaita(null)` file writes with `_writingFiles`.
+
 ## [0.13.1] — 2026-12-03
 
 ### Fixed

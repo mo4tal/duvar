@@ -37,6 +37,8 @@ const HOST_MIN_GAP_MS = Object.freeze({
     'oauth.reddit.com': 300,
     'danbooru.donmai.us': 450,
     'e621.net': 450,
+    'upload.wikimedia.org': 220,
+    'public.api.bsky.app': 150,
 });
 const SEARCH_CACHE_TTL_MS = 300_000;
 const DISK_SEARCH_CACHE_TTL_MS = 2 * 3600 * 1000;
@@ -45,7 +47,7 @@ const MAX_DEAD_THUMB_IDS = 2000;
 const DISK_CACHEABLE_ADAPTERS = new Set([
     'reddit', 'deviantart_rss', 'wikimedia_cat', 'space_rss', 'polyhaven',
     'peapix', 'win_spotlight', 'flickr_public', 'gbif', 'artstation',
-    'lemmy', 'mastodon', 'misskey', 'eshuushuu',
+    'lemmy', 'mastodon', 'misskey', 'eshuushuu', 'bluesky_feed', 'smk', 'nekos_best',
 ]);
 const DISK_CACHEABLE_CORE = new Set([
     'NASA', 'Bing', 'BingJP', 'BingDE', 'Commons', 'V&A', 'Cleveland', 'The Met', 'Openverse', 'iNaturalist',
@@ -77,6 +79,98 @@ export function validateHttpsUrl(raw) {
         /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':'))
         throw new Error('Yerel ağ adresi kaynak olarak kullanılamaz');
     return raw;
+}
+
+export function isPermanentDeadError(err) {
+    const msg = String(err?.message || err || '');
+    return /HTTP (?:400|401|403|404|410|451)\b|silinmiş|yer tutucu|geçersiz görsel|Unrecognized image|Fatal error reading/i.test(msg);
+}
+
+export function readImageHeaderDims(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : bytes?.get_data?.();
+    if (!data || data.length < 10) return null;
+    // PNG
+    if (data.length >= 24 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4E && data[3] === 0x47) {
+        const width = ((data[16] << 24) | (data[17] << 16) | (data[18] << 8) | data[19]) >>> 0;
+        const height = ((data[20] << 24) | (data[21] << 16) | (data[22] << 8) | data[23]) >>> 0;
+        return width > 0 && height > 0 ? {width, height} : null;
+    }
+    // GIF
+    if (data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46 && data[3] === 0x38) {
+        const width = data[6] | (data[7] << 8);
+        const height = data[8] | (data[9] << 8);
+        return width > 0 && height > 0 ? {width, height} : null;
+    }
+    // WebP (RIFF....WEBP)
+    if (data.length >= 30 && data[0] === 0x52 && data[1] === 0x49 && data[2] === 0x46 && data[3] === 0x46 &&
+        data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50 &&
+        data[12] === 0x56 && data[13] === 0x50 && data[14] === 0x38) {
+        if (data[15] === 0x20) {
+            const width = (data[26] | (data[27] << 8)) & 0x3FFF;
+            const height = (data[28] | (data[29] << 8)) & 0x3FFF;
+            return width > 0 && height > 0 ? {width, height} : null;
+        }
+        if (data[15] === 0x4C) {
+            const bits = (data[21] | (data[22] << 8) | (data[23] << 16) | (data[24] << 24)) >>> 0;
+            const width = (bits & 0x3FFF) + 1;
+            const height = ((bits >>> 14) & 0x3FFF) + 1;
+            return width > 0 && height > 0 ? {width, height} : null;
+        }
+        if (data[15] === 0x58) {
+            const width = (data[24] | (data[25] << 8) | (data[26] << 16)) + 1;
+            const height = (data[27] | (data[28] << 8) | (data[29] << 16)) + 1;
+            return width > 0 && height > 0 ? {width, height} : null;
+        }
+    }
+    // JPEG SOF0..SOF15
+    if (data[0] === 0xFF && data[1] === 0xD8) {
+        let i = 2;
+        const maxScan = Math.min(data.length - 9, 131072);
+        while (i < maxScan) {
+            if (data[i] !== 0xFF) { i++; continue; }
+            while (i < maxScan && data[i] === 0xFF) i++;
+            if (i >= maxScan) break;
+            const marker = data[i++];
+            if (marker === 0xD9 || marker === 0xDA) break;
+            if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) continue;
+            if (i + 1 >= data.length) break;
+            const segLen = (data[i] << 8) | data[i + 1];
+            if (segLen < 2) break;
+            if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC) {
+                if (i + 7 < data.length) {
+                    const height = (data[i + 3] << 8) | data[i + 4];
+                    const width = (data[i + 5] << 8) | data[i + 6];
+                    return width > 0 && height > 0 ? {width, height} : null;
+                }
+                break;
+            }
+            i += segLen;
+        }
+    }
+    return null;
+}
+
+export function isDeletedPlaceholderDims(width, height, isLocal = false) {
+    if (isLocal) return false;
+    const w = Number(width) || 0;
+    const h = Number(height) || 0;
+    if (w <= 0 || h <= 0) return true;
+    // Imgur removed.png (161x81), Reddit deleted stub (130x60), tiny error banners / tracking pixels
+    return w <= 165 && h <= 90;
+}
+
+function isPlaceholderResponseHeaders(url, finalUri, contentType, contentLength) {
+    const lowFinal = String(finalUri || url || '').toLowerCase();
+    const lowHost = urlHost(url);
+    const ct = String(contentType || '').toLowerCase().split(';')[0].trim();
+    if (ct && ((!ct.startsWith('image/') && ct !== 'application/octet-stream') || ct === 'image/svg+xml'))
+        return 'HTTP 404 (geçersiz görsel yanıtı)';
+    if ((lowHost === 'imgur.com' || lowHost.endsWith('.imgur.com') || lowFinal.includes('imgur.com')) &&
+        (lowFinal.includes('/removed.png') || (contentLength > 0 && contentLength <= 600)))
+        return 'HTTP 404 (Imgur görseli silinmiş)';
+    if (lowFinal.includes('photo_unavailable') || lowFinal.includes('/deleted.png'))
+        return 'HTTP 404 (görsel silinmiş)';
+    return '';
 }
 
 function urlHost(raw) {
@@ -142,10 +236,11 @@ function hasBlockedText(text) {
 }
 
 function protectItem(item) {
-    if (item.rating === Rating.SAFE) return true;
     if (hasBlockedText(item.title)) return false;
-    if (!Array.isArray(item.tags)) return false;
-    return !item.tags.some(t => BLOCKED_TAGS.has(String(t).toLowerCase()));
+    if (Array.isArray(item.tags) && item.tags.some(t => BLOCKED_TAGS.has(String(t).toLowerCase())))
+        return false;
+    if (item.rating === Rating.SAFE) return true;
+    return Array.isArray(item.tags);
 }
 
 function blankItem(provider, id) {
@@ -289,7 +384,7 @@ export function parseCivitai(v) {
 }
 
 export function parseBooru(provider, v) {
-    if (v?.is_deleted === true || v?.is_pending === true || v?.is_banned === true)
+    if (v?.is_deleted === true || v?.is_pending === true || v?.is_banned === true || v?.status === 'deleted')
         throw new Error('Kullanılamayan kayıt');
     const id = Number(v?.id);
     if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz kimlik');
@@ -356,40 +451,61 @@ export function parsePicsum(v) {
     return w;
 }
 
-export function parseInaturalist(v) {
+export function parseInaturalistItems(v) {
     const id = Number(v?.id);
-    if (!Number.isInteger(id) || id <= 0) throw new Error('Geçersiz görsel kimliği');
-    const photo = Array.isArray(v?.photos) ? v.photos[0] : null;
-    const rawUrl = String(photo?.url ?? '');
-    if (!rawUrl) throw new Error('Görsel URL eksik');
-    const toSize = size => rawUrl.replace(/\/(square|small|medium|large|original)\./, `/${size}.`);
-    const thumbnail = validateHttpsUrl(toSize('medium'));
-    const previewUrl = validateHttpsUrl(toSize('large'));
-    const image = validateHttpsUrl(toSize('original'));
+    if (!Number.isInteger(id) || id <= 0) return [];
+    const photos = Array.isArray(v?.photos) ? v.photos.filter(p => p?.url).slice(0, 4) : [];
+    if (photos.length === 0) return [];
     const taxon = v?.taxon || {};
     const species = String(taxon.preferred_common_name || taxon.name || v?.species_guess || 'Nature').trim();
     const place = String(v?.place_guess ?? '').trim();
-    const w = blankItem('iNaturalist', `inat:${id}`);
-    w.title = place ? `${species} · ${place}` : species;
-    w.thumbnail = thumbnail;
-    w.preview_url = previewUrl;
-    w.image = image;
-    w.landing = `https://www.inaturalist.org/observations/${id}`;
-    w.rating = Rating.SAFE;
-    w.width = parseDimension(photo?.original_dimensions?.width);
-    w.height = parseDimension(photo?.original_dimensions?.height);
-    w.author = String(photo?.attribution || v?.user?.name || v?.user?.login || '').trim();
-    const lic = String(photo?.license_code ?? '').trim();
-    w.license = lic ? lic.toUpperCase() : 'Creative Commons · iNaturalist';
-    w.created_at = parseDate(v?.created_at || v?.observed_on || '');
+    const baseTitle = place ? `${species} · ${place}` : species;
     const tags = [
         taxon.iconic_taxon_name,
         taxon.name,
         taxon.preferred_common_name,
         ...place.split(',').map(s => s.trim()),
     ].map(s => String(s ?? '').trim()).filter(s => s.length >= 2);
-    w.tags = [...new Set(tags)].slice(0, 32);
-    return w;
+    const uniqTags = [...new Set(tags)].slice(0, 32);
+    const createdAt = parseDate(v?.created_at || v?.observed_on || '');
+    const total = photos.length;
+    const out = [];
+    for (let i = 0; i < total; i++) {
+        const photo = photos[i];
+        const rawUrl = String(photo?.url ?? '');
+        if (!rawUrl) continue;
+        const toSize = size => rawUrl.replace(/\/(square|small|medium|large|original)\./, `/${size}.`);
+        let thumbnail;
+        let previewUrl;
+        let image;
+        try {
+            thumbnail = validateHttpsUrl(toSize('medium'));
+            previewUrl = validateHttpsUrl(toSize('large'));
+            image = validateHttpsUrl(toSize('original'));
+        } catch { continue; }
+        const w = blankItem('iNaturalist', i === 0 ? `inat:${id}` : `inat:${id}#${i + 1}`);
+        w.title = total > 1 ? `${baseTitle} (${i + 1}/${total})` : baseTitle;
+        w.thumbnail = thumbnail;
+        w.preview_url = previewUrl;
+        w.image = image;
+        w.landing = `https://www.inaturalist.org/observations/${id}`;
+        w.rating = Rating.SAFE;
+        w.width = parseDimension(photo?.original_dimensions?.width);
+        w.height = parseDimension(photo?.original_dimensions?.height);
+        w.author = String(photo?.attribution || v?.user?.name || v?.user?.login || '').trim();
+        const lic = String(photo?.license_code ?? '').trim();
+        w.license = lic ? lic.toUpperCase() : 'Creative Commons · iNaturalist';
+        w.created_at = createdAt;
+        w.tags = uniqTags;
+        out.push(w);
+    }
+    return out;
+}
+
+export function parseInaturalist(v) {
+    const list = parseInaturalistItems(v);
+    if (list.length === 0) throw new Error('Görsel URL eksik');
+    return list[0];
 }
 
 export function parseKonachan(v) {
@@ -507,12 +623,16 @@ function sleepAsync(ms, cancellable) {
         }
         let cid = 0;
         const tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
-            if (cid && cancellable) cancellable.disconnect(cid);
+            if (cid && cancellable && !cancellable.is_cancelled()) {
+                try { cancellable.disconnect(cid); } catch {}
+                cid = 0;
+            }
             resolve();
             return GLib.SOURCE_REMOVE;
         });
         if (cancellable) {
             cid = cancellable.connect(() => {
+                cid = 0;
                 GLib.Source.remove(tid);
                 reject(new Error('İptal edildi'));
             });
@@ -634,6 +754,7 @@ export class GalleryEngine {
         this._redditTokenExp = 0;
         this._redditTokenPromise = null;
         this._redditCursors = new Map();
+        this._bskyCursors = new Map();
         this._scrolling = false;
         this._encodeQueue = [];
         this._encodeIdleId = 0;
@@ -676,14 +797,16 @@ export class GalleryEngine {
         this._redditTokenExp = expiresAt || 0;
         this._redditTokenPromise = null;
         this._redditCursors.clear();
+        this._searchCache.clear();
     }
 
     async getRedditAccessToken(cancellable) {
-        if (!this._redditAuth) return null;
+        if (!this._redditAuth || cancellable?.is_cancelled()) return null;
         if (this._redditToken && Date.now() < this._redditTokenExp)
             return this._redditToken;
         if (!this._redditTokenPromise) {
-            this._redditTokenPromise = refreshRedditAccessToken(this._session, this._redditAuth, cancellable)
+            // Do not bind a single caller's cancellable into the shared token refresh promise
+            this._redditTokenPromise = refreshRedditAccessToken(this._session, this._redditAuth, null)
                 .then(res => {
                     this._redditTokenPromise = null;
                     if (res?.accessToken) {
@@ -705,6 +828,7 @@ export class GalleryEngine {
         this._searchCache.clear();
         this._localScanCache = null;
         this._redditCursors.clear();
+        this._bskyCursors.clear();
         this._deadThumbIds.clear();
     }
 
@@ -749,6 +873,12 @@ export class GalleryEngine {
             return {host: 'peapix.com', maxActive: 2, throttled: false};
         case 'artstation':
             return {host: 'www.artstation.com', maxActive: 2, throttled: false};
+        case 'bluesky_feed':
+            return {host: 'public.api.bsky.app', maxActive: 3, throttled: false};
+        case 'smk':
+            return {host: 'api.smk.dk', maxActive: 2, throttled: false};
+        case 'nekos_best':
+            return {host: 'nekos.best', maxActive: 2, throttled: false};
         default:
             return {host: `src:${src.id}`, maxActive: 2, throttled: false};
         }
@@ -973,6 +1103,12 @@ export class GalleryEngine {
         for (const pending of this._origPending.values())
             pending.innerCancel?.cancel();
         this._origPending.clear();
+        for (const w of this._decodeWaiters) {
+            if (w.cid && w.cancellable && !w.cancellable.is_cancelled()) {
+                try { w.cancellable.disconnect(w.cid); } catch {}
+            }
+            w.reject(new Error('Kapatıldı'));
+        }
         this._decodeWaiters = [];
         this._lru.clear();
         this._searchCache.clear();
@@ -1059,7 +1195,7 @@ export class GalleryEngine {
         }
     }
 
-    async fetchBytes(url, maxBytes, cancellable, headers = null) {
+    async fetchBytes(url, maxBytes, cancellable, headers = null, imageOnly = false) {
         validateHttpsUrl(url);
         const host = urlHost(url);
         const until = this._hostCooldowns.get(host) || 0;
@@ -1101,6 +1237,16 @@ export class GalleryEngine {
                         reject(new Error(`HTTP ${status}`));
                         return;
                     }
+                    // For image fetches only: detect deleted-image placeholders (Imgur removed.png 503B, Flickr unavailable, HTML error pages)
+                    if (imageOnly) {
+                        const finalUri = String(msg.get_uri()?.to_string?.() || url);
+                        const ctype = msg.get_response_headers()?.get_one('Content-Type') || '';
+                        const placeholderErr = isPlaceholderResponseHeaders(url, finalUri, ctype, bytes.get_size());
+                        if (placeholderErr) {
+                            reject(new Error(placeholderErr));
+                            return;
+                        }
+                    }
                     if (bytes.get_size() > maxBytes) {
                         reject(new Error('Kaynak boyut sınırını aşıyor'));
                         return;
@@ -1111,6 +1257,117 @@ export class GalleryEngine {
                 }
             });
         });
+    }
+
+    /**
+     * Ultra-lightweight HTTP HEAD liveness probe (zero body bytes downloaded, 4.5s cap).
+     * Used to filter deleted i.redd.it / Imgur / federated images BEFORE they ever enter Explore.
+     */
+    probeImageAlive(url, cancellable, timeoutMs = 4500) {
+        try {
+            validateHttpsUrl(url);
+        } catch {
+            return Promise.resolve(false);
+        }
+        return new Promise(resolve => {
+            if (this._destroyed || cancellable?.is_cancelled()) {
+                resolve(true);
+                return;
+            }
+            let settled = false;
+            const localCancel = new Gio.Cancellable();
+            let outerCid = 0;
+            const finish = val => {
+                if (settled) return;
+                settled = true;
+                if (tid) { GLib.Source.remove(tid); tid = 0; }
+                if (outerCid && cancellable && !cancellable.is_cancelled()) {
+                    try { cancellable.disconnect(outerCid); } catch {}
+                    outerCid = 0;
+                }
+                resolve(val);
+            };
+            let tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
+                tid = 0;
+                localCancel.cancel();
+                finish(true);
+                return GLib.SOURCE_REMOVE;
+            });
+            if (cancellable) {
+                outerCid = cancellable.connect(() => {
+                    outerCid = 0;
+                    localCancel.cancel();
+                    finish(true);
+                });
+            }
+            const msg = Soup.Message.new('HEAD', url);
+            this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, localCancel, (_sess, res) => {
+                try {
+                    this._session.send_and_read_finish(res);
+                    const status = msg.get_status();
+                    if (status === 405 || status === 501 || status === 429 || status === 0) {
+                        finish(true);
+                        return;
+                    }
+                    if (status === 400 || status === 401 || status === 403 || status === 404 || status === 410 || status === 422 || status === 451) {
+                        finish(false);
+                        return;
+                    }
+                    if (status >= 200 && status < 300) {
+                        const finalUri = String(msg.get_uri()?.to_string?.() || url);
+                        const hdrs = msg.get_response_headers();
+                        const ctype = hdrs?.get_one('Content-Type') || '';
+                        const cl = parseInt(hdrs?.get_one('Content-Length') || '0', 10) || 0;
+                        if (isPlaceholderResponseHeaders(url, finalUri, ctype, cl)) {
+                            finish(false);
+                            return;
+                        }
+                        finish(true);
+                        return;
+                    }
+                    finish(true);
+                } catch {
+                    finish(true);
+                }
+            });
+        });
+    }
+
+    async filterAliveItems(items, cancellable, concurrency = 8) {
+        if (!Array.isArray(items) || items.length === 0) return [];
+        const results = new Array(items.length).fill(null);
+        let cursor = 0;
+        const worker = async () => {
+            while (!this._destroyed && !cancellable?.is_cancelled()) {
+                const idx = cursor++;
+                if (idx >= items.length) break;
+                const item = items[idx];
+                if (!item || item.local) {
+                    results[idx] = item;
+                    continue;
+                }
+                const alive = await this.probeImageAlive(item.image, cancellable);
+                if (alive) {
+                    results[idx] = item;
+                    continue;
+                }
+                // Original URL is dead (404/removed): rescue via full-res preview_url ONLY if distinct & alive
+                if (item.preview_url && item.preview_url !== item.image) {
+                    const prevAlive = await this.probeImageAlive(item.preview_url, cancellable);
+                    if (prevAlive) {
+                        item.image = item.preview_url;
+                        results[idx] = item;
+                        continue;
+                    }
+                }
+                this._markDeadThumb(item.id);
+            }
+        };
+        const lanes = Math.min(concurrency, items.length);
+        await Promise.all(Array.from({length: lanes}, () => worker()));
+        if (this._destroyed || cancellable?.is_cancelled())
+            throw new Error('İptal edildi');
+        return results.filter(Boolean);
     }
 
     /**
@@ -1131,11 +1388,11 @@ export class GalleryEngine {
             if (this._destroyed || cancellable?.is_cancelled())
                 throw new Error('İptal edildi');
             try {
-                return await this.fetchBytes(unique[i], maxBytes, cancellable, headers);
+                return await this.fetchBytes(unique[i], maxBytes, cancellable, headers, true);
             } catch (err) {
                 lastErr = err;
                 const msg = String(err?.message || '');
-                const retryable = /HTTP (?:403|404|410|451|5\d\d)\b/.test(msg) ||
+                const retryable = /HTTP (?:400|401|403|404|410|451|5\d\d)\b/.test(msg) ||
                     msg.includes('boyut sınırını aşıyor');
                 if (!retryable || i === unique.length - 1)
                     throw err;
@@ -1291,6 +1548,8 @@ export class GalleryEngine {
                     cid = 0;
                     entry.callers--;
                     if (entry.callers <= 0) {
+                        if (this._thumbPending.get(item.id) === entry)
+                            this._thumbPending.delete(item.id);
                         entry.innerCancel.cancel();
                         const idx = this._thumbQueue.findIndex(t => t.innerCancel === entry.innerCancel);
                         if (idx >= 0) {
@@ -1352,14 +1611,32 @@ export class GalleryEngine {
 
         if (existingDisk) {
             try {
+                let targetMax = THUMB_MAX_DIM;
+                if (!item.local) {
+                    const [fmt, origW, origH] = GdkPixbuf.Pixbuf.get_file_info(existingDisk);
+                    if (fmt && isDeletedPlaceholderDims(origW, origH, false)) {
+                        try { GLib.unlink(existingDisk); } catch {}
+                        this._markDeadThumb(item.id);
+                        throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+                    }
+                    if (fmt && origW > 0 && origH > 0 && origW <= THUMB_MAX_DIM && origH <= THUMB_MAX_DIM)
+                        targetMax = 0;
+                }
                 const stream = await openFileStreamAsync(existingDisk, innerCancel);
-                const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+                const pixbuf = await this._decodePixbufBounded(stream, targetMax, innerCancel);
+                if (!item.local && isDeletedPlaceholderDims(pixbuf.get_width(), pixbuf.get_height(), false)) {
+                    try { GLib.unlink(existingDisk); } catch {}
+                    this._markDeadThumb(item.id);
+                    throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+                }
                 this._recordDecodedVisual(item, pixbuf);
                 const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
                 this._putLru(item.id, tex);
                 return tex;
-            } catch {
-                // Corrupt cache entry: fall through and regenerate
+            } catch (err) {
+                if (this._deadThumbIds.has(item.id)) throw err;
+                // Corrupt cache entry: unlink and fall through to regenerate
+                try { GLib.unlink(existingDisk); } catch {}
             }
         }
 
@@ -1395,13 +1672,29 @@ export class GalleryEngine {
                 innerCancel
             );
         } catch (err) {
-            const msg = String(err?.message || '');
-            if (/HTTP (?:403|404|410|451)\b/.test(msg))
+            if (isPermanentDeadError(err))
                 this._markDeadThumb(item.id);
             throw err;
         }
+        const hdrDims = readImageHeaderDims(bytes);
+        if (hdrDims && isDeletedPlaceholderDims(hdrDims.width, hdrDims.height, false)) {
+            this._markDeadThumb(item.id);
+            throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+        }
+        const decodeMax = (hdrDims && hdrDims.width <= THUMB_MAX_DIM && hdrDims.height <= THUMB_MAX_DIM) ? 0 : THUMB_MAX_DIM;
         const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
-        const pixbuf = await this._decodePixbufBounded(stream, THUMB_MAX_DIM, innerCancel);
+        let pixbuf;
+        try {
+            pixbuf = await this._decodePixbufBounded(stream, decodeMax, innerCancel);
+        } catch (err) {
+            if (!innerCancel?.is_cancelled())
+                this._markDeadThumb(item.id);
+            throw err;
+        }
+        if (isDeletedPlaceholderDims(pixbuf.get_width(), pixbuf.get_height(), false)) {
+            this._markDeadThumb(item.id);
+            throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+        }
         this._recordDecodedVisual(item, pixbuf);
         const tex = Gdk.Texture.new_for_pixbuf(pixbuf);
         this._putLru(item.id, tex);
@@ -1459,8 +1752,14 @@ export class GalleryEngine {
                 16 * 1024 * 1024,
                 cancellable
             );
+            const hdrDims = readImageHeaderDims(bytes);
+            if (hdrDims && isDeletedPlaceholderDims(hdrDims.width, hdrDims.height, false))
+                return null;
+            const decodeMax = (hdrDims && hdrDims.width <= 1600 && hdrDims.height <= 1600) ? 0 : 1600;
             const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
-            const pixbuf = await this._decodePixbufBounded(stream, 1600, cancellable);
+            const pixbuf = await this._decodePixbufBounded(stream, decodeMax, cancellable);
+            if (isDeletedPlaceholderDims(pixbuf.get_width(), pixbuf.get_height(), false))
+                return null;
             return Gdk.Texture.new_for_pixbuf(pixbuf);
         } catch {
             return null;
@@ -1479,24 +1778,49 @@ export class GalleryEngine {
             try {
                 const stream = await openFileStreamAsync(diskPath, cancellable);
                 const pixbuf = await this._decodePixbufBounded(stream, 0, cancellable);
+                if (isDeletedPlaceholderDims(pixbuf.get_width(), pixbuf.get_height(), false)) {
+                    try { GLib.unlink(diskPath); } catch {}
+                    this._markDeadThumb(item.id);
+                    throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+                }
                 return Gdk.Texture.new_for_pixbuf(pixbuf);
-            } catch {}
+            } catch (err) {
+                if (this._deadThumbIds.has(item.id)) throw err;
+                try { GLib.unlink(diskPath); } catch {}
+            }
         }
 
-        const bytes = await this.fetchBytesWithFallback(
-            [item.image, item.preview_url, item.thumbnail],
-            64 * 1024 * 1024,
-            cancellable
-        );
-        // Save asynchronously in background (never blocks lightbox display!)
+        let bytes;
+        try {
+            bytes = await this.fetchBytesWithFallback(
+                [item.image, item.preview_url, item.thumbnail],
+                64 * 1024 * 1024,
+                cancellable
+            );
+        } catch (err) {
+            if (isPermanentDeadError(err))
+                this._markDeadThumb(item.id);
+            throw err;
+        }
+        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+        let pixbuf;
+        try {
+            pixbuf = await this._decodePixbufBounded(stream, 0, cancellable);
+        } catch (err) {
+            if (!cancellable?.is_cancelled())
+                this._markDeadThumb(item.id);
+            throw err;
+        }
+        if (isDeletedPlaceholderDims(pixbuf.get_width(), pixbuf.get_height(), false)) {
+            this._markDeadThumb(item.id);
+            throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+        }
+        // Save asynchronously only AFTER pixel verification passes
         writeFileAsync(diskPath, bytes).then(sz => {
             recordCacheWrite(sz);
             markCacheEntry(diskPath, item.rating);
             trimCacheAsync(this._cacheMib, false).catch(() => {});
         }).catch(() => {});
-
-        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
-        const pixbuf = await this._decodePixbufBounded(stream, 0, cancellable);
         return Gdk.Texture.new_for_pixbuf(pixbuf);
     }
 
@@ -1526,6 +1850,10 @@ export class GalleryEngine {
         const height = pixbuf.get_height();
         if (width <= 0 || height <= 0)
             throw new Error('Görsel piksel doğrulamasından geçemedi');
+        if (!item.local && isDeletedPlaceholderDims(width, height, false)) {
+            this._markDeadThumb(item.id);
+            throw new Error('HTTP 404 (silinmiş görsel yer tutucusu)');
+        }
 
         const rawExt = (item.image.split('?')[0].split('.').pop() || 'jpg').toLowerCase();
         const ext = ['jpg', 'jpeg', 'png', 'webp'].includes(rawExt) ? (rawExt === 'jpeg' ? 'jpg' : rawExt) : 'jpg';
@@ -1552,9 +1880,9 @@ export class GalleryEngine {
 
     _searchCacheKey(provider, config, page, hasKey) {
         return JSON.stringify([
-            provider, page, config.query, config.gallery_order, config.sort,
+            'v4-multi-alive', provider, page, config.query, config.gallery_order, config.sort,
             config.wallhaven_top_range, config.categories, config.local_directory,
-            hasKey, config.policy,
+            hasKey, Boolean(this._redditAuth), config.policy,
         ]);
     }
 
@@ -1566,7 +1894,7 @@ export class GalleryEngine {
         if (!eligible) return false;
         // Privacy invariant: never persist sensitive/NSFW search results on disk when remember_sensitive is off
         const isSensitive = Boolean(src?.nsfwCapable || config.policy?.adult || config.policy?.sketchy);
-        if (isSensitive && !config.policy?.remember_sensitive)
+        if (isSensitive && !config.remember_sensitive)
             return false;
         return true;
     }
@@ -1606,6 +1934,8 @@ export class GalleryEngine {
                 (Date.now() - (cached.ts || 0)) < DISK_SEARCH_CACHE_TTL_MS) {
                 if (cached.redditCursor && this._redditCursors)
                     this._redditCursors.set(cached.redditCursorKey, cached.redditCursor);
+                if (cached.bskyCursor && this._bskyCursors)
+                    this._bskyCursors.set(cached.bskyCursorKey, cached.bskyCursor);
                 this._searchCache.set(cacheKey, {ts: Date.now(), batch: cached.batch});
                 return cached.batch;
             }
@@ -1639,6 +1969,9 @@ export class GalleryEngine {
         }
         }
 
+        if (this._destroyed || cancellable?.is_cancelled())
+            throw new Error('İptal edildi');
+
         if (cacheKey && batch) {
             this._searchCache.set(cacheKey, {ts: Date.now(), batch});
             while (this._searchCache.size > MAX_SEARCH_CACHE) {
@@ -1655,6 +1988,13 @@ export class GalleryEngine {
                     if (rc) {
                         payload.redditCursorKey = rk;
                         payload.redditCursor = rc;
+                    }
+                } else if (srcMeta?.adapter === 'bluesky_feed' && this._bskyCursors) {
+                    const bk = `${srcMeta.id}:${config.gallery_order}`;
+                    const bc = this._bskyCursors.get(bk);
+                    if (bc) {
+                        payload.bskyCursorKey = bk;
+                        payload.bskyCursor = bc;
                     }
                 }
                 const hasSens = batch.items.some(it => it.rating === Rating.ADULT || it.rating === Rating.SKETCHY);
@@ -1797,7 +2137,8 @@ export class GalleryEngine {
                 parsed.push(item);
             } catch {}
         }
-        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
+        const accepted = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
+        const items = await this.filterAliveItems(accepted, cancellable, 8);
         const pageCount = Number(data?.page_count);
         return {
             items,
@@ -1857,12 +2198,13 @@ export class GalleryEngine {
         const list = Array.isArray(data?.results) ? data.results : [];
         const parsed = [];
         for (const v of list.slice(0, 24)) {
-            try {
-                const item = parseInaturalist(v);
+            for (const item of parseInaturalistItems(v)) {
                 if (userQuery) item._serverMatchedQuery = true;
                 if (topicTerms.length > 0) item._serverMatchedTopics = true;
                 parsed.push(item);
-            } catch {}
+                if (parsed.length >= 48) break;
+            }
+            if (parsed.length >= 48) break;
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
         const total = Number(data?.total_results);
@@ -1925,8 +2267,9 @@ export class GalleryEngine {
     async _searchCivitai(config, page, cancellable) {
         if (!config.policy.safe && !config.policy.sketchy && !config.policy.adult)
             return {items: [], rejected: 0, hasMore: false};
+        const adultOnly = !config.policy.safe && !config.policy.sketchy && config.policy.adult;
         const params = {
-            limit: 24,
+            limit: adultOnly ? 60 : 24,
             page,
             sort: config.gallery_order === 'newest' ? 'Newest' : 'Most Reactions',
         };
@@ -1934,7 +2277,7 @@ export class GalleryEngine {
             params.nsfw = 'None';
         else if (!config.policy.safe && config.policy.sketchy && !config.policy.adult)
             params.nsfw = 'Soft';
-        else if (!config.policy.safe && !config.policy.sketchy && config.policy.adult)
+        else if (adultOnly)
             params.nsfw = 'X';
         else if (!config.policy.safe && (config.policy.sketchy || config.policy.adult))
             params.nsfw = 'true';
@@ -1943,7 +2286,7 @@ export class GalleryEngine {
         const list = Array.isArray(data?.items) ? data.items : [];
         const needleTokens = config.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const parsed = [];
-        for (const v of list.slice(0, 24)) {
+        for (const v of list) {
             try {
                 const item = parseCivitai(v);
                 if (needleTokens.length > 0) {
@@ -1953,11 +2296,11 @@ export class GalleryEngine {
                 parsed.push(item);
             } catch {}
         }
-        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
+        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w)).slice(0, 24);
         const nextPage = data?.metadata?.nextPage;
         return {
             items,
-            rejected: parsed.length - items.length,
+            rejected: Math.max(0, parsed.length - items.length),
             hasMore: Boolean(nextPage) || list.length >= 24,
         };
     }
@@ -1968,11 +2311,15 @@ export class GalleryEngine {
         const dan = provider === 'AIBooru';
         const host = dan ? 'https://aibooru.online/posts.json' : 'https://yande.re/post.json';
         const tagParts = buildBooruTags(provider, config);
-        const data = await this.fetchJson(queryUrl(host, {limit: 24, tags: tagParts.join(' '), page}), cancellable);
+        // AIBooru frequently includes pending/deleted posts in raw slices; fetch 48 so ~24 clean items remain
+        const data = await this.fetchJson(queryUrl(host, {limit: dan ? 48 : 24, tags: tagParts.join(' '), page}), cancellable);
         const list = Array.isArray(data) ? data : [];
         const parsed = [];
-        for (const v of list.slice(0, 24)) {
-            try { parsed.push(parseBooru(provider, v)); } catch {}
+        for (const v of list) {
+            try {
+                parsed.push(parseBooru(provider, v));
+                if (parsed.length >= 24) break;
+            } catch {}
         }
         const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 24};
@@ -1992,6 +2339,7 @@ export class GalleryEngine {
         const list = Array.isArray(data?.items) ? data.items : [];
         const parsed = [];
         for (const v of list.slice(0, 24)) {
+            if (!v || v.id === undefined || v.id === null || v.id === '') continue;
             const w = blankItem('NekosAPI', `nekos:${v.id}`);
             w.image = String(v.url ?? '');
             const sample = String(v.sample_url ?? '');
@@ -2199,22 +2547,40 @@ export class GalleryEngine {
             try {
                 const v = await this.fetchJson(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`, cancellable);
                 if (v?.isPublicDomain !== true) continue;
-                const w = blankItem('The Met', `met:${id}`);
-                w.title = String(v.title ?? 'The Met');
-                w.image = String(v.primaryImage ?? '');
-                w.thumbnail = String(v.primaryImageSmall ?? '');
-                w.preview_url = w.image;
-                w.author = String(v.artistDisplayName ?? '');
-                w.landing = String(v.objectURL ?? '');
-                w.license = 'CC0 · The Metropolitan Museum of Art';
-                w.created_at = parseDate(v.metadataDate);
-                w.tags = [
+                const primary = String(v.primaryImage ?? '');
+                const primaryThumb = String(v.primaryImageSmall ?? '');
+                const extras = Array.isArray(v.additionalImages)
+                    ? v.additionalImages.map(String).filter(u => isImageUrl(u) && u !== primary).slice(0, 3)
+                    : [];
+                const imgList = [];
+                if (isImageUrl(primary) && isImageUrl(primaryThumb))
+                    imgList.push({image: primary, thumb: primaryThumb});
+                for (const u of extras)
+                    imgList.push({image: u, thumb: u});
+                const baseTitle = String(v.title ?? 'The Met');
+                const author = String(v.artistDisplayName ?? '');
+                const landing = String(v.objectURL ?? '');
+                const createdAt = parseDate(v.metadataDate);
+                const tags = [
                     ...(Array.isArray(v.tags) ? v.tags.map(t => String(t.term ?? '')) : []),
                     String(v.classification ?? ''),
                     String(v.medium ?? ''),
                 ].filter(Boolean);
-                if (topicTerms.length > 0) w._serverMatchedTopics = true;
-                if (isImageUrl(w.image) && isImageUrl(w.thumbnail)) parsed.push(w);
+                const totalImgs = imgList.length;
+                for (let i = 0; i < totalImgs; i++) {
+                    const w = blankItem('The Met', i === 0 ? `met:${id}` : `met:${id}#${i + 1}`);
+                    w.title = totalImgs > 1 ? `${baseTitle} (${i + 1}/${totalImgs})` : baseTitle;
+                    w.image = imgList[i].image;
+                    w.thumbnail = imgList[i].thumb;
+                    w.preview_url = w.image;
+                    w.author = author;
+                    w.landing = landing;
+                    w.license = 'CC0 · The Metropolitan Museum of Art';
+                    w.created_at = createdAt;
+                    w.tags = tags;
+                    if (topicTerms.length > 0) w._serverMatchedTopics = true;
+                    parsed.push(w);
+                }
             } catch {}
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));

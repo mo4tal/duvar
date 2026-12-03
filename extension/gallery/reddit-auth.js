@@ -238,6 +238,13 @@ export async function startRedditOAuthFlow(session, clientId, clientSecret, canc
         scope: 'read identity',
     });
 
+    if (cancellable?.is_cancelled())
+        throw new Error('İptal edildi');
+
+    const safeDecode = s => {
+        try { return decodeURIComponent(s); } catch { return s; }
+    };
+
     const code = await new Promise((resolve, reject) => {
         const service = new Gio.SocketService();
         let settled = false;
@@ -276,15 +283,28 @@ export async function startRedditOAuthFlow(session, clientId, clientSecret, canc
                 const istream = new Gio.DataInputStream({base_stream: conn.get_input_stream()});
                 const [lineBytes] = istream.read_line(null);
                 const reqLine = lineBytes ? decoder.decode(lineBytes) : '';
+                if (!reqLine.trim()) {
+                    try { conn.close(null); } catch {}
+                    return true;
+                }
                 const m = reqLine.match(/^GET\s+([^\s]+)\s+HTTP/i);
                 const pathAndQuery = m ? m[1] : '/';
                 const qIdx = pathAndQuery.indexOf('?');
+                const reqPath = qIdx >= 0 ? pathAndQuery.slice(0, qIdx) : pathAndQuery;
+                if (reqPath !== '/callback') {
+                    const notFound = 'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n';
+                    try {
+                        conn.get_output_stream().write_all(encoder.encode(notFound), null);
+                        conn.close(null);
+                    } catch {}
+                    return true;
+                }
                 const params = new Map();
                 if (qIdx >= 0) {
                     for (const pair of pathAndQuery.slice(qIdx + 1).split('&')) {
                         const eq = pair.indexOf('=');
                         if (eq > 0)
-                            params.set(decodeURIComponent(pair.slice(0, eq)), decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' ')));
+                            params.set(safeDecode(pair.slice(0, eq)), safeDecode(pair.slice(eq + 1).replace(/\+/g, ' ')));
                     }
                 }
                 const okState = params.get('state') === state;
@@ -361,6 +381,7 @@ export async function refreshRedditAccessToken(session, auth, cancellable) {
         const tok = await postTokenRequest(session, auth.clientId, auth.clientSecret, {
             grant_type: 'client_credentials',
         }, cancellable);
+        if (!tok?.access_token) return null;
         return {
             accessToken: tok.access_token,
             expiresAt: Date.now() + Math.max(60, (Number(tok.expires_in) || 3600) - 90) * 1000,
@@ -371,6 +392,7 @@ export async function refreshRedditAccessToken(session, auth, cancellable) {
         grant_type: 'refresh_token',
         refresh_token: auth.refreshToken,
     }, cancellable);
+    if (!tok?.access_token) return null;
     return {
         accessToken: tok.access_token,
         expiresAt: Date.now() + Math.max(60, (Number(tok.expires_in) || 3600) - 90) * 1000,

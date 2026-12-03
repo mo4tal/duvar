@@ -19,7 +19,7 @@
 
 <br />
 
-[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-187-resmi-kaynak-ve-özel-reddit) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
+[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-199-resmi-kaynak-ve-özel-reddit) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
 
 </div>
 
@@ -74,7 +74,7 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
   <tr>
     <td width="50%" valign="top">
       <h4>🚀 Asenkron Saf GJS + Soup 3 Motoru</h4>
-      Ayrılmış 6 ağ / 3 decode LIFO küçük resim boru hattı, istek tekilleştirme, ölçekli asenkron disk önbelleği (uzak ve yerel + Freedesktop yeniden kullanımı), 240 öğelik RAM LRU, 3 dakikalık arama önbelleği ve kaydırma sıçramasız artımlı liste.
+      Ayrılmış 8 ağ / 3 decode LIFO küçük resim boru hattı, istek tekilleştirme, ölçekli asenkron disk önbelleği (uzak ve yerel + Freedesktop yeniden kullanımı), 400 öğelik RAM LRU, 5 dakikalık RAM + 2 saatlik gizlilik korumalı disk arama önbelleği ve kaydırma sıçramasız artımlı liste.
     </td>
     <td width="50%" valign="top">
       <h4>🔒 Kapalı Başlayan Güvenlik & Temiz Disk</h4>
@@ -155,16 +155,16 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 187+ Resmi Kaynak ve Özel Reddit
+## 🌐 199+ Resmi Kaynak ve Özel Reddit
 
-Duvar yalnızca belgelenmiş açık API’lere ve seçkin masaüstü depolarına bağlanır; 6 paralel dalgalı arama kuyruğu, alan adı bazlı hız sınırlayıcı, MD5 ayna tekilleştirmesi ve donmayan kademeli önizleme yükleyicisiyle 187+ kaynak arasında akıcı biçimde ölçeklenir:
+Duvar yalnızca belgelenmiş açık API’lere ve seçkin masaüstü depolarına bağlanır; 12 paralel dalgalı arama kuyruğu, alan adı bazlı hız sınırlayıcı, MD5 ayna tekilleştirmesi, silinmiş Imgur görseli engellemesi ve donmayan kademeli önizleme yükleyicisiyle 199+ kaynak arasında akıcı biçimde ölçeklenir:
 
-- **Canlı Fotoğraf, 4K Masaüstü & Uzay (22 kaynak):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japonya / Almanya UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Gökyüzü & HDRI, Flickr Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons
-- **Canlı Topluluk & Dijital Sanat (17 kaynak):** ArtStation Trending & Latest, DeviantArt (Duvar Kâğıtları / Dijital Sanat / Bilimkurgu / Fotoğraf), Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Konachan (SFW), Safebooru (SFW)
+- **Canlı Fotoğraf, 4K Masaüstü, Uzay & Bluesky (26 kaynak):** Wallhaven, Openverse, Lorem Picsum, Windows Spotlight 4K, Peapix Spotlight & Bing, Bing Daily (US / Japonya / Almanya UHD), iNaturalist, GBIF Wildlife, NASA Images, ESA Hubble, ESA James Webb, ESO Astronomy, Polyhaven 4K Gökyüzü & HDRI, Flickr Landscapes, Wikimedia Featured / Landscapes / Astrophotography / Architecture, Wikimedia Commons, Bluesky Photography / Nature / Landscape / Astrophotography
+- **Canlı Topluluk & Dijital Sanat (22 kaynak):** ArtStation Trending & Latest, DeviantArt (Duvar Kâğıtları / Dijital Sanat / Bilimkurgu / Fotoğraf), Bluesky Art: What's Hot, Lemmy (`!wallpapers`, `!earthporn`, `!photography`, `!architecture`, `!digitalart`, `!astrophotography`, `lemmy.ml !wallpapers`), Mastodon (`#wallpaper`, `#landscape`), Fosstodon (`#photography`), E-Shuushuu (SFW), Nekos.best (SFW), e926 (SFW), Konachan (SFW), Safebooru (SFW)
 - **Seçkin GitHub Masaüstü Depoları (20 sabit koleksiyon · 7 günlük ağaç önbelleği):** `dharmx/walls`, `whoisYoges/lwalpapers`, `BitterSweetCandyShop/wallpapers`, `Gruvbox`, `Nordic`, `FrenzyExists`, `Makccr`, `Minimalistic`, `Catppuccin Mocha`, `Linux Dynamic`, `Aesthetic`, `ML4W Hyprland`, `JaKooLit`, `Archcraft`, `Nord CTT`, `KDE Plasma`, `Catppuccin`, `Rosé Pine`, `Dracula`, `Everforest`
-- **Reddit Toplulukları (50 SFW + 50 NSFW + Sınırsız Özel `r/...` · İsteğe Bağlı OAuth2):** 50 masaüstü SFW subreddit (`r/wallpapers`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/UHDwallpapers`, `r/ImaginaryLandscapes`, …) + 50 açık onaylı NSFW subreddit + kullanıcının kendi ekleyebildiği özel `r/subreddit` kaynakları. **Hesap açmadan** Arctic Shift arşiviyle çalışır; istersen GNOME Keyring korumalı **resmi Reddit OAuth2** hesabını bağlayıp canlı `oauth.reddit.com` akışını açabilirsin.
-- **NSFW-Destekli Canlı Booru & Fediverse *(24 kaynak · varsayılan kapalı, fail-closed & etiket korumalı)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Manebooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#hentai`, `#nudeart`, `#pinup`)
-- **Açık Erişim Müzeler & Yerel (4 kaynak):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), Yerel Klasör
+- **Reddit Toplulukları (50 SFW + 50 NSFW + Sınırsız Özel `r/...`):** 50 canlı doğrulanmış masaüstü SFW subreddit (`r/wallpaper`, `r/EarthPorn`, `r/WidescreenWallpaper`, `r/MinimalWallpaper`, `r/SpacePorn`, `r/CityPorn`, `r/AnimeWallpapersSFW`, `r/ImaginaryLandscapes`, …) + 50 canlı doğrulanmış açık onaylı NSFW subreddit + kullanıcının kendi ekleyebildiği özel `r/subreddit` kaynakları. **Hesap açmadan** Arctic Shift genel arşiviyle otomatik çalışır (Reddit’in Sorumlu Geliştirici Politikası nedeniyle bireysel yeni uygulama oluşturma kapalıdır; yalnızca önceden onaylı/kayıtlı Data API istemcisi olanlar için GNOME Keyring korumalı isteğe bağlı `oauth.reddit.com` desteği bulunur).
+- **NSFW-Destekli Canlı Booru, Fediverse & Bluesky *(26 kaynak · varsayılan kapalı, fail-closed & etiket korumalı)*:** Civitai, Yande.re, AIBooru, NekosAPI, Danbooru, e621, XBooru, TBIB, Hypnohub, Rule34 Paheal, Derpibooru, Ponybooru, Twibooru, Ponerpics, Tantabus AI, Nekos.moe, Bluesky (`NSFW Art`, `Best NSFW Art 18+`, `R18 Illustrations`), Misskey (`#nsfw`, `#R18`), Pawoo (`#R18`), Mastodon (`#nsfw`, `#hentai`, `#nudeart`, `#pinup`)
+- **Açık Erişim Müzeler & Yerel (5 kaynak):** Cleveland Museum of Art (CC0), The Met (Public Domain), Victoria & Albert Museum (IIIF), SMK National Gallery of Denmark (CC0 IIIF), Yerel Klasör
 
 Ayrıntılı kaynak sözleşmeleri: [**docs/SOURCES.md**](docs/SOURCES.md)
 
@@ -204,7 +204,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 | [**AGENTS.md**](AGENTS.md) | Geliştiriciler ve yapay zekâ asistanları için tam mimari harita ve kurallar |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Her metnin ekran, dosya ve bileşen bağlamını gösteren çeviri haritası |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Ayrıntılı paketleme, doğrulama ve EGO mağaza rehberi (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | 87 kaynak API sözleşmesi ve güvenlik politikası |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | 199+ kaynak API sözleşmesi ve güvenlik politikası |
 | [**CHANGELOG.md**](CHANGELOG.md) | Sürüm geçmişi ve yenilikler |
 | [**integrations/**](integrations/) | İsteğe bağlı Antigravity CLI tohum aracı (`antigravity-sync.js`) ve Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
 
@@ -212,7 +212,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 <div align="center">
 <sub>
-Duvar 0.11.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+Duvar 0.14.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>

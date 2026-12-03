@@ -1,4 +1,4 @@
-// Core data model, fail-closed content policy, 187-source registry (+ custom Reddit), and ultra-fast Yin-Yang discovery ranking.
+// Core data model, fail-closed content policy, 199-source registry (+ custom Reddit), and ultra-fast Yin-Yang discovery ranking.
 import {catalogAccepts, isValidTopicId} from './catalog.js';
 import {dedupeWallpapers} from './discovery.js';
 import {enrichWallpaper, expandQueryContext} from './matcher.js';
@@ -8,7 +8,8 @@ import {
 } from './sources-catalog.js';
 
 export {makeCustomRedditSource, normalizeSubredditName, SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
-export const APP_VERSION = '0.13.1';
+export const APP_VERSION = '0.14.0';
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export const Rating = Object.freeze({
     SAFE: 'safe',
@@ -98,7 +99,7 @@ export function defaultConfig() {
     for (const src of SOURCES)
         sourceFlags[src.key] = Boolean(src.defaultEnabled);
     return {
-        schema_version: 3,
+        schema_version: CURRENT_SCHEMA_VERSION,
         behavior: defaultBehavior(),
         policy: defaultPolicy(),
         remember_sensitive: false,
@@ -296,6 +297,7 @@ export function persistentConfig(cfg) {
         copy.policy.sketchy = false;
         copy.policy.adult = false;
         copy.policy.unknown = false;
+        copy.policy.sensitive_topics = [];
     }
     return copy;
 }

@@ -8,14 +8,22 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {matchedTopics} from './catalog.js';
 import {ratingLabel} from './model.js';
+import {isPermanentDeadError} from './providers.js';
 import {applyWallpaper, restoreTrashedFile, trashFile} from './store.js';
 
-export function openLightbox(parent, state, items, startIndex, options = {}) {
-    if (!Array.isArray(items) || items.length === 0) return null;
+export function openLightbox(parent, state, initialItems, startIndex, options = {}) {
+    if (!Array.isArray(initialItems) || initialItems.length === 0) return null;
     const {t, engine, config} = state;
+    const items = initialItems.slice();
+    const itemIdSet = new Set(items.map(it => it.id));
     let index = Math.max(0, Math.min(items.length - 1, startIndex));
     let loadCancel = null;
+    let prefetchCancel = null;
     let closed = false;
+    let lastNavDir = 1;
+    let consecutiveSkips = 0;
+    let waitingForMore = false;
+    let emptyPageRetries = 0;
     let zoomFactor = 0; // 0 = fit to window, >0 = explicit zoom factor
     let nativeW = 0;
     let nativeH = 0;
@@ -351,6 +359,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     // Right-click context popover
     const rightClick = new Gtk.GestureClick({button: 3});
     rightClick.connect('pressed', (_g, _n, x, y) => {
+        if (!currentItem()) return;
         const pop = new Gtk.Popover({has_arrow: false});
         pop.set_parent(scroll);
         pop.set_pointing_to(new Gdk.Rectangle({x: Math.round(x), y: Math.round(y), width: 1, height: 1}));
@@ -472,9 +481,19 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         else favBtn.remove_css_class('duvar-fav-active');
     };
 
+    const resolveLocalRecord = item => {
+        if (!item) return null;
+        const dl = state.findDownloaded(item.id);
+        if (dl) return dl;
+        if (item._ownedLocal && GLib.file_test(item._ownedLocal, GLib.FileTest.IS_REGULAR))
+            return {path: item._ownedLocal, item, synthetic: true};
+        return null;
+    };
+
     const applyCurrent = target => {
         const item = currentItem();
-        const dl = state.findDownloaded(item.id);
+        if (!item) return;
+        const dl = resolveLocalRecord(item);
         const localUri = item.local ? item.image : dl ? Gio.File.new_for_path(dl.path).get_uri() : null;
         if (localUri) {
             applyWallpaper(localUri, target);
@@ -495,23 +514,31 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     favBtn.connect('toggled', () => {
         if (favSyncing) return;
         const item = currentItem();
+        if (!item) return;
         const added = state.toggleFavorite(item);
         syncFavoriteBtn(item);
         toast(t(added ? 'lightbox.toast_fav_added' : 'lightbox.toast_fav_removed'));
     });
 
     dlBtn.connect('clicked', () => {
-        state.enqueueDownload(currentItem(), null);
+        const item = currentItem();
+        if (!item) return;
+        state.enqueueDownload(item, null);
         toast(t('common.downloading'));
     });
 
     trashBtn.connect('clicked', () => {
         const item = currentItem();
-        const dl = state.findDownloaded(item.id);
+        if (!item) return;
+        const dl = resolveLocalRecord(item);
         if (!dl) return;
         try {
             const token = trashFile(dl.path);
-            state.removeDownloadRecord(dl.item.id);
+            engine.localInventory?.removePath?.(dl.path);
+            engine.invalidateLocalIndex?.();
+            delete item._ownedLocal;
+            if (!dl.synthetic)
+                state.removeDownloadRecord(dl.item.id);
             const undoToast = new Adw.Toast({
                 title: t('lightbox.toast_trashed'),
                 button_label: t('common.undo'),
@@ -520,7 +547,11 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
             undoToast.connect('button-clicked', () => {
                 try {
                     restoreTrashedFile(token);
-                    state.restoreDownloadRecord(dl);
+                    engine.invalidateLocalIndex?.();
+                    if (!dl.synthetic)
+                        state.restoreDownloadRecord(dl);
+                    else
+                        item._ownedLocal = dl.path;
                     toast(t('lightbox.toast_restored'));
                     loadCurrent();
                 } catch (e) {
@@ -538,7 +569,8 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
 
     openFolderBtn.connect('clicked', () => {
         const item = currentItem();
-        const dl = state.findDownloaded(item.id);
+        if (!item) return;
+        const dl = resolveLocalRecord(item);
         const path = dl?.path || (item.local ? Gio.File.new_for_uri(item.image).get_path() : null);
         if (!path) return;
         const dirUri = Gio.File.new_for_path(GLib.path_get_dirname(path)).get_uri();
@@ -546,28 +578,111 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
     });
 
     sourceBtn.connect('clicked', () => {
-        const url = currentItem().landing;
+        const url = currentItem()?.landing;
         if (url && url.startsWith('https://'))
             Gtk.show_uri(parent, url, Gdk.CURRENT_TIME);
     });
+
+    const updateNavButtons = () => {
+        const canFetchMore = Boolean(options.hasMore?.());
+        prevBtn.visible = items.length > 1 && index > 0;
+        nextBtn.visible = (items.length > 1 && index < items.length - 1) || canFetchMore;
+    };
+
+    const maybeRequestMore = () => {
+        if (closed || !options.requestMore || !options.hasMore?.()) return;
+        if (items.length - 1 - index <= 5)
+            options.requestMore();
+    };
+
+    const syncLiveItems = () => {
+        if (closed || typeof options.getLiveItems !== 'function') return;
+        const fresh = options.getLiveItems() || [];
+        const wasEmpty = items.length === 0;
+        let added = 0;
+        for (const it of fresh) {
+            if (!it?.id || itemIdSet.has(it.id) || engine.isDeadThumb(it.id)) continue;
+            itemIdSet.add(it.id);
+            items.push(it);
+            added++;
+        }
+        updateNavButtons();
+        if (waitingForMore) {
+            if (added > 0 && (wasEmpty || index < items.length - 1)) {
+                waitingForMore = false;
+                emptyPageRetries = 0;
+                index = wasEmpty ? 0 : index + 1;
+                loadCurrent();
+            } else if (!options.isLoading?.()) {
+                if (options.hasMore?.() && emptyPageRetries < 3) {
+                    emptyPageRetries++;
+                    options.requestMore?.();
+                } else {
+                    waitingForMore = false;
+                    emptyPageRetries = 0;
+                    spinner.spinning = false;
+                    spinner.visible = false;
+                    if (items.length === 0)
+                        qualityLabel.label = t('explore.no_results');
+                    else
+                        updateZoomStatus();
+                    updateNavButtons();
+                }
+            }
+        }
+    };
+
+    const unsubItems = typeof options.subscribeItems === 'function'
+        ? options.subscribeItems(() => syncLiveItems())
+        : null;
+
+    const prefetchAhead = () => {
+        if (prefetchCancel) {
+            prefetchCancel.cancel();
+            prefetchCancel = null;
+        }
+        if (closed || items.length <= 1) return;
+        const cancel = prefetchCancel = new Gio.Cancellable();
+        for (const offset of [1, 2]) {
+            const target = items[index + offset];
+            if (!target || target.local || engine.isDeadThumb(target.id) || engine.getCachedTexture(target.id)) continue;
+            engine.loadThumbnail(target, cancel).catch(() => {
+                if (!closed && !cancel.is_cancelled() && engine.isDeadThumb(target.id))
+                    options.onDeadItem?.(target.id);
+            });
+        }
+    };
 
     const loadCurrent = () => {
         if (loadCancel) {
             loadCancel.cancel();
             loadCancel = null;
         }
+        syncLiveItems();
+        if (items.length === 0) {
+            dialog.title = 'Duvar';
+            winTitle.title = 'Duvar';
+            winTitle.subtitle = '';
+            spinner.spinning = false;
+            spinner.visible = false;
+            picture.set_paintable(null);
+            qualityLabel.label = t('explore.no_results');
+            updateNavButtons();
+            return;
+        }
+        index = Math.max(0, Math.min(items.length - 1, index));
         const item = currentItem();
         dialog.title = item.title || 'Duvar';
         winTitle.title = item.title || 'Duvar';
         winTitle.subtitle = item.provider || '';
-        prevBtn.visible = items.length > 1 && index > 0;
-        nextBtn.visible = items.length > 1 && index < items.length - 1;
+        updateNavButtons();
+        maybeRequestMore();
 
         favSyncing = true;
         syncFavoriteBtn(item);
         favSyncing = false;
 
-        const dl = state.findDownloaded(item.id);
+        const dl = resolveLocalRecord(item);
         dlBtn.visible = !item.local && !dl;
         trashBtn.visible = Boolean(dl);
         openFolderBtn.visible = Boolean(dl) || item.local;
@@ -603,6 +718,7 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
         engine.loadOriginal(item, cancel).then(tex => {
             if (closed || cancel.is_cancelled()) return;
             originalLoaded = true;
+            consecutiveSkips = 0;
             spinner.spinning = false;
             spinner.visible = false;
             picture.set_paintable(tex);
@@ -612,28 +728,101 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
             updateZoomStatus();
             populateDrawer(item);
             options.onLoaded?.(item, nativeW, nativeH);
+            prefetchAhead();
         }).catch(err => {
             if (closed || cancel.is_cancelled()) return;
+            const isDead = !item.local && (engine.isDeadThumb(item.id) || isPermanentDeadError(err));
+            if (isDead) {
+                engine._markDeadThumb?.(item.id);
+                options.onDeadItem?.(item.id);
+                items.splice(index, 1);
+                if (lastNavDir > 0 && index >= items.length && options.hasMore?.()) {
+                    index = Math.max(0, items.length - 1);
+                    waitingForMore = true;
+                    qualityLabel.label = t('common.downloading');
+                    options.requestMore?.();
+                    return;
+                }
+                if (items.length > 0 && consecutiveSkips < 8) {
+                    consecutiveSkips++;
+                    if (lastNavDir < 0)
+                        index = Math.max(0, Math.min(index - 1, items.length - 1));
+                    else
+                        index = Math.min(index, items.length - 1);
+                    maybeRequestMore();
+                    loadCurrent();
+                    return;
+                }
+                if (items.length === 0) {
+                    if (options.hasMore?.()) {
+                        waitingForMore = true;
+                        emptyPageRetries = 0;
+                        picture.set_paintable(null);
+                        qualityLabel.label = t('common.downloading');
+                        options.requestMore?.();
+                        return;
+                    }
+                    dialog.title = 'Duvar';
+                    winTitle.title = 'Duvar';
+                    winTitle.subtitle = '';
+                    picture.set_paintable(null);
+                    spinner.spinning = false;
+                    spinner.visible = false;
+                    qualityLabel.label = t('explore.no_results');
+                    updateNavButtons();
+                    return;
+                }
+                index = Math.max(0, Math.min(index, items.length - 1));
+                picture.set_paintable(null);
+            }
             spinner.spinning = false;
             spinner.visible = false;
             qualityLabel.label = `${t('common.failed')}: ${err.message || err}`;
+            updateNavButtons();
         });
 
         maybeLoadLazyTags();
     };
 
-    prevBtn.connect('clicked', () => {
-        if (index > 0) { index--; loadCurrent(); }
-    });
-    nextBtn.connect('clicked', () => {
-        if (index < items.length - 1) { index++; loadCurrent(); }
-    });
+    const navigate = dir => {
+        if (closed) return;
+        lastNavDir = dir < 0 ? -1 : 1;
+        consecutiveSkips = 0;
+        waitingForMore = false;
+        emptyPageRetries = 0;
+        syncLiveItems();
+        let next = index + lastNavDir;
+        while (next >= 0 && next < items.length && engine.isDeadThumb(items[next].id)) {
+            options.onDeadItem?.(items[next].id);
+            items.splice(next, 1);
+            if (next < index) index--;
+            if (lastNavDir < 0) next--;
+        }
+        if (next >= 0 && next < items.length) {
+            index = next;
+            loadCurrent();
+            return;
+        }
+        spinner.spinning = false;
+        spinner.visible = false;
+        updateNavButtons();
+        if (lastNavDir > 0 && options.hasMore?.()) {
+            waitingForMore = true;
+            spinner.visible = true;
+            spinner.spinning = true;
+            qualityLabel.label = t('common.downloading');
+            options.requestMore?.();
+        }
+    };
 
-    // Keyboard shortcuts inside Lightbox
-    const keys = new Gtk.EventControllerKey();
+    prevBtn.connect('clicked', () => navigate(-1));
+    nextBtn.connect('clicked', () => navigate(1));
+
+    // Keyboard shortcuts inside Lightbox (CAPTURE phase so Left/Right arrows always work regardless of button focus!)
+    const keys = new Gtk.EventControllerKey({propagation_phase: Gtk.PropagationPhase.CAPTURE});
     keys.connect('key-pressed', (_c, keyval) => {
-        if (keyval === Gdk.KEY_Left && index > 0) { index--; loadCurrent(); return true; }
-        if (keyval === Gdk.KEY_Right && index < items.length - 1) { index++; loadCurrent(); return true; }
+        if (keyval === Gdk.KEY_Left) { navigate(-1); return true; }
+        if (keyval === Gdk.KEY_Right) { navigate(1); return true; }
         if (keyval === Gdk.KEY_0) { resetFit(); return true; }
         if (keyval === Gdk.KEY_1) { setZoom(1.0); return true; }
         if (keyval === Gdk.KEY_i || keyval === Gdk.KEY_I) { split.show_sidebar = !split.show_sidebar; return true; }
@@ -645,9 +834,16 @@ export function openLightbox(parent, state, items, startIndex, options = {}) {
 
     dialog.connect('closed', () => {
         closed = true;
+        if (typeof unsubItems === 'function') {
+            try { unsubItems(); } catch {}
+        }
         if (loadCancel) {
             loadCancel.cancel();
             loadCancel = null;
+        }
+        if (prefetchCancel) {
+            prefetchCancel.cancel();
+            prefetchCancel = null;
         }
     });
 

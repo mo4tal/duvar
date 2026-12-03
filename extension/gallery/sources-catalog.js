@@ -1,9 +1,11 @@
-// Complete 187-source capability registry:
-// - 17 core sources + 30 live-updating SFW/desktop feeds
+// Complete 199-source live-verified capability registry (Dec 2026):
+// - 26 live photography, 4K desktop, space & Bluesky feeds
+// - 22 live communities, digital art & strictly SFW anime feeds
 // - 20 curated static GitHub desktop wallpaper repositories (<= 20 cap)
-// - 20 live-updating NSFW-capable feeds (all opt-in, fail-closed, tag-verified)
-// - 50 public SFW/desktop Reddit subreddits (opt-in, zero-login Arctic Shift + optional Reddit OAuth2)
-// - 50 public NSFW Reddit subreddits (opt-in, fail-closed, tag-verified)
+// - 50 live-verified public SFW/desktop Reddit subreddits (zero-login Arctic Shift + optional approved OAuth2)
+// - 50 live-verified public NSFW Reddit subreddits (opt-in, fail-closed, tag-verified)
+// - 26 live-verified NSFW-capable Boorus, Fediverse & Bluesky feeds (all opt-in, fail-closed)
+// - 4 open-access CC0/IIIF museums + 1 local recursive folder
 // Plus dynamic user-added custom subreddits (`makeCustomRedditSource`).
 
 function gh(key, id, label, repo, branch, desc, descTr, defaultOn = false) {
@@ -264,6 +266,22 @@ export const SOURCES = Object.freeze([
         descTr: 'Tüm Wikimedia Commons araması (>1280 px) — Etiketsiz içerik izni gerektirir',
         defaultEnabled: false, curatedStatic: false, realPhoto: true, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true,
     },
+    livePhoto('bsky_photo', 'BskyPhoto', 'Bluesky · Photography', 'bluesky_feed', {feedUri: 'at://did:plc:ojisdwhv5b7tzitkipo3yx3f/app.bsky.feed.generator/aaao3rw3oxwku', adult: false},
+        'Live curated high-resolution photography feed from Bluesky photographers (no login)',
+        'Bluesky fotoğrafçılarından canlı kürasyonlu yüksek çözünürlüklü fotoğraf akışı (anahtarsız)',
+        {license: false}),
+    livePhoto('bsky_nature', 'BskyNature', 'Bluesky · Nature Photography', 'bluesky_feed', {feedUri: 'at://did:plc:cngpbn4gngkf7oenuzysanng/app.bsky.feed.generator/aaaeu3w7ci7aw', adult: false},
+        'Live Bluesky nature, wildlife and outdoor scenic photography stream',
+        'Bluesky üzerinde canlı doğa, yaban hayatı ve açık alan fotoğrafçılığı akışı',
+        {license: false}),
+    livePhoto('bsky_landscape', 'BskyLandscape', 'Bluesky · Landscape Photography', 'bluesky_feed', {feedUri: 'at://did:plc:tfv6pt4z4f7f4v7k4p6fbeon/app.bsky.feed.generator/landscapes', adult: false},
+        'Live Bluesky panoramic landscapes, mountains, coastlines and dramatic skies',
+        'Bluesky üzerinde canlı panoramik manzara, dağ, kıyı ve gökyüzü fotoğrafları',
+        {license: false}),
+    livePhoto('bsky_astro', 'BskyAstro', 'Bluesky · Astrophotography', 'bluesky_feed', {feedUri: 'at://did:plc:jcoy7v3a2t4rcfdh6i4kza25/app.bsky.feed.generator/astrophotos', adult: false},
+        'Live Bluesky deep-sky nebulae, Milky Way and night-sky astrophotography',
+        'Bluesky üzerinde canlı derin uzay bulutsu, Samanyolu ve gece gökyüzü astrofotoğrafları',
+        {license: false}),
 
     // =========================================================================
     // 2. LIVE COMMUNITIES, DIGITAL ART & CURATED SFW FEEDS (Live Updating)
@@ -312,6 +330,18 @@ export const SOURCES = Object.freeze([
         'Open-source & minimalist desktop wallpapers from lemmy.ml',
         'lemmy.ml topluluğundan açık kaynak ve minimal masaüstü duvar kâğıtları',
         {dimensions: false}),
+    liveCommunity('lemmy_digitalart', 'LemmyDigitalArt', 'Lemmy !digitalart', 'lemmy', {host: 'lemmy.world', community: 'digitalart'},
+        'Digital paintings, illustrations and concept art shared on Lemmy',
+        'Lemmy üzerinde paylaşılan dijital tablolar, illüstrasyonlar ve konsept sanatı',
+        {realPhoto: false, dimensions: false}),
+    liveCommunity('lemmy_astro', 'LemmyAstro', 'Lemmy !astrophotography', 'lemmy', {host: 'lemmy.world', community: 'astrophotography'},
+        'Community astrophotography, night skies and deep-space captures on Lemmy',
+        'Lemmy topluluğundan astrofotoğrafçılık, gece gökyüzü ve derin uzay çekimleri',
+        {dimensions: false}),
+    liveCommunity('bsky_art_hot', 'BskyArtHot', 'Bluesky · Art: What’s Hot', 'bluesky_feed', {feedUri: 'at://did:plc:odqmsar3ikz5ubokya4sempk/app.bsky.feed.generator/aaabfn4o34jdi', adult: false},
+        'Top trending illustrations, paintings and digital art on Bluesky (no login)',
+        'Bluesky üzerinde öne çıkan trend illüstrasyonlar, tablolar ve dijital sanat (anahtarsız)',
+        {realPhoto: false}),
     liveCommunity('masto_wallpapers', 'MastodonWalls', 'Mastodon #wallpaper', 'mastodon', {host: 'mastodon.social', tag: 'wallpaper'},
         'Live Mastodon #wallpaper hashtag — real-time user-shared desktop backgrounds',
         'Mastodon #wallpaper etiketi — kullanıcıların anlık paylaştığı duvar kâğıtları',
@@ -327,6 +357,14 @@ export const SOURCES = Object.freeze([
     liveCommunity('eshuushuu', 'EShuushuu', 'E-Shuushuu (SFW)', 'eshuushuu', {},
         'Strictly SFW high-resolution anime illustrations and character backgrounds',
         'Yalnızca SFW yüksek çözünürlüklü anime illüstrasyonları ve sahneleri',
+        {realPhoto: false, ratings: true}),
+    liveCommunity('nekos_best', 'NekosBest', 'Nekos.best (SFW)', 'nekos_best', {category: 'waifu'},
+        'Strictly SFW high-resolution anime art with artist links and native dimensions',
+        'Sanatçı bağlantılı ve çözünürlük bilgili yalnızca SFW yüksek kaliteli anime çizimleri',
+        {realPhoto: false, search: false, dates: false, ratings: true}),
+    liveCommunity('e926', 'e926', 'e926 (SFW)', 'e621', {host: 'e926.net', safeOnly: true},
+        'Strictly SFW fantasy and digital illustration archive (safe sibling of e621)',
+        'Yalnızca SFW fantastik ve dijital illüstrasyon arşivi (e621 güvenli sürümü)',
         {realPhoto: false, ratings: true}),
     {
         id: 'Konachan', label: 'Konachan (SFW)', key: 'konachan', group: 'community', adapter: 'konachan',
@@ -406,18 +444,16 @@ export const SOURCES = Object.freeze([
         '57 göz dostu orman yeşili ve adaçayı tonlu Everforest duvar kâğıdı'),
 
     // =========================================================================
-    // 4. REDDIT — 50 PUBLIC SFW / DESKTOP SUBREDDITS (Live Updating, Opt-In)
+    // 4. REDDIT — 50 LIVE-VERIFIED SFW / DESKTOP SUBREDDITS (Opt-In, Dec 2026)
     // =========================================================================
-    redditSfw('wallpapers', 'Main Reddit desktop wallpaper community — 1080p to 4K widescreen', 'Reddit ana masaüstü duvar kâğıdı topluluğu — 1080p’den 4K’ya geniş ekran'),
     redditSfw('wallpaper', 'Curated widescreen desktop backgrounds with resolution tags', 'Çözünürlük etiketli seçkin geniş ekran masaüstü duvar kâğıtları'),
     redditSfw('WidescreenWallpaper', '21:9 & 32:9 ultrawide monitor wallpapers (3440×1440, 5120×1440)', '21:9 ve 32:9 ultra geniş monitör duvar kâğıtları (3440×1440, 5120×1440)'),
     redditSfw('MinimalWallpaper', 'Clean, low-clutter minimalist desktop wallpapers', 'Sade, göz yormayan minimalist masaüstü duvar kâğıtları'),
-    redditSfw('UHDwallpapers', 'Strict 4K / 5K / 8K ultra-high-definition wallpapers', 'Yalnızca 4K / 5K / 8K ultra yüksek çözünürlüklü duvar kâğıtları'),
     redditSfw('WQHD_Wallpaper', '2560×1440 QHD and higher resolution crisp wallpapers', '2560×1440 QHD ve üzeri keskin masaüstü duvar kâğıtları'),
     redditSfw('AMOLEDbackgrounds', 'True-black OLED/AMOLED friendly high-contrast backgrounds', 'Gerçek siyah OLED/AMOLED uyumlu yüksek kontrastlı arka planlar'),
     redditSfw('multiwall', 'Dual-monitor & triple-monitor panoramic desktop setups', 'Çift ve üçlü monitör kurulumları için panoramik duvar kâğıtları'),
-    redditSfw('ultrawidewallpapers', 'High-resolution ultrawide gaming, space and nature wallpapers', 'Ultra geniş ekran oyun, uzay ve doğa duvar kâğıtları'),
     redditSfw('Verticalwallpapers', 'Portrait-oriented crisp wallpapers for vertical monitors & phones', 'Dikey monitörler ve yüksek dikey kadrajlar için keskin duvar kâğıtları'),
+    redditSfw('AnimeWallpapersSFW', 'Strictly SFW curated high-resolution anime desktop wallpapers', 'Yalnızca SFW, kaynaklı ve yüksek çözünürlüklü anime masaüstü duvar kâğıtları', false),
     redditSfw('EarthPorn', 'World-class high-resolution natural landscapes with zero buildings', 'Dünya çapında seçkin yüksek çözünürlüklü doğal manzara fotoğrafları'),
     redditSfw('CityPorn', 'Skylines, illuminated night cities and urban panoramas', 'Şehir silüetleri, gece ışıklı metropoller ve kentsel panoramalar'),
     redditSfw('SpacePorn', 'Telescope captures, nebulae, Milky Way and cosmic vistas', 'Teleskop çekimleri, bulutsular, Samanyolu ve uzay manzaraları'),
@@ -430,7 +466,9 @@ export const SOURCES = Object.freeze([
     redditSfw('WaterPorn', 'Waterfalls, turquoise oceans, alpine lakes and reflections', 'Şelaleler, turkuaz okyanuslar, alp gölleri ve su yansımaları'),
     redditSfw('DesertPorn', 'Sand dunes, red rock canyons and arid starlit deserts', 'Kum tepeleri, kızıl kanyonlar ve yıldızlı çöl manzaraları'),
     redditSfw('BotanicalPorn', 'Macro flora, lush greenery and serene botanical studies', 'Makro bitkiler, yemyeşil doğa ve sakin botanik kareleri'),
-    redditSfw('ExposurePorn', 'Long-exposure light trails, star trails and silky waterfalls', 'Uzun pozlama ışık izleri, yıldız izleri ve ipeksi şelaleler'),
+    redditSfw('AerialPorn', 'High-resolution drone & aerial views of coastlines, mountains and cities', 'Kıyılar, dağlar ve şehirlerin yüksek çözünürlüklü hava fotoğrafçılığı'),
+    redditSfw('MacroPorn', 'Extreme close-up macro photography of nature, droplets and textures', 'Doğa, su damlacıkları ve dokuların yüksek çözünürlüklü makro fotoğrafları'),
+    redditSfw('AbandonedPorn', 'Atmospheric abandoned architecture, ruins and reclaimed places', 'Atmosferik terk edilmiş yapılar, harabeler ve doğanın geri aldığı mekânlar'),
     redditSfw('WeatherPorn', 'Lightning bolts, supercells, fog and dramatic atmospheric skies', 'Şimşekler, fırtına hücreleri, sis ve etkileyici hava olayları'),
     redditSfw('BeachPorn', 'Tropical coastlines, rocky cliffs and ocean horizons', 'Tropikal sahiller, kayalık kıyılar ve okyanus ufukları'),
     redditSfw('CabinPorn', 'Cozy woodland cabins and secluded mountain retreats', 'Orman içi ahşap kulübeler ve sakin dağ sığınakları'),
@@ -438,9 +476,10 @@ export const SOURCES = Object.freeze([
     redditSfw('LandscapePhotography', 'High-resolution mountain, coast and wilderness landscape photography', 'Yüksek çözünürlüklü dağ, kıyı ve doğa manzarası fotoğrafçılığı'),
     redditSfw('astrophotography', 'Amateur & pro deep-sky nebulae, galaxies and Milky Way shots', 'Derin uzay bulutsuları, galaksiler ve Samanyolu astrofotoğrafları'),
     redditSfw('itookapicture', 'Original community photography with strong lighting and composition', 'Güçlü ışık ve kompozisyona sahip özgün topluluk fotoğrafları'),
-    redditSfw('MostBeautiful', 'Breathtaking real-world places, architecture and natural wonders', 'Nefes kesici gerçek mekânlar, mimari ve doğa harikaları'),
-    redditSfw('japanpics', 'Neon Tokyo alleys, Kyoto shrines, Mt. Fuji and seasonal Japan', 'Neon Tokyo sokakları, Kyoto tapınakları, Fuji Dağı ve Japonya'),
+    redditSfw('FairytaleasFuck', 'Real-world misty castles, enchanted forests and storybook landscapes', 'Gerçek dünyadan sisli şatolar, masalsı ormanlar ve büyülü manzaralar'),
     redditSfw('ImaginaryLandscapes', 'Epic fantasy & sci-fi painted landscape worlds', 'Epik fantastik ve bilim kurgu dijital manzara dünyaları', false),
+    redditSfw('ImaginaryWorlds', 'Vast sci-fi & fantasy worldbuilding panoramas and vistas', 'Geniş bilim kurgu ve fantastik dünya tasarımı panoramaları', false),
+    redditSfw('ImaginarySeascapes', 'Dramatic painted oceans, stormy coasts and floating islands', 'Dramatik dijital okyanuslar, fırtınalı kıyılar ve fantastik deniz manzaraları', false),
     redditSfw('ImaginaryCityscapes', 'Futuristic metropolises and fantastical illustrated skylines', 'Fütüristik metropoller ve hayali şehir silüetleri', false),
     redditSfw('ImaginaryStarscapes', 'Cosmic paintings, alien planets and sci-fi nebulae art', 'Kozmik tablolar, yabancı gezegenler ve bilim kurgu uzay sanatı', false),
     redditSfw('ImaginaryArchitecture', 'Surreal monuments, castles and impossible structures', 'Sürreal anıtlar, kaleler ve hayali mimari yapılar', false),
@@ -457,54 +496,48 @@ export const SOURCES = Object.freeze([
     redditSfw('Art', 'Fine art, paintings, illustrations and visual showcases', 'Güzel sanatlar, tablolar, illüstrasyonlar ve görsel seçkiler', false),
     redditSfw('AnimeWallpaper', 'High-resolution desktop & mobile anime wallpapers (SFW)', 'Yüksek çözünürlüklü masaüstü anime duvar kâğıtları (SFW)', false),
     redditSfw('Moescape', 'Detailed anime scenic landscapes and atmospheric backgrounds', 'Ayrıntılı anime manzaraları ve atmosferik arka plan çizimleri', false),
-    redditSfw('unixporn', 'Linux desktop aesthetics, color palettes and clean setups', 'Linux masaüstü estetiği, renk temaları ve sade kurulum görselleri', false),
 
     // =========================================================================
-    // 5. REDDIT — 50 PUBLIC NSFW SUBREDDITS (Live Updating, Strictly Opt-In)
+    // 5. REDDIT — 50 LIVE-VERIFIED NSFW SUBREDDITS (Strictly Opt-In, Dec 2026)
     // =========================================================================
     redditNsfw('nsfw_wallpapers', 'Adult & artistic widescreen desktop wallpapers (NSFW)', 'Yetişkin ve sanatsal geniş ekran masaüstü duvar kâğıtları (NSFW)', true),
+    redditNsfw('AnimeWallpaperNSFW', 'Active high-resolution adult anime desktop & mobile wallpapers (NSFW)', 'Aktif, yüksek çözünürlüklü yetişkin anime masaüstü duvar kâğıtları (NSFW)'),
     redditNsfw('CuteLittleButts', 'High-resolution adult candid and studio photography (NSFW)', 'Yüksek çözünürlüklü doğal ve stüdyo yetişkin fotoğrafçılığı (NSFW)', true),
     redditNsfw('ecchi', 'Suggestive anime & manga character illustrations (NSFW/Ecchi)', 'Önerici anime ve manga karakter illüstrasyonları (NSFW/Ecchi)'),
     redditNsfw('hentai', 'Explicit anime & digital character illustrations (NSFW)', 'Yetişkin anime ve dijital karakter illüstrasyonları (NSFW)'),
-    redditNsfw('AnimeNSFW', 'High-resolution adult anime artwork and wallpapers (NSFW)', 'Yüksek çözünürlüklü yetişkin anime çizimleri ve duvar kâğıtları (NSFW)'),
-    redditNsfw('HentaiWallpaper', 'Widescreen adult anime wallpapers formatted for monitors (NSFW)', 'Monitörler için geniş ekran yetişkin anime duvar kâğıtları (NSFW)'),
-    redditNsfw('WaifusOnCouch', 'Relaxed adult anime character illustrations (NSFW)', 'Yetişkin anime karakter illüstrasyonları ve sahneleri (NSFW)'),
+    redditNsfw('Hololewd', 'Active high-resolution adult VTuber & anime illustrations (NSFW)', 'Aktif, yüksek çözünürlüklü yetişkin VTuber ve anime illüstrasyonları (NSFW)'),
+    redditNsfw('OfficialSenpaiHeat', 'High-craft daily adult anime & digital art showcase (NSFW)', 'Günlük güncellenen yüksek kaliteli yetişkin anime ve dijital sanat seçkisi (NSFW)'),
     redditNsfw('AnimeBooty', 'Adult anime character art showcase (NSFW)', 'Yetişkin anime karakter çizimleri seçkisi (NSFW)'),
-    redditNsfw('AnimeMILFs', 'Mature adult anime character illustrations (NSFW)', 'Olgun yetişkin anime karakter illüstrasyonları (NSFW)'),
-    redditNsfw('AnimeTiddies', 'Adult anime character illustration gallery (NSFW)', 'Yetişkin anime karakter illüstrasyon galerisi (NSFW)'),
+    redditNsfw('BigAnimeTiddies', 'Active high-resolution adult anime character art gallery (NSFW)', 'Aktif, yüksek çözünürlüklü yetişkin anime karakter çizim galerisi (NSFW)'),
+    redditNsfw('AnimeLingerie', 'Stylized adult anime & digital character illustrations (NSFW)', 'Stilize yetişkin anime ve dijital karakter illüstrasyonları (NSFW)'),
     redditNsfw('Rule34', 'Adult fan-art & digital character illustrations across fandoms (NSFW)', 'Farklı evrenlerden yetişkin hayran çizimleri ve dijital sanat (NSFW)'),
     redditNsfw('Overwatch_Porn', '3D & digital adult Overwatch fan artwork (NSFW)', '3B ve dijital yetişkin Overwatch hayran çizimleri (NSFW)'),
     redditNsfw('GenshinImpactNSFW', 'High-res adult Genshin Impact character illustrations (NSFW)', 'Yüksek çözünürlüklü yetişkin Genshin Impact çizimleri (NSFW)'),
+    redditNsfw('WutheringWavesNSFW', 'Active adult Wuthering Waves anime & game illustrations (NSFW)', 'Aktif yetişkin Wuthering Waves anime ve oyun karakteri çizimleri (NSFW)'),
+    redditNsfw('NikkeNSFW', 'Active adult Nikke anime & digital game artwork (NSFW)', 'Aktif yetişkin Nikke anime ve dijital oyun illüstrasyonları (NSFW)'),
     redditNsfw('AzurLewd', 'Adult Azur Lane anime art & character wallpapers (NSFW)', 'Yetişkin Azur Lane anime çizimleri ve duvar kâğıtları (NSFW)'),
     redditNsfw('FateHentai', 'Adult Fate series character illustrations (NSFW)', 'Yetişkin Fate serisi karakter illüstrasyonları (NSFW)'),
-    redditNsfw('NierNSFW', 'Adult NieR:Automata artistic illustrations & renders (NSFW)', 'Yetişkin NieR:Automata sanatsal çizimleri ve 3B görselleri (NSFW)'),
+    redditNsfw('FGOcomics', 'Active Fate/Grand Order adult illustrations & art gallery (NSFW)', 'Aktif Fate/Grand Order yetişkin illüstrasyon ve sanat galerisi (NSFW)'),
     redditNsfw('FinalFantasyNSFW', 'Adult Final Fantasy digital art & 3D renders (NSFW)', 'Yetişkin Final Fantasy dijital sanatı ve 3B görselleri (NSFW)'),
-    redditNsfw('HonkaiStarRail34', 'Adult Honkai: Star Rail character illustrations (NSFW)', 'Yetişkin Honkai: Star Rail karakter illüstrasyonları (NSFW)'),
+    redditNsfw('BokuNoEroAcademia', 'Active adult anime fan-art & digital character illustrations (NSFW)', 'Aktif yetişkin anime hayran çizimleri ve dijital karakter sanatı (NSFW)'),
     redditNsfw('Rule34LoL', 'Adult League of Legends & game character illustrations (NSFW)', 'Yetişkin League of Legends ve oyun karakteri çizimleri (NSFW)'),
     redditNsfw('LeagueOfJinx', 'Adult stylized game character illustrations (NSFW)', 'Yetişkin stilize oyun karakteri çizimleri (NSFW)'),
-    redditNsfw('WesternHentai', 'Western-style comic and digital adult illustrations (NSFW)', 'Batı çizgi roman tarzı dijital yetişkin illüstrasyonlar (NSFW)'),
-    redditNsfw('HentaiDrawings', 'Hand-drawn & digital adult anime illustrations and sketches (NSFW)', 'El çizimi ve dijital yetişkin anime illüstrasyonları (NSFW)'),
-    redditNsfw('eroticart', 'Classical & contemporary erotic fine art paintings (NSFW)', 'Klasik ve çağdaş erotik güzel sanat tabloları (NSFW)'),
-    redditNsfw('SensualArt', 'Expressive contemporary sensual digital paintings and drawings (NSFW)', 'Çağdaş sanatsal dijital tablolar ve estetik çizimler (NSFW)'),
-    redditNsfw('ImaginaryBoners', 'High-craft fantasy & sci-fi pinup illustrations (NSFW)', 'Yüksek işçilikli fantastik ve bilim kurgu pinup çizimleri (NSFW)'),
     redditNsfw('MonsterGirl', 'Fantasy monster-girl digital art and illustrations (NSFW)', 'Fantastik yaratık-karakter dijital sanat ve çizimleri (NSFW)'),
     redditNsfw('ElfHentai', 'Fantasy elf character digital illustrations (NSFW)', 'Fantastik elf karakter dijital illüstrasyonları (NSFW)'),
     redditNsfw('CyberpunkNSFW', 'Neon sci-fi & cyberpunk adult digital art (NSFW)', 'Neon bilim kurgu ve cyberpunk yetişkin dijital sanatı (NSFW)'),
     redditNsfw('3DPorncraft', 'High-resolution 3D rendered adult digital art (NSFW)', 'Yüksek çözünürlüklü 3B render yetişkin dijital sanatı (NSFW)'),
-    redditNsfw('Nude_Selfie', 'Candid natural-light adult photography gallery (NSFW)', 'Doğal ışıkta yetişkin fotoğrafçılığı galerisi (NSFW)', true),
     redditNsfw('Artistic_Hentai', 'Painterly, high-detail aesthetic adult anime art (NSFW)', 'Yüksek detaylı, estetik ve sanatsal yetişkin anime çizimleri (NSFW)'),
     redditNsfw('ThiccAnimeGirls', 'High-resolution stylized adult anime character illustrations (NSFW)', 'Yüksek çözünürlüklü stilize yetişkin anime karakter çizimleri (NSFW)'),
     redditNsfw('thighdeology', 'Stylized anime character art & illustrations (NSFW/Ecchi)', 'Stilize anime karakter çizimleri ve illüstrasyonları (NSFW/Ecchi)'),
     redditNsfw('ZettaiRyouiki', 'Anime character art & cosplay photography (NSFW/Ecchi)', 'Anime karakter sanatı ve stilize fotoğrafçılık (NSFW/Ecchi)'),
-    redditNsfw('sukebei', 'Classic high-craft adult anime & manga art (NSFW)', 'Klasik yüksek kaliteli yetişkin anime ve manga sanatı (NSFW)'),
     redditNsfw('yurihentai', 'Adult yuri / GL anime illustrations (NSFW)', 'Yetişkin yuri / GL anime illüstrasyonları (NSFW)'),
     redditNsfw('NudeArt', 'Fine-art nude studio photography and tasteful lighting (NSFW)', 'Güzel sanatlar nü stüdyo fotoğrafçılığı ve ışık çalışmaları (NSFW)', true),
-    redditNsfw('FineArtNudes', 'Gallery-grade fine-art nude photography (NSFW)', 'Galeri sınıfı sanatsal nü fotoğrafçılık seçkisi (NSFW)', true),
     redditNsfw('BlackAndWhiteNudes', 'Monochrome artistic nude & silhouette photography (NSFW)', 'Siyah-beyaz sanatsal nü ve silüet fotoğrafçılığı (NSFW)', true),
-    redditNsfw('boudoir', 'Editorial boudoir & portrait photography (NSFW)', 'Editoryal buduar ve portre fotoğrafçılığı (NSFW)', true),
-    redditNsfw('SensualPhotography', 'Atmospheric sensual & artistic studio photography (NSFW)', 'Atmosferik, sanatsal ve ışık odaklı stüdyo fotoğrafçılığı (NSFW)', true),
+    redditNsfw('SexyButNotPorn', 'Glamour, editorial and aesthetic studio photography (Suggestive/NSFW)', 'Glamour, editoryal ve estetik stüdyo fotoğrafçılığı (Önerici/NSFW)', true),
+    redditNsfw('Nude_Selfie', 'Candid natural-light adult photography gallery (NSFW)', 'Doğal ışıkta yetişkin fotoğrafçılığı galerisi (NSFW)', true),
     redditNsfw('AltGonewild', 'Alternative, gothic & tattooed adult photography (NSFW)', 'Alternatif, gotik ve dövmeli yetişkin fotoğrafçılığı (NSFW)', true),
     redditNsfw('CosplayBabes', 'Suggestive & adult cosplay studio photography (NSFW)', 'Stüdyo cosplay ve karakter fotoğrafçılığı (NSFW)', true),
+    redditNsfw('CosplayGirls', 'High-resolution stylized cosplay photography sets (Suggestive/NSFW)', 'Yüksek çözünürlüklü stilize cosplay fotoğraf setleri (Önerici/NSFW)', true),
     redditNsfw('nsfwcosplay', 'Explicit adult cosplay photography & sets (NSFW)', 'Yetişkin cosplay fotoğrafçılığı ve setleri (NSFW)', true),
     redditNsfw('Playboy', 'Classic editorial glamour and vintage pinup photography (NSFW)', 'Klasik editoryal glamour ve vintage pinup fotoğrafçılığı (NSFW)', true),
     redditNsfw('Pinup', 'Retro & modern pinup art and photography (NSFW)', 'Retro ve modern pinup sanatı ile fotoğrafçılığı (NSFW)', true),
@@ -512,9 +545,14 @@ export const SOURCES = Object.freeze([
     redditNsfw('ClassyPornstars', 'Studio glamour and high-res editorial portraits (NSFW)', 'Yüksek çözünürlüklü stüdyo glamour portreleri (NSFW)', true),
     redditNsfw('HighResNSFW', 'Strictly high-resolution adult photography for large screens (NSFW)', 'Büyük ekranlar için yalnızca yüksek çözünürlüklü yetişkin fotoğrafçılığı (NSFW)', true),
     redditNsfw('RealGirls', 'Candid & studio adult photography community (NSFW)', 'Doğal ve stüdyo yetişkin fotoğrafçılığı topluluğu (NSFW)', true),
+    redditNsfw('fitnakedgirls', 'Athletic & studio natural-light adult photography (NSFW)', 'Atletik ve doğal ışıklı stüdyo yetişkin fotoğrafçılığı (NSFW)', true),
+    redditNsfw('AthleticBabes', 'Active fitness, swimwear & glamour photography (Suggestive/NSFW)', 'Aktif fitness, stüdyo ve glamour fotoğrafçılığı (Önerici/NSFW)', true),
+    redditNsfw('redheads', 'High-resolution redhead glamour & adult portrait gallery (NSFW)', 'Yüksek çözünürlüklü kızıl saçlı glamour ve yetişkin portre galerisi (NSFW)', true),
+    redditNsfw('BustyPetite', 'Active candid & studio adult portrait gallery (NSFW)', 'Aktif doğal ve stüdyo yetişkin portre fotoğrafçılığı (NSFW)', true),
+    redditNsfw('naturaltitties', 'Natural-light candid adult photography community (NSFW)', 'Doğal ışıkta yetişkin fotoğrafçılığı topluluğu (NSFW)', true),
 
     // =========================================================================
-    // 6. NSFW-CAPABLE LIVE BOORUS & FEDIVERSE SOURCES (24 Total · All Opt-In)
+    // 6. NSFW-CAPABLE LIVE BOORUS, FEDIVERSE & BLUESKY (26 Total · All Opt-In)
     // =========================================================================
     {
         id: 'Civitai', label: 'Civitai', key: 'civitai', group: 'adult_art', adapter: 'civitai',
@@ -575,9 +613,6 @@ export const SOURCES = Object.freeze([
     liveNsfw('ponybooru', 'Ponybooru', 'Ponybooru', 'philomena', {host: 'ponybooru.org', api: 'v1', filterId: 2},
         'Philomena digital art archive with full tag search and resolution metadata',
         'Tam etiket aramalı ve çözünürlük bilgili Philomena dijital sanat arşivi'),
-    liveNsfw('manebooru', 'Manebooru', 'Manebooru', 'philomena', {host: 'manebooru.art', api: 'v1', filterId: 2},
-        'Curated Philomena community art & widescreen illustrations',
-        'Seçkin Philomena topluluk sanatı ve geniş ekran illüstrasyon arşivi'),
     liveNsfw('twibooru', 'Twibooru', 'Twibooru', 'philomena', {host: 'twibooru.org', api: 'v3', filterId: 2},
         'Philomena v3 artwork archive with strict client + server safety filtering',
         'Sıkı sunucu + istemci güvenlik filtreli Philomena v3 sanat arşivi'),
@@ -591,6 +626,15 @@ export const SOURCES = Object.freeze([
         'Tagged anime character artwork gallery with SFW & NSFW toggle',
         'SFW ve NSFW destekli etiketli anime karakter illüstrasyon galerisi',
         {dimensions: false}),
+    liveNsfw('bsky_nsfw_art', 'BskyNSFWArt', 'Bluesky · NSFW Art', 'bluesky_feed', {feedUri: 'at://did:plc:ylm5bw5b3wspfxulgzzty65e/app.bsky.feed.generator/aaac7r6pj6bdq', adult: true},
+        'Live curated adult digital art & character illustrations on Bluesky (no login)',
+        'Bluesky üzerinde canlı kürasyonlu yetişkin dijital sanat ve çizim akışı (anahtarsız)'),
+    liveNsfw('bsky_best_nsfw18', 'BskyBestNSFW18', 'Bluesky · Best NSFW Art 18+', 'bluesky_feed', {feedUri: 'at://did:plc:dzej5u6hxajlpqhmxkpquuk4/app.bsky.feed.generator/aaap5ijxckkbc', adult: true},
+        'Top-ranked adult illustrations and digital paintings on Bluesky (no login)',
+        'Bluesky üzerinde en beğenilen 18+ dijital sanat ve illüstrasyon seçkisi (anahtarsız)'),
+    liveNsfw('bsky_r18_illust', 'BskyR18Illust', 'Bluesky · R18 Illustrations', 'bluesky_feed', {feedUri: 'at://did:plc:qrwvudblndomjz44iimwoqfo/app.bsky.feed.generator/192aae8d495bedb', adult: true},
+        'Live Japanese & international R18 anime illustration stream on Bluesky',
+        'Bluesky üzerinde canlı Japonca ve uluslararası R18 anime illüstrasyon akışı'),
     liveNsfw('misskey_nsfw', 'MisskeyNSFW', 'Misskey.io #nsfw', 'misskey', {host: 'misskey.io', tag: 'nsfw', adult: true},
         'Live Japanese Fediverse (Misskey.io) #nsfw high-res artist uploads',
         'Japon Fediverse (Misskey.io) #nsfw sanatçılarından yüksek çözünürlüklü canlı akış',
@@ -626,6 +670,12 @@ export const SOURCES = Object.freeze([
         desc: 'Metropolitan Museum of Art CC0 public domain paintings & photography (Unlabeled)',
         descTr: 'Metropolitan Sanat Müzesi CC0 kamu malı tabloları ve fotoğrafları (Etiketsiz izin gerekir)',
         defaultEnabled: false, curatedStatic: false, realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: false, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true,
+    },
+    {
+        id: 'SMK', label: 'SMK National Gallery of Denmark', key: 'smk', group: 'museum', adapter: 'smk',
+        desc: 'CC0 5K public-domain European paintings, landscapes & prints via IIIF (Unlabeled)',
+        descTr: 'Danimarka Ulusal Galerisi CC0 5K kamu malı tablolar, manzaralar ve baskılar (Etiketsiz izin gerekir)',
+        defaultEnabled: false, curatedStatic: false, realPhoto: false, nsfwCapable: false, search: true, dates: true, dimensions: true, tags: true, ratings: false, license: true, anonymous: true, unknownPermission: true,
     },
     {
         id: 'Yerel', label: 'Yerel klasör', key: 'local', group: 'local', adapter: 'local',
