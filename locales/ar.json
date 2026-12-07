@@ -44,7 +44,11 @@
     "done": "مكتمل",
     "failed": "فشل",
     "canceled": "تم الإلغاء",
-    "ready": "جاهز"
+    "ready": "جاهز",
+    "apply_both": "تطبيق على كلا السمتين",
+    "apply_both_short": "كلاهما",
+    "apply_uncropped": "تطبيق بدون قص",
+    "confirm_apply": "تأكيد وتطبيق"
   },
   "explore": {
     "search_placeholder": "ابحث عن خلفيات…",
@@ -79,7 +83,7 @@
     "loading_original": "جارٍ تحميل الدقة الأصلية…",
     "status_fit": "الأصلية · {width} × {height} بكسل · ملائم للنافذة",
     "status_100": "الأصلية · {width} × {height} بكسل · 100%",
-    "controls_hint": "العجلة: تكبير · السحب: تحريك · زر أيمن: قائمة",
+    "controls_hint": "العجلة: تكبير · مسافة/سحب: تحريك · C: قص · نقر يمين: قائمة",
     "toast_light_set": "تم تعيين خلفية السمة الفاتحة.",
     "toast_dark_set": "تم تعيين خلفية السمة الداكنة.",
     "toast_both_set": "تم تعيين خلفية السمتين الفاتحة والداكنة.",
@@ -90,7 +94,20 @@
     "meta_resolution": "الدقة",
     "meta_rating": "التصنيف",
     "meta_author": "الفنان",
-    "meta_license": "الترخيص"
+    "meta_license": "الترخيص",
+    "crop_mode": "تأطير الشاشة (C)",
+    "crop_and_apply": "تأطير وتطبيق",
+    "rotate_cw": "تدوير 90° يمين (R)",
+    "rotate_ccw": "تدوير 90° يسار (Shift+R)",
+    "flip_h": "قلب أفقي (H)",
+    "flip_v": "قلب عمودي (V)",
+    "checkerboard": "شبكة الشفافية (T)",
+    "zoom_fill": "ملء النافذة (F)",
+    "zoom_200": "تكبير 200% (2)",
+    "transforms": "التدوير والعرض",
+    "meta_aspect": "نسبة العرض",
+    "monitor_match_exact": "مطابق تماماً لشاشة {width}×{height}",
+    "monitor_match_crop": "يُنصح بالتأطير لشاشة {width}×{height}"
   },
   "downloads": {
     "title": "الخلفيات المنزّلة",
@@ -197,7 +214,9 @@
     "memory_limit_title": "حد ذاكرة الاستكشاف (MiB)",
     "memory_limit_desc": "حصة قرص منفصلة لسجل المشاهدة وملف التوصيات المحلي (حتى 5 غيغابايت).",
     "clear_memory": "مسح ذاكرة الاستكشاف",
-    "memory_stats": "{count} مشاهدة · {size} / {limit} MiB"
+    "memory_stats": "{count} مشاهدة · {size} / {limit} MiB",
+    "crop_on_apply_title": "فتح تأطير الشاشة عند التطبيق",
+    "crop_on_apply_desc": "يعرض القص والتدوير حسب دقة الشاشة قبل تعيين الخلفية."
   },
   "about": {
     "row_title": "حول Duvar",
@@ -206,13 +225,13 @@
     "credits_title": "الإلهام والمنظومة",
     "ack_title": "ملاحظة التطوير",
     "ack_body": "صُمّم وجرى التحقق منه عبر مسار تطوير مدعوم بالذكاء الاصطناعي (vibe coding)",
-    "whats_new_intro": "Duvar 0.14.0 — أكثر من 199 مصدرًا حيًا، توسيع المنشورات متعددة الصور، معاينة حيّة وحماية 404:",
-    "whats_new_1": "أكثر من 199 مصدرًا متحققًا: إضافة 13 مصدرًا جديدًا بلا مفاتيح (Bluesky وSMK CC0 وLemmy وe926 وNekosBest) واستبدال المصادر المعطلة أو المحظورة.",
-    "whats_new_2": "توسيع المنشورات متعددة الصور عبر 7 منصات: عرض جميع صور منشورات Reddit وBluesky وMastodon وMisskey وiNaturalist وGBIF وThe Met كبطاقات مستقلة.",
-    "whats_new_3": "حماية رباعية ضد صور 404 المحذوفة: فحص توافر متوازٍ، كشف أبعاد الترويسة (Imgur 161×81) وإزالة البطاقات المعطلة تلقائيًا.",
-    "whats_new_4": "ترقيم صفحات حي في نافذة المعاينة: مفاتيح ←/→ تجلب الصفحات التالية تلقائيًا وتتجاوز صور 404 وتحذفها من الاستكشاف فورًا.",
-    "whats_new_5": "تحديث إرشادات Reddit OAuth2 لعام 2026، وإصلاح حفظ الإعدادات بعد إعادة التشغيل واستقرار مراقب المجلد المحلي وذاكرة صفحات Bluesky.",
-    "whats_new_6": "بنية GJS خالصة: بلا ملفات ثنائية، أكثر من 199 مصدرًا + مجتمعات مخصصة، ذاكرة اكتشاف 5 غيغابايت، محرك ألوان OKLab و10 لغات."
+    "whats_new_intro": "يقدم Duvar 0.15.0 موجزات WSelector Wallhaven، ومعرض Pro Canvas Lightbox المتقدم، واستوديو التأطير لدقة الشاشة، وأزرار التطبيق الفاتح/الداكن/كليهما:",
+    "whats_new_1": "7 new WSelector/Wallhaven live feeds (Latest, Hot, Favorites, Most Viewed, General, Anime, People) with auto screen-resolution filtering — 206+ built-in sources total.",
+    "whats_new_2": "GPU-accelerated DuvarProCanvas with VSync smooth zoom, inertial pan, Spacebar hand tool, >=6× pixel grid, and interactive Navigator minimap.",
+    "whats_new_3": "8-handle aspect-locked screen framing with magnetic center/edge snapping, composition guides, and live GNOME top-bar safe-zone preview.",
+    "whats_new_4": "90° rotation, horizontal/vertical flip, checkerboard transparency toggle, and lossless sub-pixel export.",
+    "whats_new_5": "Aesthetic Light / Dark / Both apply buttons across Explore cards, Pro Lightbox, Downloads, and Colors.",
+    "whats_new_6": "Fixed Wallhaven sorting=date_added mapping and added multi-monitor detection."
   },
   "colors": {
     "group_theme_title": "سمة مستمدة من الخلفية",
@@ -267,9 +286,7 @@
     "gtk_title": "تلوين تطبيقات GTK",
     "gtk_desc": "يطبق لوحات متناسقة على تطبيقات GTK 3 وتطبيقات GTK 4 الكلاسيكية.",
     "adwaita_title": "تلوين تطبيقات Libadwaita",
-    "adwaita_desc": "GTK 4.12+ · يضيف استيرادًا قابلًا للعكس إلى ملف GTK 4 CSS الخاص بك.",
-    "adwaita_refresh_title": "تحديث نوافذ Libadwaita المفتوحة فورًا",
-    "adwaita_refresh_desc": "ينبض بالتباين العالي للحظة لإعادة تحميل الألوان في النوافذ المفتوحة.",
+    "adwaita_desc": "GTK 4.20+ · يتم تطبيق التبديل بين الفاتح والداكن فوراً؛ وتظهر ألوان الخلفية أو النمط الجديدة في النوافذ المفتوحة حديثاً.",
     "antigravity_title": "تلوين تطبيق Antigravity",
     "antigravity_desc": "~/.gemini/config/config.json · يزامن بذور السمة الفاتحة والداكنة مباشرة لجميع الشخصيات العشر مع ضمان التباين.",
     "toast_saved": "تم حفظ طابع الألوان.",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "تغيرت الخلفية. أعد إنشاء اللوحات أولاً.",
     "err_save_readonly": "تعذر الحفظ؛ الإعدادات للقراءة فقط.",
     "err_pick_folder": "اختر صورة من داخل مجلد الخلفيات.",
-    "err_pick_failed": "تعذر اختيار الصورة."
+    "err_pick_failed": "تعذر اختيار الصورة.",
+    "both_themes": "السمة الفاتحة والداكنة",
+    "pick_for_both": "اختر وطبّق صورة لكلا السمتين",
+    "choose_for_both": "اختر صورة للسمة الفاتحة والداكنة",
+    "ghostty_title": "تطبيق السمة على Ghostty Terminal",
+    "ghostty_desc": "~/.config/ghostty/themes · يكتب سمتي Duvar-light / Duvar-dark (theme = light:Duvar-light,dark:Duvar-dark) ويعيد تحميل Ghostty عبر D-Bus.",
+    "app_not_detected": "لم يتم العثور على مجلد الإعدادات؛ بمجرد تثبيت التطبيق وإعداده سيتم تفعيل المزامنة تلقائياً."
   },
   "status": {
     "off": "متوقف",
@@ -360,7 +383,7 @@
     "group_community_desc": "تدفقات مجتمعية وفنية تتجدد باستمرار بخلفيات جديدة.",
     "group_github_title": "مستودعات GitHub لسطح المكتب (20 مجموعة)",
     "group_github_desc": "مجموعات سطح مكتب منتقاة مع ذاكرة شجرة لمدة 7 أيام للبحث السريع.",
-    "search_placeholder": "ابحث في أكثر من 199 مصدراً…",
+    "search_placeholder": "ابحث في 206+ مصدر…",
     "bulk_enable_visible": "تفعيل الظاهر",
     "bulk_disable_visible": "تعطيل الظاهر",
     "bulk_defaults": "استعادة الافتراضي",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "متصل: u/{user} · واجهة oauth.reddit.com الرسمية مفعّلة",
     "reddit_oauth_disconnected": "غير متصل · يتم استخدام الأرشيف العام بدون تسجيل دخول (Arctic Shift)",
     "reddit_oauth_guide_title": "سياسة Reddit API لعام 2026 (لا يلزم تسجيل دخول)",
-    "reddit_oauth_guide_desc": "أغلقت Reddit إنشاء تطبيقات OAuth الذاتي ضمن سياسة Responsible Builder Policy؛ لا تحتاج لتسجيل الدخول ويعمل أرشيف Arctic Shift تلقائياً. أدخل Client ID فقط إذا كان لديك مسبقاً تطبيق Reddit Data API معتمد ومسجل (URI: {uri}).",
+    "reddit_oauth_guide_desc": "أغلق Reddit إنشاء التطبيقات ذاتياً؛ التصفح العادي لا يتطلب تسجيل دخول ويستخدم Arctic Shift تلقائياً. أدخل Client ID و Client Secret أدناه فقط إذا كان لديك تطبيق Reddit Data API معتمد مسبقاً.",
     "reddit_oauth_secret_title": "Client Secret (اختياري — لتطبيقات script/web)",
     "reddit_oauth_actions_title": "ربط الحساب",
     "reddit_oauth_keyring_ok": "تُحفظ الرموز مشفّرة حصرياً داخل GNOME Keyring.",
     "reddit_oauth_login": "ربط Reddit",
     "reddit_oauth_disconnect": "قطع الاتصال",
-    "reddit_oauth_need_id": "أدخل Reddit Client ID أولاً."
+    "reddit_oauth_need_id": "أدخل Reddit Client ID أولاً.",
+    "wh_sort_hot": "الرائج (Hot)",
+    "wh_sort_views": "الأكثر مشاهدة",
+    "wh_sort_favorites": "الأكثر تفضيلاً",
+    "wh_auto_res_title": "تصفية حسب دقة الشاشة (WSelector)",
+    "wh_auto_res_desc": "يضبط الحد الأدنى لدقة Wallhaven تلقائياً حسب شاشتك."
   },
   "compat": {
     "no_sources": "لا توجد مصادر مفعّلة؛ فعّل مصدراً واحداً على الأقل.",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "المصادر دون أبعاد مسبقة ({sources}) تُخفى عند تصفية الحجم.",
     "no_tags": "المصادر دون وسوم ({sources}) تُستبعد بقواعد المواضيع أو الوسوم.",
     "wh_adult_key_needed": "تتطلب فئة البالغين (NSFW) في Wallhaven مفتاح API مجانياً؛ تُعرض حالياً نتائج SFW والمحتوى الحساس فقط."
+  },
+  "cropper": {
+    "title": "استوديو تأطير الخلفية",
+    "monitor_template": "الشاشة {index}",
+    "spanned_monitors": "كل الشاشات",
+    "preset_center": "توسيط",
+    "preset_top": "تركيز علوي",
+    "preset_max": "ملء كامل",
+    "preset_1to1": "بكسل 1:1",
+    "grid_label": "دليل التكوين (G)",
+    "grid_thirds": "قاعدة الأثلاث (3×3)",
+    "grid_golden": "النسبة الذهبية",
+    "grid_center": "المركز والمنطقة الآمنة",
+    "grid_diagonal": "الأقطار",
+    "grid_none": "بدون دليل",
+    "desktop_preview": "معاينة الشريط العلوي",
+    "output_screen": "دقة الشاشة ({width}×{height})",
+    "output_native": "بكسلات القص الأصلية",
+    "quality_super": "فائق الوضوح",
+    "quality_exact": "مطابق 1:1",
+    "quality_good": "جيد",
+    "quality_upscale": "مكبّر",
+    "apply_target_with_res": "تطبيق {target} ({width}×{height})",
+    "toast_cropped_applied": "تم تطبيق الخلفية المؤطرة ({width}×{height})."
   }
 }

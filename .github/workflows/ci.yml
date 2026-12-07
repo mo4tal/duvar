@@ -35,6 +35,7 @@ jobs:
 
       - name: Pure-GJS gallery, palette & worker tests
         run: |
+          python3 tests/ego-audit.py
           gjs -m tests/gallery-unit.js
           gjs -m tests/yin-yang-audit.js
           gjs -m tests/palette-roles.js

@@ -44,7 +44,11 @@
     "done": "完了",
     "failed": "失敗",
     "canceled": "キャンセル済み",
-    "ready": "準備完了"
+    "ready": "準備完了",
+    "apply_both": "両方のテーマに適用",
+    "apply_both_short": "両方",
+    "apply_uncropped": "切り抜かずに適用",
+    "confirm_apply": "確定して適用"
   },
   "explore": {
     "search_placeholder": "壁紙を検索…",
@@ -79,7 +83,7 @@
     "loading_original": "オリジナル画像を読み込み中…",
     "status_fit": "原寸 · {width} × {height} px · ウィンドウに適合",
     "status_100": "原寸 · {width} × {height} px · 100%",
-    "controls_hint": "ホイール: 拡大縮小 · ドラッグ: 移動 · 右クリック: メニュー",
+    "controls_hint": "ホイール: ズーム · Space/ドラッグ: 移動 · C: 切り抜き · 右クリック: メニュー",
     "toast_light_set": "ライトテーマの壁紙を設定しました。",
     "toast_dark_set": "ダークテーマの壁紙を設定しました。",
     "toast_both_set": "ライト・ダーク両方の壁紙を設定しました。",
@@ -90,7 +94,20 @@
     "meta_resolution": "解像度",
     "meta_rating": "レーティング",
     "meta_author": "作者",
-    "meta_license": "ライセンス"
+    "meta_license": "ライセンス",
+    "crop_mode": "画面フレーミング (C)",
+    "crop_and_apply": "切り抜いて適用",
+    "rotate_cw": "右へ90°回転 (R)",
+    "rotate_ccw": "左へ90°回転 (Shift+R)",
+    "flip_h": "左右反転 (H)",
+    "flip_v": "上下反転 (V)",
+    "checkerboard": "市松模様 (T)",
+    "zoom_fill": "画面に合わせる (F)",
+    "zoom_200": "200%ズーム (2)",
+    "transforms": "回転と表示",
+    "meta_aspect": "アスペクト比",
+    "monitor_match_exact": "{width}×{height} 画面に完全一致",
+    "monitor_match_crop": "{width}×{height} 画面向けにトリミング推奨"
   },
   "downloads": {
     "title": "ダウンロード済みの壁紙",
@@ -197,7 +214,9 @@
     "memory_limit_title": "探索メモリ上限 (MiB)",
     "memory_limit_desc": "閲覧履歴とローカルおすすめプロファイル専用のディスク上限（最大 5 GB）。",
     "clear_memory": "探索メモリを消去",
-    "memory_stats": "{count} 件閲覧 · {size} / {limit} MiB"
+    "memory_stats": "{count} 件閲覧 · {size} / {limit} MiB",
+    "crop_on_apply_title": "適用時にフレーミングを開く",
+    "crop_on_apply_desc": "壁紙設定前に画面解像度に合わせたトリミングと回転を表示します。"
   },
   "about": {
     "row_title": "Duvar について",
@@ -206,13 +225,13 @@
     "credits_title": "インスピレーションとエコシステム",
     "ack_title": "開発ノート",
     "ack_body": "AI支援開発（vibe coding）ワークフローで設計・検証されました",
-    "whats_new_intro": "Duvar 0.14.0 — 199以上の稼働ソース、複数画像展開、ライブLightBox、404ゼロ対策:",
-    "whats_new_1": "199以上のライブ検証済みソース：キー不要の13ソース（Bluesky、SMK CC0、Lemmy、e926、NekosBest）を追加し、停止・凍結フィードを刷新。",
-    "whats_new_2": "7プラットフォームで複数画像投稿を展開：Reddit、Bluesky、Mastodon、Misskey、iNaturalist、GBIF、The Met の全画像を個別に閲覧可能。",
-    "whats_new_3": "4層の404・削除画像対策：並列生存確認、ヘッダー寸法チェック（Imgur 161×81検出）、壊れたカードの自動除去を実装。",
-    "whats_new_4": "LightBoxのライブページ送り：←/→キーで次ページを自動読み込みし、404画像を自動スキップして探索グリッドからも除外。",
-    "whats_new_5": "2026年版Reddit OAuth2案内に更新し、設定保存の永続化、ローカルフォルダ監視の安定性、Blueskyページキャッシュを修正。",
-    "whats_new_6": "完全GJS設計：バイナリ不要、199以上のソース＋カスタムSubreddit、5GB発見メモリ、OKLabカラーエンジン、10言語対応。"
+    "whats_new_intro": "Duvar 0.15.0 では WSelector Wallhaven フィード、高機能な Pro Canvas Lightbox、画面解像度対応トリミングスタジオ、ライト/ダーク/両方適用コントロールを搭載しました：",
+    "whats_new_1": "7 new WSelector/Wallhaven live feeds (Latest, Hot, Favorites, Most Viewed, General, Anime, People) with auto screen-resolution filtering — 206+ built-in sources total.",
+    "whats_new_2": "GPU-accelerated DuvarProCanvas with VSync smooth zoom, inertial pan, Spacebar hand tool, >=6× pixel grid, and interactive Navigator minimap.",
+    "whats_new_3": "8-handle aspect-locked screen framing with magnetic center/edge snapping, composition guides, and live GNOME top-bar safe-zone preview.",
+    "whats_new_4": "90° rotation, horizontal/vertical flip, checkerboard transparency toggle, and lossless sub-pixel export.",
+    "whats_new_5": "Aesthetic Light / Dark / Both apply buttons across Explore cards, Pro Lightbox, Downloads, and Colors.",
+    "whats_new_6": "Fixed Wallhaven sorting=date_added mapping and added multi-monitor detection."
   },
   "colors": {
     "group_theme_title": "壁紙からテーマを生成",
@@ -267,9 +286,7 @@
     "gtk_title": "GTKアプリにも適用",
     "gtk_desc": "GTK 3および従来のGTK 4アプリに調和したパレットを適用します。",
     "adwaita_title": "Libadwaitaアプリにも適用",
-    "adwaita_desc": "GTK 4.12+ · ユーザーGTK 4 CSSに元に戻せるインポートを追加します。",
-    "adwaita_refresh_title": "開いているLibadwaitaウィンドウを即時更新",
-    "adwaita_refresh_desc": "ハイコントラストを一瞬切り替えて開いているウィンドウのCSSを再読み込みします。",
+    "adwaita_desc": "GTK 4.20+ · ライト/ダークの切り替えは即時反映され、新しい壁紙やプロファイルの色は新しく開くウィンドウに適用されます。",
     "antigravity_title": "Antigravity App にも配色を適用",
     "antigravity_desc": "~/.gemini/config/config.json · 全10キャラクターのライト/ダークテーマシードをコントラスト保証付きでライブ同期します。",
     "toast_saved": "パレットの性格を保存しました。",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "壁紙が変更されました。先にパレットを再生成してください。",
     "err_save_readonly": "パレットを保存できませんでした（読み取り専用）。",
     "err_pick_folder": "壁紙フォルダ内の画像を選択してください。",
-    "err_pick_failed": "画像を選択できませんでした。"
+    "err_pick_failed": "画像を選択できませんでした。",
+    "both_themes": "ライト・ダーク両テーマ",
+    "pick_for_both": "両方のテーマ用に画像を選択して適用",
+    "choose_for_both": "ライトとダークテーマ用の画像を選択",
+    "ghostty_title": "Ghostty Terminal にテーマを適用",
+    "ghostty_desc": "~/.config/ghostty/themes · Duvar-light / Duvar-dark テーマを書き出し（theme = light:Duvar-light,dark:Duvar-dark）、D-Bus 経由で Ghostty を再読み込みします。",
+    "app_not_detected": "設定ディレクトリが検出されませんでした。アプリをインストールして構成すると同期が有効になります。"
   },
   "status": {
     "off": "オフ",
@@ -360,7 +383,7 @@
     "group_community_desc": "継続的に新しい壁紙が投稿されるコミュニティとデジタルアート。",
     "group_github_title": "GitHub デスクトップ集（20リポジトリ）",
     "group_github_desc": "厳選デスクトップ壁紙集（7日間のツリーキャッシュで高速検索）。",
-    "search_placeholder": "199以上のソースを検索…",
+    "search_placeholder": "206+ のソースを検索…",
     "bulk_enable_visible": "表示中を有効化",
     "bulk_disable_visible": "表示中を無効化",
     "bulk_defaults": "既定に戻す",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "連携済み: u/{user} · 公式 oauth.reddit.com 使用中",
     "reddit_oauth_disconnected": "未連携 · ログイン不要の公開アーカイブ（Arctic Shift）を使用中",
     "reddit_oauth_guide_title": "2026年 Reddit APIポリシー（ログイン不要）",
-    "reddit_oauth_guide_desc": "RedditはResponsible Builder Policyにより一般のOAuthアプリ新規作成を終了しました。通常利用にログインは不要でArctic Shiftが自動動作します。承認・登録済みのReddit Data APIアプリをお持ちの場合のみClient IDを入力してください（URI: {uri}）。",
+    "reddit_oauth_guide_desc": "Reddit はセルフサービスのアプリ作成を終了しました。通常の閲覧ではログイン不要で Arctic Shift を自動利用します。承認済みの Reddit Data API アプリがある場合のみ Client ID と Client Secret を入力してください。",
     "reddit_oauth_secret_title": "Client Secret（任意・script/web用）",
     "reddit_oauth_actions_title": "アカウント連携",
     "reddit_oauth_keyring_ok": "トークンはGNOMEキーリングにのみ暗号化保存されます。",
     "reddit_oauth_login": "Redditと連携",
     "reddit_oauth_disconnect": "連携解除",
-    "reddit_oauth_need_id": "先にReddit Client IDを入力してください。"
+    "reddit_oauth_need_id": "先にReddit Client IDを入力してください。",
+    "wh_sort_hot": "注目 (Hot)",
+    "wh_sort_views": "閲覧数順",
+    "wh_sort_favorites": "お気に入り順",
+    "wh_auto_res_title": "画面解像度で自動フィルタ (WSelector)",
+    "wh_auto_res_desc": "Wallhavenの最小解像度をモニター解像度に自動で合わせます。"
   },
   "compat": {
     "no_sources": "有効なソースがありません。少なくとも1つ有効にしてください。",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "事前サイズ情報のないソース（{sources}）はサイズフィルタで非表示になります。",
     "no_tags": "タグ情報のないソース（{sources}）はトピック・タグ条件で除外されます。",
     "wh_adult_key_needed": "Wallhaven の成人向け（NSFW）には無料 API キーが必要です。現在は SFW/要注意の結果を表示しています。"
+  },
+  "cropper": {
+    "title": "壁紙フレーミングスタジオ",
+    "monitor_template": "ディスプレイ {index}",
+    "spanned_monitors": "全ディスプレイ",
+    "preset_center": "中央",
+    "preset_top": "上部フォーカス",
+    "preset_max": "最大フィット",
+    "preset_1to1": "1:1 ピクセル",
+    "grid_label": "構図ガイド (G)",
+    "grid_thirds": "三分割法 (3×3)",
+    "grid_golden": "黄金比",
+    "grid_center": "中央・セーフゾーン",
+    "grid_diagonal": "対角線",
+    "grid_none": "ガイドなし",
+    "desktop_preview": "トップバープレビュー",
+    "output_screen": "画面解像度 ({width}×{height})",
+    "output_native": "元ピクセルのまま",
+    "quality_super": "超高精細",
+    "quality_exact": "等倍 1:1",
+    "quality_good": "良好",
+    "quality_upscale": "拡大",
+    "apply_target_with_res": "{target} 適用 ({width}×{height})",
+    "toast_cropped_applied": "トリミングした壁紙 ({width}×{height}) を適用しました。"
   }
 }

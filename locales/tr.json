@@ -44,7 +44,11 @@
     "done": "Tamamlandı",
     "failed": "Başarısız",
     "canceled": "İptal edildi",
-    "ready": "Hazır"
+    "ready": "Hazır",
+    "apply_both": "İki tema için uygula",
+    "apply_both_short": "İkisi",
+    "apply_uncropped": "Kırpmadan uygula",
+    "confirm_apply": "Onayla ve uygula"
   },
   "explore": {
     "search_placeholder": "Duvar kâğıdı ara…",
@@ -79,7 +83,7 @@
     "loading_original": "Özgün dosya yükleniyor…",
     "status_fit": "Özgün dosya · {width} × {height} piksel · Ekrana sığdırılıyor",
     "status_100": "Özgün dosya · {width} × {height} piksel · %100",
-    "controls_hint": "Tekerlek: yakınlaştır · Sürükle: kaydır · Sağ tık: menü",
+    "controls_hint": "Tekerlek: yakınlaştır · Boşluk/Sürükle: kaydır · C: kadraj · Sağ tık: menü",
     "toast_light_set": "Açık temanın duvar kâğıdı ayarlandı.",
     "toast_dark_set": "Koyu temanın duvar kâğıdı ayarlandı.",
     "toast_both_set": "İki temanın duvar kâğıdı ayarlandı.",
@@ -90,7 +94,20 @@
     "meta_resolution": "Çözünürlük",
     "meta_rating": "Sınıf",
     "meta_author": "Sanatçı",
-    "meta_license": "Lisans"
+    "meta_license": "Lisans",
+    "crop_mode": "Ekran kadrajı (C)",
+    "crop_and_apply": "Kadrajla ve uygula",
+    "rotate_cw": "90° sağa döndür (R)",
+    "rotate_ccw": "90° sola döndür (Shift+R)",
+    "flip_h": "Yatay çevir (H)",
+    "flip_v": "Dikey çevir (V)",
+    "checkerboard": "Şeffaflık daması (T)",
+    "zoom_fill": "Ekrana doldur (F)",
+    "zoom_200": "%200 yakınlaştır (2)",
+    "transforms": "Döndürme ve görünüm",
+    "meta_aspect": "En-boy oranı",
+    "monitor_match_exact": "{width}×{height} ekranla birebir uyumlu",
+    "monitor_match_crop": "{width}×{height} ekran için kadraj önerilir"
   },
   "downloads": {
     "title": "İndirilen görseller",
@@ -197,7 +214,9 @@
     "memory_limit_title": "Keşif hafızası sınırı (MiB)",
     "memory_limit_desc": "Görülmüş görsel geçmişi ve yerel öneri profili için ayrı disk kotası (5 GB’a kadar).",
     "clear_memory": "Keşif hafızasını temizle",
-    "memory_stats": "{count} görülmüş · {size} / {limit} MiB"
+    "memory_stats": "{count} görülmüş · {size} / {limit} MiB",
+    "crop_on_apply_title": "Uygularken ekran kadrajını aç",
+    "crop_on_apply_desc": "Ekran çözünürlüğüne göre kırpma, döndürme ve odak şablonunu gösterir."
   },
   "about": {
     "row_title": "Duvar hakkında",
@@ -206,13 +225,13 @@
     "credits_title": "Esinlenme ve ekosistem",
     "ack_title": "Üretim notu",
     "ack_body": "Yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlandı ve doğrulandı",
-    "whats_new_intro": "Duvar 0.14.0 — 199+ Canlı Kaynak, Çoklu Görsel Genişletme, Canlı Lightbox ve Sıfır 404:",
-    "whats_new_1": "199+ canlı doğrulanmış kaynak: 13 yeni anahtarsız kaynak (Bluesky, SMK CC0, Lemmy, e926, NekosBest) eklendi; ölü/yasaklı kaynaklar temizlendi.",
-    "whats_new_2": "7 platformda çoklu görsel genişletme: Reddit, Bluesky, Mastodon, Misskey, iNaturalist, GBIF ve The Met gönderilerindeki tüm görseller ayrı kart olarak açılır.",
-    "whats_new_3": "4 katmanlı 404 ve silinmiş görsel koruması: Paralel canlılık denetimi, PNG/JPEG/WebP başlık boyut kontrolü (Imgur 161×81) ve otomatik ölü kart budama.",
-    "whats_new_4": "Canlı Lightbox sayfalama ve ok gezinmesi: ←/→ tuşları yeni sayfaları otomatik yükler, 404 veren görselleri atlayıp Keşfet'ten de temizler.",
-    "whats_new_5": "2026 Reddit API politikasına güncel yönlendirme ve ayar kalıcılığı, yerel klasör senkronu ile hız iyileştirmeleri.",
-    "whats_new_6": "Saf GJS mimarisi: 0 ikili dosya, 199+ kaynak + sınırsız özel subreddit, 5 GB Keşif Belleği, OKLab renk motoru ve 10 dil."
+    "whats_new_intro": "Duvar 0.15.0; WSelector Wallhaven akışlarını, gelişmiş Pro Canvas Lightbox deneyimini, ekran çözünürlüğüne duyarlı Kadraj Stüdyosunu ve Açık/Koyu/İkisi uygulama kontrollerini getiriyor:",
+    "whats_new_1": "7 yeni WSelector/Wallhaven canlı akışı (Latest, Hot, Favorites, Most Viewed, General, Anime, People) ve otomatik ekran çözünürlüğü filtresiyle toplam 206+ yerleşik kaynak.",
+    "whats_new_2": "GPU hızlandırmalı DuvarProCanvas: VSync akıcı yakınlaştırma, eylemsizlik kaydırması, Space ile el aracı, >=6× piksel ızgarası ve etkileşimli Navigator mini harita.",
+    "whats_new_3": "Ekran çözünürlüğüne göre 8 tutamaçlı orantılı kırpma, manyetik ortalama, kompozisyon kılavuzları ve GNOME üst çubuk güvenli alan önizlemesi.",
+    "whats_new_4": "90° döndürme, yatay/dikey çevirme, şeffaflık daması ve kayıpsız alt-piksel dışa aktarım.",
+    "whats_new_5": "Keşfet kartları, Pro Lightbox, İndirilenler ve Renkler sekmesinde estetik Açık / Koyu / İkisi için uygula düğmeleri.",
+    "whats_new_6": "Wallhaven sorting=date_added düzeltmesi ve çoklu monitör algılama desteği."
   },
   "colors": {
     "group_theme_title": "Duvar kâğıdından tema",
@@ -267,9 +286,7 @@
     "gtk_title": "GTK uygulamalarını da renklendir",
     "gtk_desc": "GTK 3 ve klasik GTK 4 uygulamalarına uyumlu palet uygular.",
     "adwaita_title": "Libadwaita uygulamalarını renklendir",
-    "adwaita_desc": "GTK 4.12+ · Kullanıcı CSS’sine geri alınabilir bir bağlantı ekler.",
-    "adwaita_refresh_title": "Açık libadwaita pencerelerini yenile",
-    "adwaita_refresh_desc": "Yüksek kontrastı anlık açıp kapatarak açık pencereleri tazeler.",
+    "adwaita_desc": "GTK 4.20+ · Açık/Koyu geçişleri anında uygulanır; yeni duvar kâğıdı veya profil renkleri yeni açılan pencerelerde geçerli olur.",
     "antigravity_title": "Antigravity App’i renklendir",
     "antigravity_desc": "~/.gemini/config/config.json · 10 renk karakteri ve kontrast garantisiyle açık/koyu tema tohumlarını canlı eşitler.",
     "toast_saved": "Renk karakteri kaydedildi.",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "Duvar kâğıdı değişti. Önce paletleri yeniden hazırla.",
     "err_save_readonly": "Palet kaydedilemedi; ayar yazmaya kapalı.",
     "err_pick_folder": "Duvar klasörünün içinden bir görsel seç.",
-    "err_pick_failed": "Görsel seçilemedi."
+    "err_pick_failed": "Görsel seçilemedi.",
+    "both_themes": "Açık ve koyu tema",
+    "pick_for_both": "Her iki tema için görsel seç ve uygula",
+    "choose_for_both": "Açık ve koyu tema için görsel seç",
+    "ghostty_title": "Ghostty Terminal’i renklendir",
+    "ghostty_desc": "~/.config/ghostty/themes · Duvar-light / Duvar-dark temalarını yazar (theme = light:Duvar-light,dark:Duvar-dark) ve açık Ghostty’yi D-Bus ile yeniler.",
+    "app_not_detected": "Yapılandırma dizini algılanmadı; uygulama kuruluysa ayarlandıktan sonra kullanılabilir."
   },
   "status": {
     "off": "Kapalı",
@@ -360,7 +383,7 @@
     "group_community_desc": "Sürekli yeni duvar kâğıdı yüklenen topluluk ve dijital sanat akışları.",
     "group_github_title": "GitHub masaüstü depoları (20 sabit koleksiyon)",
     "group_github_desc": "Seçkin masaüstü duvar kâğıdı depoları; 7 günlük ağaç önbelleğiyle hızlı arama.",
-    "search_placeholder": "199+ kaynak içinde ara…",
+    "search_placeholder": "206+ kaynak içinde ara…",
     "bulk_enable_visible": "Görünenleri aç",
     "bulk_disable_visible": "Görünenleri kapat",
     "bulk_defaults": "Önerilen varsayılana dön",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "Bağlı: u/{user} · Resmi oauth.reddit.com etkin",
     "reddit_oauth_disconnected": "Bağlı değil · Varsayılan anahtarsız arşiv (Arctic Shift) kullanılıyor",
     "reddit_oauth_guide_title": "2026 Reddit API politikası (hesap gerekmez)",
-    "reddit_oauth_guide_desc": "Reddit, Sorumlu Geliştirici Politikası ile bireysel uygulama oluşturmayı kapattı; normal kullanım için oturum gerekmez ve Arctic Shift arşivi otomatik çalışır. Yalnızca önceden onaylı ve kayıtlı bir Reddit Data API uygulaman varsa Client ID gir (redirect URI: {uri}).",
+    "reddit_oauth_guide_desc": "Reddit, Sorumlu Geliştirici Politikası ile bireysel uygulama oluşturmayı kapattı; normal kullanım için oturum gerekmez ve Arctic Shift arşivi otomatik çalışır. Önceden onaylı bir Reddit Data API uygulaman varsa Client ID ve Client Secret gir.",
     "reddit_oauth_secret_title": "Client Secret (isteğe bağlı — yalnızca script/web için)",
     "reddit_oauth_actions_title": "Hesap bağlantısı",
     "reddit_oauth_keyring_ok": "Belirteçler yalnızca GNOME Anahtarlık (Keyring) içinde şifreli saklanır.",
     "reddit_oauth_login": "Reddit ile Bağlan",
     "reddit_oauth_disconnect": "Bağlantıyı kes",
-    "reddit_oauth_need_id": "Önce Reddit Client ID gir."
+    "reddit_oauth_need_id": "Önce Reddit Client ID gir.",
+    "wh_sort_hot": "Popüler (Hot)",
+    "wh_sort_views": "En çok görüntülenen",
+    "wh_sort_favorites": "En çok favorilenen",
+    "wh_auto_res_title": "Ekran çözünürlüğüne göre süz (WSelector)",
+    "wh_auto_res_desc": "Wallhaven aramalarında minimum boyutu otomatik ekran çözünürlüğünüze ayarlar."
   },
   "compat": {
     "no_sources": "Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "Ön boyut verisi sunmayan kaynaklar ({sources}) boyut filtresinde gizlenir.",
     "no_tags": "Etiket verisi olmayan kaynaklar ({sources}) konu ve etiket kuralında elenir.",
     "wh_adult_key_needed": "Wallhaven yetişkin (NSFW) sınıfı için ücretsiz API anahtarı gerekir; şimdilik SFW/Şüpheli sonuçlar gösterilir."
+  },
+  "cropper": {
+    "title": "Duvar Kâğıdı Kadraj Stüdyosu",
+    "monitor_template": "Ekran {index}",
+    "spanned_monitors": "Tüm ekranlar (Geniş)",
+    "preset_center": "Ortala",
+    "preset_top": "Üst Odak",
+    "preset_max": "Tam Sığdır",
+    "preset_1to1": "1:1 Piksel",
+    "grid_label": "Kompozisyon kılavuzu (G)",
+    "grid_thirds": "Üçler Kuralı (3×3)",
+    "grid_golden": "Altın Oran",
+    "grid_center": "Merkez ve Güvenli Alan",
+    "grid_diagonal": "Çapraz Çizgiler",
+    "grid_none": "Kılavuz Yok",
+    "desktop_preview": "Üst Çubuk Önizleme",
+    "output_screen": "Ekran Çözünürlüğü ({width}×{height})",
+    "output_native": "Özgün Kırpım Pikseli",
+    "quality_super": "Süper Net",
+    "quality_exact": "Tam 1:1",
+    "quality_good": "İyi",
+    "quality_upscale": "Büyütülecek",
+    "apply_target_with_res": "{target} uygula ({width}×{height})",
+    "toast_cropped_applied": "Kadrajlanmış duvar kâğıdı ({width}×{height}) uygulandı."
   }
 }

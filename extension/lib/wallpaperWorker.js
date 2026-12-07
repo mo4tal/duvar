@@ -2,7 +2,6 @@
 import Gio from 'gi://Gio';
 import GdkPixbuf from 'gi://GdkPixbuf';
 
-// Precomputed sRGB [0..255] -> linear [0..1] lookup table (avoids pow() in pixel loop).
 const SRGB_TO_LIN = new Float32Array(256);
 for (let i = 0; i < 256; i++) {
     const v = i / 255;
@@ -16,7 +15,6 @@ const SLICE_HIST_BINS = 64;
 const KERNEL = [0.15, 0.45, 0.80, 1.0, 0.80, 0.45, 0.15];
 const MAX_XML_BYTES = 512 * 1024;
 const round3 = v => Math.round(v * 1000) / 1000;
-// Perceptual sqrt-luma binning gives 4x higher resolution in dark/mid zones where WCAG contrast is sharpest.
 const lumaToBin = (lum, bins) => Math.min(bins - 1, Math.floor(Math.sqrt(Math.max(0, Math.min(1, lum))) * bins));
 
 function rgbToOklab(lr, lg, lb) {
@@ -47,9 +45,9 @@ function oklabToLin(L, a, b) {
 function oklabToHslHue(L, a, b) {
     const C = Math.hypot(a, b);
     if (C < 1e-6) return null;
-    const inGamut = (r, g, bl) => r >= -1e-4 && r <= 1.0001 && g >= -1e-4 && g <= 1.0001 && bl >= -1e-4 && bl <= 1.0001;
+    const inGamut = (r, g, bl) =>
+        r >= -1e-4 && r <= 1.0001 && g >= -1e-4 && g <= 1.0001 && bl >= -1e-4 && bl <= 1.0001;
     let [lr, lg, lb] = oklabToLin(L, a, b);
-    // Only binary-search chroma inward when the averaged centroid actually clips outside sRGB.
     if (!inGamut(lr, lg, lb)) {
         const refL = Math.max(0.18, Math.min(0.88, L));
         let lo = 0;
@@ -107,11 +105,15 @@ function parseColorSpec(uri) {
         if (!rgbMatch) return null;
         [r, g, b] = rgbMatch.slice(1, 4).map(n => Math.max(0, Math.min(255, Number(n))));
     }
-    const lr = SRGB_TO_LIN[r], lg = SRGB_TO_LIN[g], lb = SRGB_TO_LIN[b];
+    const lr = SRGB_TO_LIN[r];
+    const lg = SRGB_TO_LIN[g];
+    const lb = SRGB_TO_LIN[b];
     const y = round3(0.2126 * lr + 0.7152 * lg + 0.0722 * lb);
     const [L, a, bl] = rgbToOklab(lr, lg, lb);
     const C = Math.hypot(a, bl);
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
     const neutral = d < 6 || C < 0.011;
     const hue = neutral ? null : oklabToHslHue(L, a, bl);
     return {
@@ -119,7 +121,9 @@ function parseColorSpec(uri) {
         chroma: neutral ? 0 : round3(Math.min(1, C / 0.22)),
         scene: {luma: y, p15: y, p85: y},
         top: {
-            luma: y, p15: y, p85: y,
+            luma: y,
+            p15: y,
+            p85: y,
             zones: [y, y, y],
             bins: Array.from({length: TOP_SLICES}, () => [y, y, y]),
             spread: 0,
@@ -131,7 +135,7 @@ function resolveXmlWallpaper(xmlPath) {
     const file = Gio.File.new_for_path(xmlPath);
     const info = file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null);
     if (info.get_size() > MAX_XML_BYTES)
-        throw new Error('Dinamik duvar kâğıdı XML dosyası çok büyük.');
+        throw new Error('Dynamic wallpaper XML exceeds size limit');
     const [, bytes] = file.load_contents(null);
     const xml = new TextDecoder('utf-8').decode(bytes);
     const parent = file.get_parent();
@@ -156,13 +160,13 @@ function resolveXmlWallpaper(xmlPath) {
         if (path && resolved.query_exists(null) && !path.toLowerCase().endsWith('.xml'))
             return path;
     }
-    throw new Error('Dinamik duvar kâğıdı içindeki görsel bulunamadı.');
+    throw new Error('No image found inside dynamic wallpaper XML');
 }
 
 function analyzeImage(path) {
     const [, width, height] = GdkPixbuf.Pixbuf.get_file_info(path);
     if (!width || !height || width * height > 48_000_000)
-        throw new Error('Görsel okunamadı veya 48 megapiksel sınırını aşıyor.');
+        throw new Error('Image unreadable or exceeds 48 MP limit');
     const p = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 128, 128, true);
     const w = p.width;
     const h = p.height;
@@ -171,8 +175,7 @@ function analyzeImage(path) {
     const hasAlpha = p.has_alpha;
     const data = p.get_pixels();
 
-    // Estimate the visible top-panel strip accounting for GNOME's default zoom
-    // center-crop on portrait wallpapers.
+    // Estimate the visible top-panel strip accounting for GNOME's default zoom center-crop on portrait images.
     let topStart = 0;
     let visibleHeight = h;
     if (h > w * 1.15 && h >= 8) {
@@ -303,7 +306,6 @@ function analyzeImage(path) {
     let hue = null;
     let dominantChroma = 0;
 
-    // Preserve vivid minimal/AMOLED dark accents (>=0.8% rich chroma) while keeping noisy grayscale neutral.
     const meanChromaticC = chromatic > 0 ? chromaSum / chromatic : 0;
     const hasRichMinimalAccent = chromatic >= samples * 0.008 && meanChromaticC >= 0.09;
     if (samples > 0 && chromatic > 0 &&
@@ -322,7 +324,6 @@ function analyzeImage(path) {
                 cSum += bkt.count * k;
             }
             if (wSum <= 0) continue;
-            // Suppress tiny 1-2% saturated outlier specks unless they are the only color.
             const share = cSum / samples;
             const coherence = share < 0.03
                 ? Math.max(0.18, (share / 0.03) ** 1.45) * 0.72
@@ -365,21 +366,20 @@ function analyzeImage(path) {
     };
 }
 
-// Decoding is isolated from both Shell and preferences.
 const unique = [...new Set(ARGV)];
 const result = unique.map(uri => {
     if (uri.startsWith('color:')) {
         const solid = parseColorSpec(uri);
-        if (!solid) throw new Error('Geçersiz düz renk biçimi.');
+        if (!solid) throw new Error('Invalid solid color format');
         return solid;
     }
     const file = Gio.File.new_for_uri(uri);
     let path = file.get_path();
     if (!path)
-        throw new Error('Renk analizi için yerel bir duvar kâğıdı gerekiyor.');
+        throw new Error('Local file path required for wallpaper analysis');
     const info = file.query_info('standard::type,standard::size', Gio.FileQueryInfoFlags.NONE, null);
     if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_size() > 64 * 1024 * 1024)
-        throw new Error('Görsel normal bir dosya olmalı ve 64 MiB sınırını aşmamalı.');
+        throw new Error('Wallpaper must be a regular file under 64 MiB');
     if (path.toLowerCase().endsWith('.xml'))
         path = resolveXmlWallpaper(path);
     return analyzeImage(path);

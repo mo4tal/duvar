@@ -44,7 +44,11 @@
     "done": "Готово",
     "failed": "Ошибка",
     "canceled": "Отменено",
-    "ready": "Готово"
+    "ready": "Готово",
+    "apply_both": "Применить для обеих тем",
+    "apply_both_short": "Обе",
+    "apply_uncropped": "Применить без обрезки",
+    "confirm_apply": "Подтвердить и применить"
   },
   "explore": {
     "search_placeholder": "Поиск обоев…",
@@ -79,7 +83,7 @@
     "loading_original": "Загрузка оригинала…",
     "status_fit": "Оригинал · {width} × {height} пикс. · По окну",
     "status_100": "Оригинал · {width} × {height} пикс. · 100%",
-    "controls_hint": "Колесо: зум · Перетаскивание: панорама · ПКМ: меню",
+    "controls_hint": "Колесо: масштаб · Пробел/Тянуть: панорама · C: кадрирование · ПКМ: меню",
     "toast_light_set": "Обои светлой темы обновлены.",
     "toast_dark_set": "Обои тёмной темы обновлены.",
     "toast_both_set": "Обои для обеих тем обновлены.",
@@ -90,7 +94,20 @@
     "meta_resolution": "Разрешение",
     "meta_rating": "Рейтинг",
     "meta_author": "Автор",
-    "meta_license": "Лицензия"
+    "meta_license": "Лицензия",
+    "crop_mode": "Кадрирование (C)",
+    "crop_and_apply": "Кадрировать и применить",
+    "rotate_cw": "Повернуть на 90° (R)",
+    "rotate_ccw": "Повернуть на -90° (Shift+R)",
+    "flip_h": "Отразить по горизонтали (H)",
+    "flip_v": "Отразить по вертикали (V)",
+    "checkerboard": "Сетка прозрачности (T)",
+    "zoom_fill": "Заполнить окно (F)",
+    "zoom_200": "Масштаб 200% (2)",
+    "transforms": "Преобразования",
+    "meta_aspect": "Соотношение сторон",
+    "monitor_match_exact": "Точно подходит для {width}×{height}",
+    "monitor_match_crop": "Рекомендуется кадрирование для {width}×{height}"
   },
   "downloads": {
     "title": "Загруженные обои",
@@ -197,7 +214,9 @@
     "memory_limit_title": "Лимит памяти открытий (МиБ)",
     "memory_limit_desc": "Отдельная квота диска для истории просмотров и локального профиля рекомендаций (до 5 ГБ).",
     "clear_memory": "Очистить память открытий",
-    "memory_stats": "{count} просм. · {size} / {limit} МиБ"
+    "memory_stats": "{count} просм. · {size} / {limit} МиБ",
+    "crop_on_apply_title": "Открывать кадрирование при применении",
+    "crop_on_apply_desc": "Показывает обрезку и поворот под разрешение экрана перед установкой."
   },
   "about": {
     "row_title": "О Duvar",
@@ -206,13 +225,13 @@
     "credits_title": "Вдохновение и экосистема",
     "ack_title": "Примечание о разработке",
     "ack_body": "Спроектировано и проверено с помощью ИИ-ассистированной разработки (vibe coding)",
-    "whats_new_intro": "Duvar 0.14.0 — 199+ рабочих источников, мульти-изображения, живой Lightbox и защита от 404:",
-    "whats_new_1": "199+ проверенных источников: добавлено 13 источников без ключей (Bluesky, SMK CC0, Lemmy, e926, NekosBest), удалены нерабочие и заблокированные ленты.",
-    "whats_new_2": "Раскрытие галерей на 7 платформах: все изображения из постов Reddit, Bluesky, Mastodon, Misskey, iNaturalist, GBIF и The Met показываются отдельно.",
-    "whats_new_3": "4-уровневая защита от 404: параллельная проверка ссылок, отсеивание заглушек по заголовкам (Imgur 161×81) и автоудаление битых карточек.",
-    "whats_new_4": "Живая подгрузка в Lightbox: стрелки ←/→ автоматически загружают новые страницы, пропускают 404 и сразу убирают их из Обзора.",
-    "whats_new_5": "Обновлена справка по Reddit OAuth2 (2026), исправлено сохранение настроек после перезапуска, мониторинг локальных папок и кэш страниц Bluesky.",
-    "whats_new_6": "Чистый GJS: ноль бинарников, 199+ источников + свои сабреддиты, 5 ГБ памяти открытий, цветовой движок OKLab и 10 языков."
+    "whats_new_intro": "Duvar 0.15.0 представляет ленты WSelector Wallhaven, улучшенный Pro Canvas Lightbox, студию кадрирования под разрешение экрана и кнопки «Светлая/Тёмная/Обе»:",
+    "whats_new_1": "7 new WSelector/Wallhaven live feeds (Latest, Hot, Favorites, Most Viewed, General, Anime, People) with auto screen-resolution filtering — 206+ built-in sources total.",
+    "whats_new_2": "GPU-accelerated DuvarProCanvas with VSync smooth zoom, inertial pan, Spacebar hand tool, >=6× pixel grid, and interactive Navigator minimap.",
+    "whats_new_3": "8-handle aspect-locked screen framing with magnetic center/edge snapping, composition guides, and live GNOME top-bar safe-zone preview.",
+    "whats_new_4": "90° rotation, horizontal/vertical flip, checkerboard transparency toggle, and lossless sub-pixel export.",
+    "whats_new_5": "Aesthetic Light / Dark / Both apply buttons across Explore cards, Pro Lightbox, Downloads, and Colors.",
+    "whats_new_6": "Fixed Wallhaven sorting=date_added mapping and added multi-monitor detection."
   },
   "colors": {
     "group_theme_title": "Тема из обоев",
@@ -267,9 +286,7 @@
     "gtk_title": "Оформлять приложения GTK",
     "gtk_desc": "Применяет подходящие палитры к приложениям GTK 3 и классическим GTK 4.",
     "adwaita_title": "Оформлять приложения Libadwaita",
-    "adwaita_desc": "GTK 4.12+ · Добавляет обратимый импорт в пользовательский GTK 4 CSS.",
-    "adwaita_refresh_title": "Обновлять открытые окна Libadwaita",
-    "adwaita_refresh_desc": "Кратковременно переключает высокий контраст для обновления открытых окон.",
+    "adwaita_desc": "GTK 4.20+ · Переключение Светлая/Тёмная применяется мгновенно; новые цвета обоев или профиля действуют для вновь открытых окон.",
     "antigravity_title": "Оформлять Antigravity App",
     "antigravity_desc": "~/.gemini/config/config.json · Живая синхронизация светлой и тёмной палитр для всех 10 характеров с гарантией контраста.",
     "toast_saved": "Характер палитры сохранён.",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "Обои изменились. Сначала создайте палитры заново.",
     "err_save_readonly": "Не удалось сохранить; настройки только для чтения.",
     "err_pick_folder": "Выберите изображение из папки обоев.",
-    "err_pick_failed": "Не удалось выбрать изображение."
+    "err_pick_failed": "Не удалось выбрать изображение.",
+    "both_themes": "Светлая и тёмная тема",
+    "pick_for_both": "Выбрать и применить для обеих тем",
+    "choose_for_both": "Выбрать изображение для светлой и тёмной темы",
+    "ghostty_title": "Оформление Ghostty Terminal",
+    "ghostty_desc": "~/.config/ghostty/themes · Записывает темы Duvar-light / Duvar-dark (theme = light:Duvar-light,dark:Duvar-dark) и обновляет Ghostty через D-Bus.",
+    "app_not_detected": "Каталог конфигурации не найден; после установки приложения синхронизация активируется автоматически."
   },
   "status": {
     "off": "Выкл",
@@ -360,7 +383,7 @@
     "group_community_desc": "Постоянно обновляемые ленты сообществ и цифрового искусства.",
     "group_github_title": "Репозитории GitHub (20 коллекций)",
     "group_github_desc": "Отобранные коллекции обоев с 7-дневным кэшем дерева файлов.",
-    "search_placeholder": "Поиск среди 199+ источников…",
+    "search_placeholder": "Поиск по 206+ источникам…",
     "bulk_enable_visible": "Включить видимые",
     "bulk_disable_visible": "Отключить видимые",
     "bulk_defaults": "Сбросить по умолчанию",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "Подключено: u/{user} · Официальный oauth.reddit.com активен",
     "reddit_oauth_disconnected": "Не подключено · Используется публичный архив без входа (Arctic Shift)",
     "reddit_oauth_guide_title": "Политика Reddit API 2026 (вход не нужен)",
-    "reddit_oauth_guide_desc": "Reddit закрыл самостоятельное создание OAuth-приложений по Responsible Builder Policy; вход не требуется, публичный архив Arctic Shift работает автоматически. Вводите Client ID только если у вас уже есть одобренное и зарегистрированное приложение Reddit Data API (URI: {uri}).",
+    "reddit_oauth_guide_desc": "Reddit закрыл самостоятельную регистрацию приложений; обычный просмотр не требует входа и автоматически использует Arctic Shift. Вводите Client ID и Client Secret только при наличии одобренного приложения Reddit Data API.",
     "reddit_oauth_secret_title": "Client Secret (необязательно — для script/web)",
     "reddit_oauth_actions_title": "Подключение аккаунта",
     "reddit_oauth_keyring_ok": "Токены хранятся в зашифрованном виде только в GNOME Keyring.",
     "reddit_oauth_login": "Подключить Reddit",
     "reddit_oauth_disconnect": "Отключить",
-    "reddit_oauth_need_id": "Сначала введите Reddit Client ID."
+    "reddit_oauth_need_id": "Сначала введите Reddit Client ID.",
+    "wh_sort_hot": "Популярное (Hot)",
+    "wh_sort_views": "По просмотрам",
+    "wh_sort_favorites": "В избранном",
+    "wh_auto_res_title": "Фильтр по разрешению экрана (WSelector)",
+    "wh_auto_res_desc": "Автоматически подбирает минимальное разрешение Wallhaven под ваш монитор."
   },
   "compat": {
     "no_sources": "Нет активных источников; включите хотя бы один.",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "Источники без размеров ({sources}) скрыты фильтром разрешения.",
     "no_tags": "Источники без тегов ({sources}) исключены правилами тем или тегов.",
     "wh_adult_key_needed": "Для класса Взрослый (NSFW) в Wallhaven нужен бесплатный API-ключ; пока показаны SFW/Сомнительные результаты."
+  },
+  "cropper": {
+    "title": "Студия кадрирования обоев",
+    "monitor_template": "Экран {index}",
+    "spanned_monitors": "Все экраны",
+    "preset_center": "По центру",
+    "preset_top": "Фокус сверху",
+    "preset_max": "Максимум",
+    "preset_1to1": "1:1 пиксели",
+    "grid_label": "Сетка композиции (G)",
+    "grid_thirds": "Правило третей (3×3)",
+    "grid_golden": "Золотое сечение",
+    "grid_center": "Центр и безопасная зона",
+    "grid_diagonal": "Диагонали",
+    "grid_none": "Без сетки",
+    "desktop_preview": "Верхняя панель",
+    "output_screen": "Разрешение экрана ({width}×{height})",
+    "output_native": "Исходные пиксели",
+    "quality_super": "Супер чётко",
+    "quality_exact": "Точно 1:1",
+    "quality_good": "Хорошо",
+    "quality_upscale": "Увеличение",
+    "apply_target_with_res": "Применить {target} ({width}×{height})",
+    "toast_cropped_applied": "Кадрированные обои ({width}×{height}) применены."
   }
 }

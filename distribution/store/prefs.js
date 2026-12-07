@@ -1,7 +1,7 @@
 import Gdk from 'gi://Gdk';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {addPalettePage} from './palette-prefs.js';
+import {addPalettePage} from './prefs/palettePage.js';
 
 export default class DuvarPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {

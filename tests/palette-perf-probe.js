@@ -62,7 +62,7 @@ export function samplePerformance(base, name) {
         finally { themes.push([ms(t), (now() - t) / 1000]); }
     };
     Gio.Subprocess.new = function (argv, flags) {
-        if (argv.some(arg => arg.endsWith('/palette-worker.js'))) workers.push(ms(now()));
+        if (argv.some(arg => arg.endsWith('/wallpaperWorker.js'))) workers.push(ms(now()));
         return originalSpawn.call(this, argv, flags);
     };
     const stage = global.stage;

@@ -4,7 +4,7 @@
 // "Theme Antigravity App" (palette-antigravity) is enabled under Colors -> Application Layers.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {antigravitySeeds, validColors} from '../extension/palette.js';
+import {antigravitySeeds, validColors} from '../extension/lib/paletteMath.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.duvar';
 const CONFIG_PATH = GLib.build_filenamev([GLib.get_home_dir(), '.gemini', 'config', 'config.json']);

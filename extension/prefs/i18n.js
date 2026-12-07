@@ -8,7 +8,8 @@ const cache = new Map();
 
 function loadBundle(extPath, code) {
     const key = `${extPath}:${code}`;
-    if (cache.has(key)) return cache.get(key);
+    if (cache.has(key))
+        return cache.get(key);
     try {
         const [ok, bytes] = GLib.file_get_contents(`${extPath}/locales/${code}.json`);
         if (ok) {
@@ -16,14 +17,18 @@ function loadBundle(extPath, code) {
             cache.set(key, parsed);
             return parsed;
         }
-    } catch {}
+    } catch (error) {
+        console.error(`Duvar locale load (${code}):`, error);
+    }
     return null;
 }
 
 function lookup(bundle, dottedKey) {
-    if (!bundle) return null;
+    if (!bundle)
+        return null;
     const dot = dottedKey.indexOf('.');
-    if (dot < 0) return typeof bundle[dottedKey] === 'string' ? bundle[dottedKey] : null;
+    if (dot < 0)
+        return typeof bundle[dottedKey] === 'string' ? bundle[dottedKey] : null;
     const section = bundle[dottedKey.slice(0, dot)];
     const field = dottedKey.slice(dot + 1);
     return section && typeof section[field] === 'string' ? section[field] : null;
@@ -31,13 +36,13 @@ function lookup(bundle, dottedKey) {
 
 export function resolveLanguage(settings) {
     const override = GLib.getenv('DUVAR_LANG')?.trim().toLowerCase();
-    if (override && SUPPORTED_LANGUAGES.includes(override)) return override;
-    try {
-        if (settings?.settings_schema?.has_key('ui-language')) {
-            const saved = settings.get_string('ui-language')?.trim().toLowerCase();
-            if (saved && SUPPORTED_LANGUAGES.includes(saved)) return saved;
-        }
-    } catch {}
+    if (override && SUPPORTED_LANGUAGES.includes(override))
+        return override;
+    if (settings) {
+        const saved = settings.get_string('ui-language')?.trim().toLowerCase();
+        if (saved && SUPPORTED_LANGUAGES.includes(saved))
+            return saved;
+    }
     return 'tr';
 }
 

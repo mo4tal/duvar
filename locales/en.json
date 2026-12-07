@@ -44,7 +44,11 @@
     "done": "Completed",
     "failed": "Failed",
     "canceled": "Canceled",
-    "ready": "Ready"
+    "ready": "Ready",
+    "apply_both": "Apply for both themes",
+    "apply_both_short": "Both",
+    "apply_uncropped": "Apply uncropped",
+    "confirm_apply": "Confirm and apply"
   },
   "explore": {
     "search_placeholder": "Search wallpapers…",
@@ -79,7 +83,7 @@
     "loading_original": "Loading full resolution…",
     "status_fit": "Original · {width} × {height} px · Fit to window",
     "status_100": "Original · {width} × {height} px · 100%",
-    "controls_hint": "Wheel: zoom · Drag: pan · Right-click: menu",
+    "controls_hint": "Wheel: zoom · Space/Drag: pan · C: crop · Right-click: menu",
     "toast_light_set": "Light theme wallpaper updated.",
     "toast_dark_set": "Dark theme wallpaper updated.",
     "toast_both_set": "Light and dark wallpapers updated.",
@@ -90,7 +94,20 @@
     "meta_resolution": "Resolution",
     "meta_rating": "Rating",
     "meta_author": "Artist",
-    "meta_license": "License"
+    "meta_license": "License",
+    "crop_mode": "Screen framing (C)",
+    "crop_and_apply": "Frame and apply",
+    "rotate_cw": "Rotate 90° CW (R)",
+    "rotate_ccw": "Rotate 90° CCW (Shift+R)",
+    "flip_h": "Flip horizontal (H)",
+    "flip_v": "Flip vertical (V)",
+    "checkerboard": "Transparency grid (T)",
+    "zoom_fill": "Fill window (F)",
+    "zoom_200": "Zoom 200% (2)",
+    "transforms": "Transform and view",
+    "meta_aspect": "Aspect ratio",
+    "monitor_match_exact": "Exact match for {width}×{height} display",
+    "monitor_match_crop": "Framing recommended for {width}×{height} display"
   },
   "downloads": {
     "title": "Downloaded Wallpapers",
@@ -197,7 +214,9 @@
     "memory_limit_title": "Discovery memory limit (MiB)",
     "memory_limit_desc": "Separate disk quota for seen-wallpaper history and local recommendation profile (up to 5 GB).",
     "clear_memory": "Clear discovery memory",
-    "memory_stats": "{count} seen · {size} / {limit} MiB"
+    "memory_stats": "{count} seen · {size} / {limit} MiB",
+    "crop_on_apply_title": "Open screen framing on apply",
+    "crop_on_apply_desc": "Shows screen-resolution crop, rotation and focus framing before setting wallpaper."
   },
   "about": {
     "row_title": "About Duvar",
@@ -206,13 +225,13 @@
     "credits_title": "Inspiration and Ecosystem",
     "ack_title": "Build Note",
     "ack_body": "Designed and verified through an AI-assisted development (vibe coding) workflow",
-    "whats_new_intro": "Duvar 0.14.0 — 199+ Live Sources, Multi-Image Expansion, Live Lightbox and Zero-404:",
-    "whats_new_1": "199+ live-verified sources: added 13 keyless 2026 sources (Bluesky, SMK CC0, Lemmy, e926, NekosBest) and replaced all dead or banned feeds.",
-    "whats_new_2": "Multi-image post expansion across 7 platforms: every slide in Reddit, Bluesky, Mastodon, Misskey, iNaturalist, GBIF and The Met posts is browsable.",
-    "whats_new_3": "4-layer dead/404 protection: parallel HEAD liveness probing, header-level placeholder rejection (Imgur 161×81), and live dead-card pruning.",
-    "whats_new_4": "Live Lightbox pagination and arrow browsing: ←/→ auto-loads next pages, skips permanent 404 slides, and prunes them from Explore simultaneously.",
-    "whats_new_5": "Updated 2026 Reddit OAuth2 guidance, fixed preference persistence across restarts, local watcher stability, and Bluesky pagination cache.",
-    "whats_new_6": "Pure GJS architecture: zero binaries, 199+ sources + unlimited custom subreddits, 5 GB Discovery Memory, OKLab color engine, and 10 languages."
+    "whats_new_intro": "Duvar 0.15.0 introduces WSelector Wallhaven feeds, an advanced Pro Canvas Lightbox, Screen-Resolution Framing Studio, and Light/Dark/Both apply controls:",
+    "whats_new_1": "7 new WSelector/Wallhaven live feeds (Latest, Hot, Favorites, Most Viewed, General, Anime, People) with auto screen-resolution filtering — 206+ built-in sources total.",
+    "whats_new_2": "GPU-accelerated DuvarProCanvas with VSync smooth zoom, inertial pan, Spacebar hand tool, >=6× pixel grid, and interactive Navigator minimap.",
+    "whats_new_3": "8-handle aspect-locked screen framing with magnetic center/edge snapping, composition guides, and live GNOME top-bar safe-zone preview.",
+    "whats_new_4": "90° rotation, horizontal/vertical flip, checkerboard transparency toggle, and lossless sub-pixel export.",
+    "whats_new_5": "Aesthetic Light / Dark / Both apply buttons across Explore cards, Pro Lightbox, Downloads, and Colors.",
+    "whats_new_6": "Fixed Wallhaven sorting=date_added mapping and added multi-monitor detection."
   },
   "colors": {
     "group_theme_title": "Wallpaper-Driven Theme",
@@ -267,9 +286,7 @@
     "gtk_title": "Theme GTK Applications",
     "gtk_desc": "Applies matching light and dark palettes to GTK 3 and classic GTK 4 apps.",
     "adwaita_title": "Theme Libadwaita Applications",
-    "adwaita_desc": "GTK 4.12+ · Adds a clean, reversible import to your user GTK 4 CSS.",
-    "adwaita_refresh_title": "Live-Refresh Open Libadwaita Windows",
-    "adwaita_refresh_desc": "Briefly pulses high-contrast mode to reload CSS in already-open Libadwaita apps.",
+    "adwaita_desc": "GTK 4.20+ · Light/Dark transitions apply immediately; new wallpaper or profile colors take effect in newly opened windows.",
     "antigravity_title": "Theme Antigravity App",
     "antigravity_desc": "~/.gemini/config/config.json · Live-syncs light and dark theme seeds across all 10 color characters with contrast guarantees.",
     "toast_saved": "Palette character saved.",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "Wallpaper changed. Generate palettes again first.",
     "err_save_readonly": "Could not save palette; settings are read-only.",
     "err_pick_folder": "Choose an image inside your wallpaper folder.",
-    "err_pick_failed": "Could not select image."
+    "err_pick_failed": "Could not select image.",
+    "both_themes": "Light and dark theme",
+    "pick_for_both": "Choose and apply image for both themes",
+    "choose_for_both": "Choose image for light and dark themes",
+    "ghostty_title": "Theme Ghostty Terminal",
+    "ghostty_desc": "~/.config/ghostty/themes · Writes Duvar-light / Duvar-dark themes (theme = light:Duvar-light,dark:Duvar-dark) and reloads running Ghostty via D-Bus.",
+    "app_not_detected": "Configuration directory not detected; once the app is installed and configured, syncing activates automatically."
   },
   "status": {
     "off": "Off",
@@ -360,7 +383,7 @@
     "group_community_desc": "Continuously updated community and digital art feeds.",
     "group_github_title": "GitHub Desktop Repos (20 Static Collections)",
     "group_github_desc": "Curated desktop wallpaper repositories with 7-day cached tree indexing.",
-    "search_placeholder": "Search 199+ sources…",
+    "search_placeholder": "Search across 206+ sources…",
     "bulk_enable_visible": "Enable visible",
     "bulk_disable_visible": "Disable visible",
     "bulk_defaults": "Reset defaults",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "Connected: u/{user} · Official oauth.reddit.com active",
     "reddit_oauth_disconnected": "Not connected · Using zero-login public archive (Arctic Shift)",
     "reddit_oauth_guide_title": "2026 Reddit API policy (no login needed)",
-    "reddit_oauth_guide_desc": "Reddit closed self-service app creation under its Responsible Builder Policy; normal browsing needs no login and uses Arctic Shift automatically. Enter a Client ID below only if you already hold a pre-approved, registered Reddit Data API app (redirect URI: {uri}).",
+    "reddit_oauth_guide_desc": "Reddit closed self-service app creation under its Responsible Builder Policy; normal browsing needs no login and uses Arctic Shift automatically. Enter your Client ID and Client Secret below only if you hold a pre-approved Reddit Data API app.",
     "reddit_oauth_secret_title": "Client Secret (optional — script/web apps only)",
     "reddit_oauth_actions_title": "Account connection",
     "reddit_oauth_keyring_ok": "Tokens are stored encrypted exclusively inside GNOME Keyring.",
     "reddit_oauth_login": "Connect Reddit",
     "reddit_oauth_disconnect": "Disconnect",
-    "reddit_oauth_need_id": "Enter a Reddit Client ID first."
+    "reddit_oauth_need_id": "Enter a Reddit Client ID first.",
+    "wh_sort_hot": "Hot",
+    "wh_sort_views": "Most viewed",
+    "wh_sort_favorites": "Most favorited",
+    "wh_auto_res_title": "Filter by screen resolution (WSelector)",
+    "wh_auto_res_desc": "Automatically sets Wallhaven minimum resolution to match your display."
   },
   "compat": {
     "no_sources": "No sources enabled; turn on at least one source in Wallpaper Sources.",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "Sources without pre-fetched dimensions ({sources}) are hidden by size filters.",
     "no_tags": "Sources without tags ({sources}) are excluded by topic or tag rules.",
     "wh_adult_key_needed": "Wallhaven Adult (NSFW) requires a free API key; showing SFW/Sketchy results in the meantime."
+  },
+  "cropper": {
+    "title": "Wallpaper Framing Studio",
+    "monitor_template": "Display {index}",
+    "spanned_monitors": "All displays (Spanned)",
+    "preset_center": "Center",
+    "preset_top": "Top Focus",
+    "preset_max": "Fit Max",
+    "preset_1to1": "1:1 Pixel",
+    "grid_label": "Composition guide (G)",
+    "grid_thirds": "Rule of Thirds (3×3)",
+    "grid_golden": "Golden Ratio",
+    "grid_center": "Center and Safe Zone",
+    "grid_diagonal": "Diagonals",
+    "grid_none": "No Guide",
+    "desktop_preview": "Top Bar Preview",
+    "output_screen": "Screen Resolution ({width}×{height})",
+    "output_native": "Native Crop Pixels",
+    "quality_super": "Super Sharp",
+    "quality_exact": "Exact 1:1",
+    "quality_good": "Good",
+    "quality_upscale": "Upscaled",
+    "apply_target_with_res": "Apply {target} ({width}×{height})",
+    "toast_cropped_applied": "Framed wallpaper ({width}×{height}) applied."
   }
 }

@@ -47,7 +47,7 @@ cat > "$t/timed.xml" <<EOF
   </static>
 </background>
 EOF
-out=$(gjs -m "$root/extension/palette-worker.js" \
+out=$(gjs -m "$root/extension/lib/wallpaperWorker.js" \
     "file://$t/mixed.ppm" "file://$t/dark.ppm" "file://$t/mixed.ppm" \
     "file://$t/dark-forest.ppm" "file://$t/neutral.ppm" \
     "file://$t/black.ppm" "file://$t/white.ppm" "file://$t/split.ppm" \

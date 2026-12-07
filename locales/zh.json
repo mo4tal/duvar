@@ -44,7 +44,11 @@
     "done": "已完成",
     "failed": "失败",
     "canceled": "已取消",
-    "ready": "就绪"
+    "ready": "就绪",
+    "apply_both": "同时应用到浅色与深色主题",
+    "apply_both_short": "双主题",
+    "apply_uncropped": "不裁剪直接应用",
+    "confirm_apply": "确认并应用"
   },
   "explore": {
     "search_placeholder": "搜索壁纸…",
@@ -79,7 +83,7 @@
     "loading_original": "正在加载原图…",
     "status_fit": "原图 · {width} × {height} 像素 · 适应窗口",
     "status_100": "原图 · {width} × {height} 像素 · 100%",
-    "controls_hint": "滚轮：缩放 · 拖动：平移 · 右键：菜单",
+    "controls_hint": "滚轮: 缩放 · 空格/拖动: 平移 · C: 裁剪 · 右键: 菜单",
     "toast_light_set": "已设置浅色主题壁纸。",
     "toast_dark_set": "已设置深色主题壁纸。",
     "toast_both_set": "已设置浅色和深色主题壁纸。",
@@ -90,7 +94,20 @@
     "meta_resolution": "分辨率",
     "meta_rating": "分级",
     "meta_author": "作者",
-    "meta_license": "许可证"
+    "meta_license": "许可证",
+    "crop_mode": "屏幕构图裁剪 (C)",
+    "crop_and_apply": "裁剪并应用",
+    "rotate_cw": "顺时针旋转 90° (R)",
+    "rotate_ccw": "逆时针旋转 90° (Shift+R)",
+    "flip_h": "水平翻转 (H)",
+    "flip_v": "垂直翻转 (V)",
+    "checkerboard": "透明网格 (T)",
+    "zoom_fill": "填充窗口 (F)",
+    "zoom_200": "200% 缩放 (2)",
+    "transforms": "变换与视图",
+    "meta_aspect": "宽高比",
+    "monitor_match_exact": "完美匹配 {width}×{height} 屏幕",
+    "monitor_match_crop": "建议针对 {width}×{height} 屏幕裁剪"
   },
   "downloads": {
     "title": "已下载的壁纸",
@@ -197,7 +214,9 @@
     "memory_limit_title": "探索记忆上限 (MiB)",
     "memory_limit_desc": "用于已看历史与本地推荐画像的独立磁盘配额（最高 5 GB）。",
     "clear_memory": "清空探索记忆",
-    "memory_stats": "已看 {count} 张 · {size} / {limit} MiB"
+    "memory_stats": "已看 {count} 张 · {size} / {limit} MiB",
+    "crop_on_apply_title": "应用时打开屏幕构图裁剪",
+    "crop_on_apply_desc": "设置壁纸前显示适配屏幕分辨率的裁剪与旋转界面。"
   },
   "about": {
     "row_title": "关于 Duvar",
@@ -206,13 +225,13 @@
     "credits_title": "灵感与生态",
     "ack_title": "开发说明",
     "ack_body": "通过 AI 辅助开发（vibe coding）工作流设计与验证",
-    "whats_new_intro": "Duvar 0.14.0 — 199+ 实时验证源、多图帖子展开、实时灯箱与零 404 防护：",
-    "whats_new_1": "199+ 实时验证源：新增 13 个免密钥源（Bluesky、SMK CC0、Lemmy、e926、NekosBest），并替换所有失效或封禁源。",
-    "whats_new_2": "7 大平台多图展开：Reddit、Bluesky、Mastodon、Misskey、iNaturalist、GBIF 和 The Met 帖子中的所有图片均可逐张浏览。",
-    "whats_new_3": "4 层 404 与失效图防护：并行存活检测、文件头尺寸识别（拦截 Imgur 161×81 占位图）及失效卡片自动清理。",
-    "whats_new_4": "灯箱实时翻页与方向键浏览：←/→ 自动加载下一页，跳过永久 404 图片并同步从探索网格中移除。",
-    "whats_new_5": "更新 2026 年 Reddit OAuth2 指引，修复重启后设置持久化锁定、本地目录监听重置和 Bluesky 分页缓存问题。",
-    "whats_new_6": "纯 GJS 架构：零二进制文件、199+ 图源与自定义子版块、5 GB 发现记忆、OKLab 配色引擎与 10 种语言。"
+    "whats_new_intro": "Duvar 0.15.0 带来了 WSelector Wallhaven 订阅、增强版 Pro Canvas Lightbox、屏幕分辨率裁剪工作室以及浅色/深色/双主题应用控制：",
+    "whats_new_1": "7 new WSelector/Wallhaven live feeds (Latest, Hot, Favorites, Most Viewed, General, Anime, People) with auto screen-resolution filtering — 206+ built-in sources total.",
+    "whats_new_2": "GPU-accelerated DuvarProCanvas with VSync smooth zoom, inertial pan, Spacebar hand tool, >=6× pixel grid, and interactive Navigator minimap.",
+    "whats_new_3": "8-handle aspect-locked screen framing with magnetic center/edge snapping, composition guides, and live GNOME top-bar safe-zone preview.",
+    "whats_new_4": "90° rotation, horizontal/vertical flip, checkerboard transparency toggle, and lossless sub-pixel export.",
+    "whats_new_5": "Aesthetic Light / Dark / Both apply buttons across Explore cards, Pro Lightbox, Downloads, and Colors.",
+    "whats_new_6": "Fixed Wallhaven sorting=date_added mapping and added multi-monitor detection."
   },
   "colors": {
     "group_theme_title": "壁纸自适应主题",
@@ -267,9 +286,7 @@
     "gtk_title": "为 GTK 应用着色",
     "gtk_desc": "为 GTK 3 与传统 GTK 4 应用套用协调的浅色和深色配色。",
     "adwaita_title": "为 Libadwaita 应用着色",
-    "adwaita_desc": "GTK 4.12+ · 向用户 GTK 4 CSS 添加可撤销的导入规则。",
-    "adwaita_refresh_title": "实时刷新已打开的 Libadwaita 窗口",
-    "adwaita_refresh_desc": "通过短暂切换高对比度触发已打开窗口重新加载样式。",
+    "adwaita_desc": "GTK 4.20+ · 浅色/深色切换立即生效；新壁纸或配置方案的颜色将在新打开的窗口中生效。",
     "antigravity_title": "为 Antigravity App 配色",
     "antigravity_desc": "~/.gemini/config/config.json · 按全部 10 种色彩风格实时同步明暗主题种子并提供对比度保障。",
     "toast_saved": "配色风格已保存。",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "壁纸已更改，请先重新生成配色。",
     "err_save_readonly": "无法保存配色，设置为只读。",
     "err_pick_folder": "请从壁纸文件夹中选择图像。",
-    "err_pick_failed": "无法选择图像。"
+    "err_pick_failed": "无法选择图像。",
+    "both_themes": "浅色和深色主题",
+    "pick_for_both": "为双主题选择并应用图片",
+    "choose_for_both": "为浅色和深色主题选择图片",
+    "ghostty_title": "为 Ghostty Terminal 应用主题",
+    "ghostty_desc": "~/.config/ghostty/themes · 写入 Duvar-light / Duvar-dark 主题（theme = light:Duvar-light,dark:Duvar-dark）并通过 D-Bus 重载 Ghostty。",
+    "app_not_detected": "未检测到配置目录；安装并配置该应用后将自动启用同步。"
   },
   "status": {
     "off": "已关闭",
@@ -360,7 +383,7 @@
     "group_community_desc": "持续有新壁纸上传的社区与数字艺术订阅源。",
     "group_github_title": "GitHub 桌面壁纸库（20 个精选仓库）",
     "group_github_desc": "精选桌面壁纸仓库，7 天目录树缓存实现即时检索。",
-    "search_placeholder": "搜索 199+ 个来源…",
+    "search_placeholder": "搜索 206+ 壁纸源…",
     "bulk_enable_visible": "启用可见项",
     "bulk_disable_visible": "禁用可见项",
     "bulk_defaults": "恢复默认",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "已连接：u/{user} · 官方 oauth.reddit.com 已启用",
     "reddit_oauth_disconnected": "未连接 · 正在使用免登录公开归档 (Arctic Shift)",
     "reddit_oauth_guide_title": "2026 年 Reddit API 政策（无需登录）",
-    "reddit_oauth_guide_desc": "Reddit 已依据 Responsible Builder Policy 关闭自助创建 OAuth 应用；日常浏览无需登录，默认自动使用 Arctic Shift 公开归档。仅当你已拥有获批并注册的 Reddit Data API 应用时，才在下方填写 Client ID（回调 URI：{uri}）。",
+    "reddit_oauth_guide_desc": "Reddit 已关闭自助创建应用；日常浏览无需登录并自动使用 Arctic Shift。仅当您已拥有获批的 Reddit Data API 应用时，才在下方填写 Client ID 和 Client Secret。",
     "reddit_oauth_secret_title": "Client Secret（可选 — 仅限 script/web）",
     "reddit_oauth_actions_title": "账号连接",
     "reddit_oauth_keyring_ok": "令牌仅加密保存在 GNOME Keyring 中。",
     "reddit_oauth_login": "连接 Reddit",
     "reddit_oauth_disconnect": "断开连接",
-    "reddit_oauth_need_id": "请先输入 Reddit Client ID。"
+    "reddit_oauth_need_id": "请先输入 Reddit Client ID。",
+    "wh_sort_hot": "热门 (Hot)",
+    "wh_sort_views": "最多浏览",
+    "wh_sort_favorites": "最多收藏",
+    "wh_auto_res_title": "按屏幕分辨率自动筛选 (WSelector)",
+    "wh_auto_res_desc": "自动将 Wallhaven 最小分辨率设为当前显示器分辨率。"
   },
   "compat": {
     "no_sources": "未启用任何来源，请至少开启一个壁纸来源。",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "不提供预设尺寸的来源（{sources}）会在尺寸过滤时隐藏。",
     "no_tags": "不提供标签的来源（{sources}）会在主题或标签规则下被排除。",
     "wh_adult_key_needed": "Wallhaven 成人（NSFW）分类需要免费 API 密钥；当前仅显示 SFW/敏感内容。"
+  },
+  "cropper": {
+    "title": "壁纸构图工作室",
+    "monitor_template": "显示器 {index}",
+    "spanned_monitors": "所有显示器",
+    "preset_center": "居中",
+    "preset_top": "顶部聚焦",
+    "preset_max": "最大适配",
+    "preset_1to1": "1:1 像素",
+    "grid_label": "构图参考线 (G)",
+    "grid_thirds": "三分法 (3×3)",
+    "grid_golden": "黄金分割",
+    "grid_center": "中心与安全区",
+    "grid_diagonal": "对角线",
+    "grid_none": "无参考线",
+    "desktop_preview": "顶栏预览",
+    "output_screen": "屏幕分辨率 ({width}×{height})",
+    "output_native": "原始裁剪像素",
+    "quality_super": "超清",
+    "quality_exact": "1:1 原画",
+    "quality_good": "良好",
+    "quality_upscale": "放大",
+    "apply_target_with_res": "{target} 应用 ({width}×{height})",
+    "toast_cropped_applied": "已应用裁剪壁纸 ({width}×{height})。"
   }
 }

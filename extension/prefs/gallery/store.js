@@ -39,6 +39,60 @@ export function trashDir() {
     return GLib.build_filenamev([dataDir(), 'trash']);
 }
 
+export function framedDir() {
+    return GLib.build_filenamev([dataDir(), 'framed']);
+}
+
+export function pruneFramedWallpapers(maxKeep = 24) {
+    const dir = framedDir();
+    if (!GLib.file_test(dir, GLib.FileTest.IS_DIR)) return 0;
+    const activePaths = new Set();
+    try {
+        const bg = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
+        for (const key of ['picture-uri', 'picture-uri-dark']) {
+            const uri = bg.get_string(key);
+            if (uri && uri.startsWith('file://')) {
+                const p = Gio.File.new_for_uri(uri).get_path();
+                if (p) activePaths.add(p);
+            }
+        }
+    } catch (error) {
+        console.error('Duvar store:', error);
+    }
+    const entries = [];
+    let d;
+    try {
+        d = Gio.File.new_for_path(dir).enumerate_children(
+            'standard::name,standard::type,time::modified',
+            Gio.FileQueryInfoFlags.NONE,
+            null
+        );
+        let info;
+        while ((info = d.next_file(null)) !== null) {
+            if (info.get_file_type() !== Gio.FileType.REGULAR) continue;
+            const path = GLib.build_filenamev([dir, info.get_name()]);
+            if (activePaths.has(path)) continue;
+            entries.push({path, mtime: info.get_modification_date_time()?.to_unix?.() || 0});
+        }
+    } catch (error) {
+        console.error('Duvar store:', error);
+    } finally {
+        if (d)
+            d.close(null);
+    }
+    if (entries.length <= maxKeep) return 0;
+    entries.sort((a, b) => b.mtime - a.mtime);
+    let removed = 0;
+    for (const entry of entries.slice(maxKeep)) {
+        try {
+            if (GLib.unlink(entry.path) === 0) removed++;
+        } catch (error) {
+            console.error('Duvar store:', error);
+        }
+    }
+    return removed;
+}
+
 export function defaultDownloadDir() {
     const pics = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) || GLib.get_home_dir();
     return GLib.build_filenamev([pics, 'Duvar']);
@@ -60,9 +114,7 @@ export function md5Hex(text) {
 export function writeFileAtomic(path, content, mode = 0o600) {
     ensureDir(GLib.path_get_dirname(path), 0o700);
     const bytes = typeof content === 'string' ? encoder.encode(content) : content;
-    if (typeof GLib.file_set_contents_full === 'function')
-        return GLib.file_set_contents_full(path, bytes, GLib.FileSetContentsFlags.NONE, mode);
-    return GLib.file_set_contents(path, bytes);
+    return GLib.file_set_contents_full(path, bytes, GLib.FileSetContentsFlags.NONE, mode);
 }
 
 /**
@@ -279,7 +331,9 @@ export function flushSensitiveCache() {
         sensitiveDirty = false;
         try {
             writeFileAtomic(sensitiveSetPath(), JSON.stringify([...sensitiveCache]), 0o600);
-        } catch {}
+        } catch (error) {
+            console.error('Duvar store:', error);
+        }
     }
 }
 
@@ -330,8 +384,10 @@ async function walkFilesAsync(dir, cancellable = null) {
                 });
             }
         }
-    } catch {} finally {
-        try { en.close_async(GLib.PRIORITY_LOW, null, () => {}); } catch {}
+    } catch (error) {
+        console.error('Duvar store:', error);
+    } finally {
+        en.close_async(GLib.PRIORITY_LOW, null, () => {});
     }
     return out;
 }
@@ -352,7 +408,9 @@ function walkFilesSync(dir) {
             });
         }
         en.close(null);
-    } catch {}
+    } catch (error) {
+        console.error('Duvar store:', error);
+    }
     return out;
 }
 
@@ -475,7 +533,9 @@ export function clearThumbnailCache() {
             Gio.File.new_for_path(f.path).delete(null);
             removed++;
             if (sens.delete(f.path)) sensChanged = true;
-        } catch {}
+        } catch (error) {
+            console.error('Duvar store:', error);
+        }
     }
     estimatedCacheBytes = 0;
     if (sensChanged) scheduleSaveSensitiveSet();
@@ -503,7 +563,9 @@ export function clearSensitiveCache() {
                 Gio.File.new_for_path(p).delete(null);
                 removed++;
             }
-        } catch {}
+        } catch (error) {
+            console.error('Duvar store:', error);
+        }
         sens.delete(p);
     }
     estimatedCacheBytes = -1;
@@ -545,6 +607,8 @@ export function applyWallpaper(uri, target = 'both') {
         bg.set_string('picture-uri', uri);
     if (target === 'dark' || target === 'both')
         bg.set_string('picture-uri-dark', uri);
+    if (bg.settings_schema?.has_key('picture-options') && bg.get_string('picture-options') === 'none')
+        bg.set_string('picture-options', 'zoom');
     Gio.Settings.sync();
     return {prevLight, prevDark};
 }
@@ -684,4 +748,15 @@ export async function saveWallhavenKey(value) {
             resolve(false);
         }
     });
+}
+
+export function cleanupStoreTimers() {
+    if (localIndexSaveTimer) {
+        GLib.Source.remove(localIndexSaveTimer);
+        localIndexSaveTimer = 0;
+    }
+    if (sensitiveTimer) {
+        GLib.Source.remove(sensitiveTimer);
+        sensitiveTimer = 0;
+    }
 }

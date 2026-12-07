@@ -44,7 +44,11 @@
     "done": "Fertig",
     "failed": "Fehlgeschlagen",
     "canceled": "Abgebrochen",
-    "ready": "Bereit"
+    "ready": "Bereit",
+    "apply_both": "Für beide Themen anwenden",
+    "apply_both_short": "Beide",
+    "apply_uncropped": "Unbeschnitten anwenden",
+    "confirm_apply": "Bestätigen und anwenden"
   },
   "explore": {
     "search_placeholder": "Hintergründe suchen…",
@@ -79,7 +83,7 @@
     "loading_original": "Originalauflösung wird geladen…",
     "status_fit": "Original · {width} × {height} px · Angepasst",
     "status_100": "Original · {width} × {height} px · 100 %",
-    "controls_hint": "Mausrad: Zoom · Ziehen: Schwenken · Rechtsklick: Menü",
+    "controls_hint": "Rad: Zoom · Leertaste/Ziehen: Verschieben · C: Zuschnitt · Rechtsklick: Menü",
     "toast_light_set": "Helles Hintergrundbild festgelegt.",
     "toast_dark_set": "Dunkles Hintergrundbild festgelegt.",
     "toast_both_set": "Helles und dunkles Hintergrundbild festgelegt.",
@@ -90,7 +94,20 @@
     "meta_resolution": "Auflösung",
     "meta_rating": "Einstufung",
     "meta_author": "Künstler",
-    "meta_license": "Lizenz"
+    "meta_license": "Lizenz",
+    "crop_mode": "Bildschirm-Zuschnitt (C)",
+    "crop_and_apply": "Zuschneiden und anwenden",
+    "rotate_cw": "90° rechts drehen (R)",
+    "rotate_ccw": "90° links drehen (Shift+R)",
+    "flip_h": "Horizontal spiegeln (H)",
+    "flip_v": "Vertikal spiegeln (V)",
+    "checkerboard": "Transparenzraster (T)",
+    "zoom_fill": "Fenster füllen (F)",
+    "zoom_200": "Zoom 200% (2)",
+    "transforms": "Drehen und Ansicht",
+    "meta_aspect": "Seitenverhältnis",
+    "monitor_match_exact": "Passend für {width}×{height}-Monitor",
+    "monitor_match_crop": "Zuschnitt für {width}×{height} empfohlen"
   },
   "downloads": {
     "title": "Heruntergeladene Bilder",
@@ -197,7 +214,9 @@
     "memory_limit_title": "Entdeckungsspeicher-Limit (MiB)",
     "memory_limit_desc": "Separates Speicherlimit für Gesehen-Verlauf und lokales Empfehlungsprofil (bis 5 GB).",
     "clear_memory": "Entdeckungsspeicher leeren",
-    "memory_stats": "{count} gesehen · {size} / {limit} MiB"
+    "memory_stats": "{count} gesehen · {size} / {limit} MiB",
+    "crop_on_apply_title": "Zuschnitt beim Anwenden öffnen",
+    "crop_on_apply_desc": "Zeigt Bildschirm-Zuschnitt, Drehung und Fokus vor dem Setzen an."
   },
   "about": {
     "row_title": "Über Duvar",
@@ -206,13 +225,13 @@
     "credits_title": "Inspiration und Ökosystem",
     "ack_title": "Entwicklungshinweis",
     "ack_body": "Entworfen und geprüft in einem KI-gestützten Entwicklungsworkflow (Vibe Coding)",
-    "whats_new_intro": "Duvar 0.14.0 — 199+ Live-Quellen, Mehrbild-Erweiterung, Live-Lightbox und Null-404:",
-    "whats_new_1": "199+ live geprüfte Quellen: 13 neue schlüssellose Quellen (Bluesky, SMK CC0, Lemmy, e926, NekosBest) hinzugefügt und defekte/gesperrte Feeds ersetzt.",
-    "whats_new_2": "Mehrbild-Beiträge auf 7 Plattformen: Alle Bilder aus Reddit-, Bluesky-, Mastodon-, Misskey-, iNaturalist-, GBIF- und The-Met-Beiträgen werden einzeln angezeigt.",
-    "whats_new_3": "4-stufiger 404- und Platzhalterschutz: Parallele Erreichbarkeitsprüfung, Header-Größenprüfung (Imgur 161×81) und automatisches Entfernen defekter Karten.",
-    "whats_new_4": "Live-Lightbox-Seitenwechsel mit Pfeiltasten: ←/→ lädt automatisch neue Seiten nach, überspringt 404-Bilder und entfernt sie aus Entdecken.",
-    "whats_new_5": "Aktualisierte Reddit-OAuth2-Hinweise für 2026 sowie behobene Einstellungs-Speicherung, lokale Ordnerüberwachung und Bluesky-Seiten-Cache.",
-    "whats_new_6": "Reine GJS-Architektur: Keine Binärdateien, 199+ Quellen + eigene Subreddits, 5 GB Entdeckungsspeicher, OKLab-Farbmotor und 10 Sprachen."
+    "whats_new_intro": "Duvar 0.15.0 bietet WSelector-Wallhaven-Feeds, eine erweiterte Pro-Canvas-Lightbox, ein Bildschirmauflösungs-Zuschnittstudio sowie Hell/Dunkel/Beide-Steuerung:",
+    "whats_new_1": "7 new WSelector/Wallhaven live feeds (Latest, Hot, Favorites, Most Viewed, General, Anime, People) with auto screen-resolution filtering — 206+ built-in sources total.",
+    "whats_new_2": "GPU-accelerated DuvarProCanvas with VSync smooth zoom, inertial pan, Spacebar hand tool, >=6× pixel grid, and interactive Navigator minimap.",
+    "whats_new_3": "8-handle aspect-locked screen framing with magnetic center/edge snapping, composition guides, and live GNOME top-bar safe-zone preview.",
+    "whats_new_4": "90° rotation, horizontal/vertical flip, checkerboard transparency toggle, and lossless sub-pixel export.",
+    "whats_new_5": "Aesthetic Light / Dark / Both apply buttons across Explore cards, Pro Lightbox, Downloads, and Colors.",
+    "whats_new_6": "Fixed Wallhaven sorting=date_added mapping and added multi-monitor detection."
   },
   "colors": {
     "group_theme_title": "Design aus Hintergrundbild",
@@ -267,9 +286,7 @@
     "gtk_title": "GTK-Anwendungen einfärben",
     "gtk_desc": "Wendet passende helle und dunkle Paletten auf GTK-3- und klassische GTK-4-Apps an.",
     "adwaita_title": "Libadwaita-Anwendungen einfärben",
-    "adwaita_desc": "GTK 4.12+ · Fügt einen rückgängig machbaren Import in dein GTK-4-Benutzer-CSS ein.",
-    "adwaita_refresh_title": "Offene Libadwaita-Fenster live aktualisieren",
-    "adwaita_refresh_desc": "Schaltet kurz hohen Kontrast um, damit offene Fenster das neue CSS laden.",
+    "adwaita_desc": "GTK 4.20+ · Hell/Dunkel-Wechsel greifen sofort; neue Hintergrund- oder Profilfarben gelten für neu geöffnete Fenster.",
     "antigravity_title": "Antigravity App einfärben",
     "antigravity_desc": "~/.gemini/config/config.json · Synchronisiert helle und dunkle Theme-Seeds live für alle 10 Farbcharaktere mit Kontrastgarantie.",
     "toast_saved": "Farbcharakter gespeichert.",
@@ -301,7 +318,13 @@
     "err_wallpaper_changed": "Hintergrundbild geändert. Paletten zuerst neu erstellen.",
     "err_save_readonly": "Palette konnte nicht gespeichert werden; schreibgeschützt.",
     "err_pick_folder": "Ein Bild im Hintergrundbild-Ordner wählen.",
-    "err_pick_failed": "Bild konnte nicht ausgewählt werden."
+    "err_pick_failed": "Bild konnte nicht ausgewählt werden.",
+    "both_themes": "Helles und dunkles Thema",
+    "pick_for_both": "Bild für beide Themen wählen und anwenden",
+    "choose_for_both": "Bild für helles und dunkles Thema wählen",
+    "ghostty_title": "Ghostty Terminal einfärben",
+    "ghostty_desc": "~/.config/ghostty/themes · Schreibt Duvar-light / Duvar-dark (theme = light:Duvar-light,dark:Duvar-dark) und lädt Ghostty per D-Bus neu.",
+    "app_not_detected": "Konfigurationsverzeichnis nicht gefunden; sobald die App installiert ist, wird die Synchronisierung automatisch aktiv."
   },
   "status": {
     "off": "Aus",
@@ -360,7 +383,7 @@
     "group_community_desc": "Laufend aktualisierte Community- und Digital-Art-Feeds.",
     "group_github_title": "GitHub-Desktop-Repos (20 kuratierte Sammlungen)",
     "group_github_desc": "Ausgewählte Desktop-Sammlungen mit 7-Tage-Baumcache.",
-    "search_placeholder": "199+ Quellen durchsuchen…",
+    "search_placeholder": "In 206+ Quellen suchen…",
     "bulk_enable_visible": "Sichtbare aktivieren",
     "bulk_disable_visible": "Sichtbare deaktivieren",
     "bulk_defaults": "Standard wiederherstellen",
@@ -385,13 +408,18 @@
     "reddit_oauth_connected": "Verbunden: u/{user} · Offizielles oauth.reddit.com aktiv",
     "reddit_oauth_disconnected": "Nicht verbunden · Öffentliches Archiv ohne Login (Arctic Shift)",
     "reddit_oauth_guide_title": "Reddit-API-Richtlinie 2026 (kein Login nötig)",
-    "reddit_oauth_guide_desc": "Reddit hat die freie App-Erstellung unter der Responsible Builder Policy geschlossen; normales Stöbern braucht kein Konto und nutzt Arctic Shift automatisch. Gib nur dann eine Client ID ein, wenn du bereits eine genehmigte, registrierte Reddit-Data-API-App besitzt (Redirect-URI: {uri}).",
+    "reddit_oauth_guide_desc": "Reddit hat die Selbstregistrierung neuer Apps eingestellt; normales Stöbern benötigt keine Anmeldung und nutzt automatisch Arctic Shift. Gib Client ID und Client Secret nur ein, wenn du bereits eine genehmigte Reddit-Data-API-App besitzt.",
     "reddit_oauth_secret_title": "Client Secret (optional — nur für Script/Web)",
     "reddit_oauth_actions_title": "Kontoverbindung",
     "reddit_oauth_keyring_ok": "Tokens werden ausschließlich verschlüsselt im GNOME-Schlüsselbund gespeichert.",
     "reddit_oauth_login": "Mit Reddit verbinden",
     "reddit_oauth_disconnect": "Trennen",
-    "reddit_oauth_need_id": "Bitte zuerst eine Reddit Client ID eingeben."
+    "reddit_oauth_need_id": "Bitte zuerst eine Reddit Client ID eingeben.",
+    "wh_sort_hot": "Beliebt (Hot)",
+    "wh_sort_views": "Meistgesehen",
+    "wh_sort_favorites": "Meiste Favoriten",
+    "wh_auto_res_title": "Nach Bildschirmauflösung filtern (WSelector)",
+    "wh_auto_res_desc": "Passt die Wallhaven-Mindestauflösung automatisch an deinen Monitor an."
   },
   "compat": {
     "no_sources": "Keine Quellen aktiv; mindestens eine Quelle einschalten.",
@@ -401,5 +429,29 @@
     "no_dims_hidden": "Quellen ohne Vorab-Größe ({sources}) werden durch Größenfilter ausgeblendet.",
     "no_tags": "Quellen ohne Tags ({sources}) werden durch Themen- oder Tag-Regeln ausgeschlossen.",
     "wh_adult_key_needed": "Wallhaven Erwachsene (NSFW) erfordert einen kostenlosen API-Schlüssel; vorerst werden SFW/Fraglich-Ergebnisse angezeigt."
+  },
+  "cropper": {
+    "title": "Hintergrund-Zuschnittstudio",
+    "monitor_template": "Monitor {index}",
+    "spanned_monitors": "Alle Monitore",
+    "preset_center": "Zentrieren",
+    "preset_top": "Fokus oben",
+    "preset_max": "Maximal einpassen",
+    "preset_1to1": "1:1 Pixel",
+    "grid_label": "Hilfslinien (G)",
+    "grid_thirds": "Drittel-Regel (3×3)",
+    "grid_golden": "Goldener Schnitt",
+    "grid_center": "Mitte und sicherer Bereich",
+    "grid_diagonal": "Diagonalen",
+    "grid_none": "Keine Linien",
+    "desktop_preview": "Leistenvorschau",
+    "output_screen": "Bildschirmauflösung ({width}×{height})",
+    "output_native": "Original-Zuschnittpixel",
+    "quality_super": "Superscharf",
+    "quality_exact": "Exakt 1:1",
+    "quality_good": "Gut",
+    "quality_upscale": "Skaliert",
+    "apply_target_with_res": "{target} anwenden ({width}×{height})",
+    "toast_cropped_applied": "Zugeschnittener Hintergrund ({width}×{height}) angewendet."
   }
 }

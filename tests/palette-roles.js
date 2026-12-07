@@ -1,8 +1,10 @@
 import {
-    CAPSULE_STRENGTHS, PANEL_STYLES, antigravityDerived, antigravitySeeds, blurAccentCss,
-    capsuleAlphas, colors, contrast, gtkCss, layers, nativeAccent, opticalProfile, panelSliceMode,
-    profiles, shellCss, validAnalysis, validHues,
-} from '../extension/palette.js';
+    CAPSULE_STRENGTHS, PANEL_STYLES, antigravityDerived, antigravitySeeds,
+    capsuleAlphas, colors, contrast, layers, nativeAccent, opticalProfile,
+    panelSliceMode, profiles, validAnalysis, validHues,
+} from '../extension/lib/paletteMath.js';
+import {blurAccentCss, shellCss} from '../extension/lib/paletteCss.js';
+import {gtkCss} from '../extension/lib/gtkCss.js';
 
 for (const [hex, expected] of [['#2c607d', 'blue'], ['#bea4df', 'purple'],
     ['#59417d', 'purple'], ['#807d80', 'slate'], ['#e672b2', 'pink']]) {

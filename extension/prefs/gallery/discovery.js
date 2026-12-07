@@ -10,7 +10,6 @@
 // Privacy invariant: non-SFW (sketchy/adult) impressions remain RAM-only unless
 // remember_sensitive is explicitly enabled, and are purged by clearSensitive().
 import Gdk from 'gi://Gdk?version=4.0';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {dataDir, ensureDir, sha256Hex, writeFileAsync, writeFileAtomic} from './store.js';
 
@@ -51,30 +50,129 @@ export function aspectBucket(width, height) {
     return 'square';
 }
 
-export function detectDisplayMetrics() {
+function gcdInt(a, b) {
+    let x = Math.abs(Math.round(a)) || 1;
+    let y = Math.abs(Math.round(b)) || 1;
+    while (y !== 0) {
+        const t = x % y;
+        x = y;
+        y = t;
+    }
+    return x || 1;
+}
+
+export function formatAspectRatioLabel(width, height) {
+    const w = Math.max(1, Math.round(width || 0));
+    const h = Math.max(1, Math.round(height || 0));
+    const r = w / h;
+    const known = [
+        [16 / 9, '16:9'],
+        [16 / 10, '16:10'],
+        [21 / 9, '21:9'],
+        [32 / 9, '32:9'],
+        [4 / 3, '4:3'],
+        [3 / 2, '3:2'],
+        [5 / 4, '5:4'],
+        [9 / 16, '9:16'],
+        [10 / 16, '10:16'],
+        [1, '1:1'],
+    ];
+    for (const [kr, label] of known) {
+        if (Math.abs(r - kr) <= 0.03)
+            return label;
+    }
+    const g = gcdInt(w, h);
+    const rw = Math.round(w / g);
+    const rh = Math.round(h / g);
+    if (rw <= 32 && rh <= 32)
+        return `${rw}:${rh}`;
+    return `${r.toFixed(2)}:1`;
+}
+
+export function detectAllMonitors() {
+    const monitors = [];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
     try {
         const display = Gdk.Display.get_default();
-        const monitors = display?.get_monitors?.();
-        if (monitors && monitors.get_n_items() > 0) {
-            let bestW = 1920;
-            let bestH = 1080;
-            for (let i = 0; i < monitors.get_n_items(); i++) {
-                const mon = monitors.get_item(i);
+        const list = display?.get_monitors?.();
+        if (list && list.get_n_items() > 0) {
+            for (let i = 0; i < list.get_n_items(); i++) {
+                const mon = list.get_item(i);
                 const geo = mon?.get_geometry?.();
-                const scale = mon?.get_scale_factor?.() || 1;
+                const scale = mon?.get_scale() || mon?.get_scale_factor() || 1;
                 if (geo && geo.width > 0 && geo.height > 0) {
-                    const pw = geo.width * scale;
-                    const ph = geo.height * scale;
-                    if (pw * ph > bestW * bestH || i === 0) {
-                        bestW = pw;
-                        bestH = ph;
-                    }
+                    const pw = Math.max(1, Math.round(geo.width * scale));
+                    const ph = Math.max(1, Math.round(geo.height * scale));
+                    const gx = Math.round((geo.x || 0) * scale);
+                    const gy = Math.round((geo.y || 0) * scale);
+                    minX = Math.min(minX, gx);
+                    minY = Math.min(minY, gy);
+                    maxX = Math.max(maxX, gx + pw);
+                    maxY = Math.max(maxY, gy + ph);
+                    monitors.push({
+                        index: i,
+                        width: pw,
+                        height: ph,
+                        ratio: pw / ph,
+                        ratioLabel: formatAspectRatioLabel(pw, ph),
+                        connector: String(mon?.get_connector?.() || ''),
+                        model: String(mon?.get_model?.() || ''),
+                        scale,
+                    });
                 }
             }
-            return {width: bestW, height: bestH, ratio: bestW / bestH};
         }
-    } catch {}
-    return {width: 1920, height: 1080, ratio: 16 / 9};
+    } catch (error) {
+        console.error('Duvar discovery:', error);
+    }
+    if (monitors.length === 0) {
+        monitors.push({
+            index: 0,
+            width: 1920,
+            height: 1080,
+            ratio: 16 / 9,
+            ratioLabel: '16:9',
+            connector: '',
+            model: '',
+            scale: 1,
+        });
+    }
+    let primary = monitors[0];
+    for (const m of monitors) {
+        if (m.width * m.height > primary.width * primary.height)
+            primary = m;
+    }
+    let spanned = null;
+    if (monitors.length >= 2 && Number.isFinite(minX) && maxX > minX && maxY > minY) {
+        const sw = Math.round(maxX - minX);
+        const sh = Math.round(maxY - minY);
+        spanned = {
+            width: sw,
+            height: sh,
+            ratio: sw / sh,
+            ratioLabel: formatAspectRatioLabel(sw, sh),
+        };
+    }
+    return {
+        primary,
+        monitors,
+        spanned,
+    };
+}
+
+export function detectDisplayMetrics() {
+    const info = detectAllMonitors();
+    return {
+        width: info.primary.width,
+        height: info.primary.height,
+        ratio: info.primary.ratio,
+        ratioLabel: info.primary.ratioLabel,
+        monitors: info.monitors,
+        spanned: info.spanned,
+    };
 }
 
 export function canonicalImageFingerprint(item) {
@@ -193,7 +291,9 @@ export class DiscoveryMemory {
                     const flags = parseInt(parts[4], 10) || 0;
                     this._records.set(hash, {first, last, count, flags});
                 }
-            } catch {}
+            } catch (error) {
+                console.error('Duvar discovery:', error);
+            }
         }
         const ap = affinityFilePath();
         if (GLib.file_test(ap, GLib.FileTest.IS_REGULAR)) {
@@ -210,7 +310,9 @@ export class DiscoveryMemory {
                         },
                     };
                 }
-            } catch {}
+            } catch (error) {
+                console.error('Duvar discovery:', error);
+            }
         }
     }
 
@@ -378,8 +480,8 @@ export class DiscoveryMemory {
         const ageHours = Math.max(0, (nowSec - rec.last) / 3600);
         let penalty = ageHours < 24 ? -48
             : ageHours < 168 ? -36
-            : ageHours < 720 ? -20
-            : -10;
+                : ageHours < 720 ? -20
+                    : -10;
         if (rec.count > 1)
             penalty -= Math.min(40, (rec.count - 1) * 10);
         return penalty;
@@ -436,7 +538,9 @@ export class DiscoveryMemory {
                 writeFileAsync(memoryFilePath(), memBytes).catch(() => {});
                 writeFileAsync(affinityFilePath(), affBytes).catch(() => {});
             }
-        } catch {}
+        } catch (error) {
+            console.error('Duvar discovery:', error);
+        }
     }
 
     clearSensitive() {
@@ -458,8 +562,12 @@ export class DiscoveryMemory {
             GLib.Source.remove(this._saveTimer);
             this._saveTimer = 0;
         }
-        try { GLib.unlink(memoryFilePath()); } catch {}
-        try { GLib.unlink(affinityFilePath()); } catch {}
+        try { GLib.unlink(memoryFilePath()); } catch (error) {
+            console.error('Duvar discovery:', error);
+        }
+        try { GLib.unlink(affinityFilePath()); } catch (error) {
+            console.error('Duvar discovery:', error);
+        }
     }
 
     stats() {

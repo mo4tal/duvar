@@ -2,6 +2,33 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.15.0] — 2026-12-07
+
+### Added
+- **7 New WSelector/Wallhaven Live Feeds (`extension/prefs/gallery/sourcesCatalog.js`, `extraAdaptersA.js`, `dialogs.js`, `model.js`):**
+  - Inspected `io.github.Cookiiieee.WSelector` and added dedicated Wallhaven feeds: `Wallhaven · Latest (WSelector)`, `Wallhaven · Hot`, `Wallhaven · Favorites`, `Wallhaven · Most Viewed`, `Wallhaven · General HD/4K`, `Wallhaven · Anime`, and `Wallhaven · People` (**206+ built-in sources** total).
+  - Added automatic monitor-resolution `atleast=<W>x<H>` filtering (`wallhaven_auto_res`, enabled by default) and expanded Wallhaven sorting in Sources dialog to all 6 API modes (`toplist`, `hot`, `date_added`, `views`, `favorites`, `random`).
+- **GPU-Accelerated High-Precision Pro Canvas & Redesigned Lightbox (`extension/prefs/gallery/canvasWidget.js`, `canvasMath.js`, `canvasRender.js`, `lightbox.js`, `lightboxHud.js`):**
+  - Built `DuvarProCanvas` (`Gtk.Widget` + `Gsk.Transform` + `append_scaled_texture` + `add_tick_callback` VSync animation): smooth spring zoom (`0.05×`–`12.0×`), inertial fling panning, Spacebar Hand tool, middle-mouse pan, double-click Fit↔100%, crossfade slide transitions, pixel grid at `>=6×` zoom, live cursor pixel coordinates `(x, y)`, and an interactive **Navigator Minimap**.
+  - Added 90° clockwise/counter-clockwise rotation (`R`/`Shift+R`), horizontal/vertical flip (`H`/`V`), checkerboard transparency toggle (`T`), and monitor-compatibility metadata in the Info Drawer.
+- **Screen-Resolution Framing Studio (`extension/prefs/gallery/cropper.js`, `discovery.js`, `store.js`):**
+  - Added `detectAllMonitors()` with fractional-scale awareness and multi-monitor spanned bounding box support.
+  - Added an interactive 8-handle aspect-locked cropper with magnetic center/edge snap guides, 4 smart presets (`Fit Max`, `Center`, `Top Focus`, `1:1 Pixel`), composition guides (`Rule of Thirds`, `Golden Ratio`, `Center & Safe Zone`, `Diagonals`), live GNOME Shell top-bar safe-zone preview, sharpness telemetry (`Super Sharp` / `Exact 1:1` / `Good` / `Upscaled`), and lossless `GdkPixbuf` export into `~/.local/share/duvar/framed/` with automatic pruning (`pruneFramedWallpapers`).
+- **Aesthetic "Apply for Both" Controls (`extension/prefs/gallery/exploreCards.js`, `lightbox.js`, `palettePage.js`, `wallpaperPicker.js`):**
+  - Added linked **Light / Dark / Both** action pills across Explore cards, Pro Lightbox, Downloads rows, and the Colors tab.
+
+### Changed & EGO Compliance
+- **Modular EGO-Compliant Architecture:**
+  - Refactored the extension into minimal entrypoints (`extension/extension.js`, `extension/prefs.js`), isolated GNOME Shell modules (`extension/lib/*`), Preferences core (`extension/prefs/*`), and 25 focused gallery modules (`extension/prefs/gallery/*`) with strict Shell/Prefs process separation and full `disable()` cleanup.
+- **Native App Theme Sync (`extension/lib/appSync.js`):**
+  - Integrated opt-in (`default: false`), detection-aware, symlink-safe **Antigravity + Ghostty** theme syncing directly into the extension, using async `Gio.DBus.session` (`org.freedesktop.systemd1.Manager.ReloadUnit`) for Ghostty reload with zero subprocesses.
+- **EGO Review Guidelines Hygiene:**
+  - Removed the `org.gnome.desktop.a11y.interface` `high-contrast` toggle (`palette-adwaita-refresh`) and local TCP loopback OAuth server (`127.0.0.1`), retaining App-Only OAuth2 + libsecret + Arctic Shift and fail-closed SFW defaults.
+  - Added ESLint flat config (`eslint.config.mjs`) and automated EGO static review audit (`tests/ego-audit.py`).
+
+### Fixed
+- Fixed Wallhaven `sorting=latest` not mapping to `sorting=date_added` in `extension/prefs/gallery/coreAdapters.js` and `model.js`.
+
 ## [0.14.2] — 2026-12-07
 
 ### Fixed

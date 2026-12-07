@@ -1,368 +1,132 @@
-// Pro Lightbox preview dialog: progressive thumb -> preview -> native pixels,
-// cursor-anchored wheel zoom, drag-to-pan, touch pinch zoom, right-click popover,
-// <-/-> browsing, lazy Wallhaven tag fetch, and OverlaySplitView drawer.
 import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {matchedTopics} from './catalog.js';
+import {saveAndApplyCroppedWallpaper} from './cropper.js';
+import {detectDisplayMetrics, formatAspectRatioLabel} from './discovery.js';
+import {isPermanentDeadError} from './engine.js';
+import {createLightboxUi} from './lightboxHud.js';
 import {ratingLabel} from './model.js';
-import {isPermanentDeadError} from './providers.js';
 import {applyWallpaper, restoreTrashedFile, trashFile} from './store.js';
 
 export function openLightbox(parent, state, initialItems, startIndex, options = {}) {
-    if (!Array.isArray(initialItems) || initialItems.length === 0) return null;
+    if (!Array.isArray(initialItems) || initialItems.length === 0)
+        return null;
     const {t, engine, config} = state;
     const items = initialItems.slice();
     const itemIdSet = new Set(items.map(it => it.id));
     let index = Math.max(0, Math.min(items.length - 1, startIndex));
+    const dialogCancel = new Gio.Cancellable();
     let loadCancel = null;
     let prefetchCancel = null;
-    let closed = false;
     let lastNavDir = 1;
     let consecutiveSkips = 0;
     let waitingForMore = false;
     let emptyPageRetries = 0;
-    let zoomFactor = 0; // 0 = fit to window, >0 = explicit zoom factor
-    let nativeW = 0;
-    let nativeH = 0;
-    let lastMouseX = 0;
-    let lastMouseY = 0;
-    let dragStartX = 0;
-    let dragStartY = 0;
-    let pinchBase = 1.0;
+    let loadedPixbuf = null;
+    let pendingCropTarget = null;
+    let pointerPx = null;
+    let pulseId = 0;
+    let updateStatusText = () => {};
 
-    const dialog = new Adw.Dialog({
-        title: items[index].title || 'Duvar',
-        content_width: 1100,
-        content_height: 780,
-    });
-    const toasts = new Adw.ToastOverlay();
-    const toolbar = new Adw.ToolbarView();
-    const header = new Adw.HeaderBar();
-    const winTitle = new Adw.WindowTitle({
-        title: items[index].title || 'Duvar',
-        subtitle: items[index].provider || '',
-    });
-    header.set_title_widget(winTitle);
-
-    // Linked zoom pill controls: [-] [100%] [+] [Fit]
-    const zoomBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, css_classes: ['linked']});
-    const zoomOutBtn = new Gtk.Button({
-        icon_name: 'zoom-out-symbolic',
-        tooltip_text: t('lightbox.zoom_out'),
-    });
-    const zoomToggle = new Gtk.ToggleButton({
-        label: '100%',
-        sensitive: false,
-        tooltip_text: t('lightbox.zoom_100'),
-    });
-    const zoomInBtn = new Gtk.Button({
-        icon_name: 'zoom-in-symbolic',
-        tooltip_text: t('lightbox.zoom_in'),
-    });
-    const fitBtn = new Gtk.Button({
-        icon_name: 'zoom-fit-best-symbolic',
-        tooltip_text: t('lightbox.fit_window'),
-    });
-    for (const b of [zoomOutBtn, zoomToggle, zoomInBtn, fitBtn]) zoomBox.append(b);
-    header.pack_start(zoomBox);
-
-    const infoToggle = new Gtk.ToggleButton({
-        icon_name: 'dialog-information-symbolic',
-        tooltip_text: t('lightbox.info_drawer'),
-    });
-    header.pack_end(infoToggle);
-    toolbar.add_top_bar(header);
-
-    // Collapsible right-hand metadata/tags drawer
-    const split = new Adw.OverlaySplitView({
-        sidebar_position: Gtk.PackType.END,
-        show_sidebar: false,
-        min_sidebar_width: 280,
-        max_sidebar_width: 360,
-    });
-
-    const drawerScroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, vexpand: true});
-    const drawerBox = new Gtk.Box({
-        orientation: Gtk.Orientation.VERTICAL,
-        spacing: 12,
-        margin_top: 14,
-        margin_bottom: 14,
-        margin_start: 14,
-        margin_end: 14,
-    });
-    drawerScroll.set_child(drawerBox);
-    split.set_sidebar(drawerScroll);
-
-    // Main canvas overlay (image + floating prev/next + spinner)
-    const overlay = new Gtk.Overlay({hexpand: true, vexpand: true, css_classes: ['duvar-lightbox-canvas']});
-    const scroll = new Gtk.ScrolledWindow({
-        hexpand: true,
-        vexpand: true,
-        hscrollbar_policy: Gtk.PolicyType.NEVER,
-        vscrollbar_policy: Gtk.PolicyType.NEVER,
-    });
-    const picture = new Gtk.Picture({
-        can_shrink: true,
-        content_fit: Gtk.ContentFit.CONTAIN,
-        hexpand: true,
-        vexpand: true,
-    });
-    if (config.behavior.checkerboard)
-        picture.add_css_class('duvar-checkerboard');
-    scroll.set_child(picture);
-    overlay.set_child(scroll);
-
-    const spinner = new Gtk.Spinner({
-        spinning: false,
-        visible: false,
-        halign: Gtk.Align.CENTER,
-        valign: Gtk.Align.CENTER,
-        width_request: 36,
-        height_request: 36,
-    });
-    overlay.add_overlay(spinner);
-
-    const prevBtn = new Gtk.Button({
-        icon_name: 'go-previous-symbolic',
-        tooltip_text: t('lightbox.prev_image'),
-        halign: Gtk.Align.START,
-        valign: Gtk.Align.CENTER,
-        margin_start: 12,
-        css_classes: ['osd', 'circular', 'duvar-nav-btn'],
-    });
-    const nextBtn = new Gtk.Button({
-        icon_name: 'go-next-symbolic',
-        tooltip_text: t('lightbox.next_image'),
-        halign: Gtk.Align.END,
-        valign: Gtk.Align.CENTER,
-        margin_end: 12,
-        css_classes: ['osd', 'circular', 'duvar-nav-btn'],
-    });
-    overlay.add_overlay(prevBtn);
-    overlay.add_overlay(nextBtn);
-
-    // Bottom status + action bar
-    const mainCol = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 0});
-    mainCol.append(overlay);
-
-    const bottom = new Gtk.Box({
-        orientation: Gtk.Orientation.VERTICAL,
-        spacing: 8,
-        css_classes: ['duvar-lightbox-bottom'],
-    });
-    const statusRow = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 12});
-    const qualityLabel = new Gtk.Label({
-        xalign: 0,
-        hexpand: true,
-        css_classes: ['caption', 'dim-label'],
-    });
-    const hintLabel = new Gtk.Label({
-        label: t('lightbox.controls_hint'),
-        xalign: 1,
-        css_classes: ['caption', 'dim-label'],
-    });
-    statusRow.append(qualityLabel);
-    statusRow.append(hintLabel);
-
-    const actions = new Gtk.Box({
-        orientation: Gtk.Orientation.HORIZONTAL,
-        spacing: 8,
-        halign: Gtk.Align.CENTER,
-    });
-    const lightBtn = new Gtk.Button({
-        css_classes: ['duvar-action-btn'],
-    });
-    const lightBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
-    lightBox.append(new Gtk.Image({icon_name: 'weather-clear-symbolic'}));
-    lightBox.append(new Gtk.Label({label: t('common.apply_light')}));
-    lightBtn.set_child(lightBox);
-    lightBtn.tooltip_text = t('common.apply_light');
-
-    const darkBtn = new Gtk.Button({
-        css_classes: ['suggested-action', 'duvar-action-btn'],
-    });
-    const darkBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 6});
-    darkBox.append(new Gtk.Image({icon_name: 'weather-clear-night-symbolic'}));
-    darkBox.append(new Gtk.Label({label: t('common.apply_dark')}));
-    darkBtn.set_child(darkBox);
-    darkBtn.tooltip_text = t('common.apply_dark');
-
-    const sep = new Gtk.Separator({orientation: Gtk.Orientation.VERTICAL});
-    const favBtn = new Gtk.ToggleButton({
-        icon_name: 'non-starred-symbolic',
-        tooltip_text: t('explore.favorites_tooltip'),
-        css_classes: ['circular', 'duvar-icon-btn'],
-    });
-    const dlBtn = new Gtk.Button({
-        icon_name: 'folder-download-symbolic',
-        tooltip_text: t('common.download'),
-        css_classes: ['circular', 'duvar-icon-btn'],
-    });
-    const trashBtn = new Gtk.Button({
-        icon_name: 'user-trash-symbolic',
-        tooltip_text: t('common.trash'),
-        css_classes: ['circular', 'destructive-action', 'duvar-icon-btn'],
-        visible: false,
-    });
-    const openFolderBtn = new Gtk.Button({
-        icon_name: 'folder-open-symbolic',
-        tooltip_text: t('common.open_folder'),
-        css_classes: ['circular', 'duvar-icon-btn'],
-        visible: false,
-    });
-    const sourceBtn = new Gtk.Button({
-        icon_name: 'web-browser-symbolic',
-        tooltip_text: t('common.open_source'),
-        css_classes: ['circular', 'duvar-icon-btn'],
-    });
-
-    for (const w of [lightBtn, darkBtn, sep, favBtn, dlBtn, trashBtn, openFolderBtn, sourceBtn])
-        actions.append(w);
-
-    bottom.append(statusRow);
-    bottom.append(actions);
-    mainCol.append(bottom);
-    split.set_content(mainCol);
-    toolbar.set_content(split);
-    toasts.set_child(toolbar);
-    dialog.set_child(toasts);
-
+    const ui = createLightboxUi(
+        t,
+        config,
+        items[index],
+        () => { if (state.onConfigChanged) state.onConfigChanged(false); },
+        () => updateStatusText()
+    );
+    const {
+        dialog, toasts, split, winTitle, zoomOutBtn, zoomToggle, zoomInBtn,
+        fitBtn, cropToggle, checkerBtn, infoToggle, drawerBox,
+        canvas, progress, hudPill, prevBtn, nextBtn, framingRevealer, framing,
+        qualityLabel, lightBtn, darkBtn, bothBtn, uncroppedBtn, favBtn,
+        dlBtn, trashBtn, openFolderBtn, sourceBtn,
+    } = ui;
     const toast = msg => {
-        if (!closed) toasts.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
+        if (!dialogCancel.is_cancelled()) toasts.add_toast(new Adw.Toast({title: String(msg), timeout: 3}));
     };
-    options.onToastOverlay?.(toast);
+    if (options.onToastOverlay) options.onToastOverlay(toast);
 
     const currentItem = () => items[index];
 
-    const updateZoomStatus = () => {
-        if (nativeW <= 0 || nativeH <= 0) return;
-        if (zoomFactor <= 0) {
-            zoomToggle.label = '100%';
-            qualityLabel.label = t('lightbox.status_fit', {width: nativeW, height: nativeH});
+    let syncingToggle = false;
+
+    updateStatusText = () => {
+        const nw = canvas.nativeWidth;
+        const nh = canvas.nativeHeight;
+        if (nw <= 0 || nh <= 0) return;
+
+        const pct = Math.round(canvas.currentScale * 100);
+        const isFree100 = canvas.fitMode === 'free' && Math.abs(canvas.currentScale - 1.0) < 0.03;
+        syncingToggle = true;
+        zoomToggle.active = isFree100;
+        zoomToggle.label = isFree100 || canvas.fitMode === 'free' ? `${pct}%` : '100%';
+        syncingToggle = false;
+
+        if (canvas.fitMode === 'fit' && !canvas.cropEnabled) {
+            qualityLabel.label = t('lightbox.status_fit', {width: nw, height: nh});
+        } else if (canvas.cropEnabled) {
+            const cr = canvas.cropRectPx;
+            qualityLabel.label = `${nw} × ${nh} → ${cr.width} × ${cr.height} · ${pct}%`;
         } else {
-            const pct = Math.round(zoomFactor * 100);
-            zoomToggle.label = `${pct}%`;
-            qualityLabel.label = t('lightbox.status_100', {width: nativeW, height: nativeH})
+            qualityLabel.label = t('lightbox.status_100', {width: nw, height: nh})
                 .replace('100%', `${pct}%`)
                 .replace('%100', `%${pct}`);
         }
+
+        const hudParts = [`${pct}%`];
+        if (canvas.cropEnabled) {
+            const cr = canvas.cropRectPx;
+            hudParts.push(`${cr.width}×${cr.height}`);
+        } else if (pointerPx) {
+            hudParts.push(`(${pointerPx.x}, ${pointerPx.y})`);
+        } else {
+            hudParts.push(`${nw}×${nh}`);
+        }
+        hudPill.label = hudParts.join(' · ');
+        hudPill.visible = true;
+        framing.updateTelemetry();
     };
 
-    let syncingToggle = false;
-
-    const resetFit = () => {
-        zoomFactor = 0;
-        syncingToggle = true;
-        zoomToggle.active = false;
-        zoomToggle.label = '100%';
-        syncingToggle = false;
-        picture.set_size_request(-1, -1);
-        picture.can_shrink = true;
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER);
-        scroll.set_cursor_from_name(null);
-        updateZoomStatus();
-    };
-
-    const setZoom = (factor, anchor = null) => {
-        if (nativeW <= 0 || nativeH <= 0) return;
-        const clamped = Math.max(0.25, Math.min(6.0, factor));
-        const hadj = scroll.get_hadjustment();
-        const vadj = scroll.get_vadjustment();
-        const vw = Math.max(1, scroll.get_width());
-        const vh = Math.max(1, scroll.get_height());
-        const ax = anchor ? anchor[0] : vw / 2;
-        const ay = anchor ? anchor[1] : vh / 2;
-        const oldW = zoomFactor > 0 ? Math.max(1, Math.round(nativeW * zoomFactor)) : vw;
-        const oldH = zoomFactor > 0 ? Math.max(1, Math.round(nativeH * zoomFactor)) : vh;
-        const normX = (hadj.value + ax) / oldW;
-        const normY = (vadj.value + ay) / oldH;
-
-        zoomFactor = clamped;
-        const newW = Math.max(1, Math.round(nativeW * clamped));
-        const newH = Math.max(1, Math.round(nativeH * clamped));
-        syncingToggle = true;
-        zoomToggle.active = true;
-        syncingToggle = false;
-        picture.set_size_request(newW, newH);
-        picture.can_shrink = false;
-        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC);
-        scroll.set_cursor_from_name('grab');
-        updateZoomStatus();
-
-        const targetX = Math.max(0, normX * newW - ax);
-        const targetY = Math.max(0, normY * newH - ay);
-        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            if (closed) return GLib.SOURCE_REMOVE;
-            hadj.value = Math.max(0, Math.min(targetX, Math.max(0, hadj.upper - hadj.page_size)));
-            vadj.value = Math.max(0, Math.min(targetY, Math.max(0, vadj.upper - vadj.page_size)));
-            return GLib.SOURCE_REMOVE;
-        });
+    canvas.onViewChanged = updateStatusText;
+    canvas.onCropChanged = updateStatusText;
+    canvas.onPointerPixel = pt => {
+        pointerPx = pt;
+        if (canvas.nativeWidth > 0) updateStatusText();
     };
 
     zoomToggle.connect('toggled', () => {
         if (syncingToggle) return;
-        if (zoomToggle.active) setZoom(1.0);
-        else resetFit();
+        if (zoomToggle.active) canvas.setZoom(1.0);
+        else canvas.setFit(true);
     });
-    zoomInBtn.connect('clicked', () => setZoom((zoomFactor > 0 ? zoomFactor : 1.0) * 1.25));
-    zoomOutBtn.connect('clicked', () => {
-        const next = (zoomFactor > 0 ? zoomFactor : 1.0) / 1.25;
-        if (next <= 0.35) resetFit();
-        else setZoom(next);
-    });
-    fitBtn.connect('clicked', resetFit);
+    zoomInBtn.connect('clicked', () => canvas.zoomBy(1.25));
+    zoomOutBtn.connect('clicked', () => canvas.zoomBy(1 / 1.25));
+    fitBtn.connect('clicked', () => canvas.setFit(true));
 
-    // Track pointer for cursor-anchored wheel zoom
-    const motion = new Gtk.EventControllerMotion();
-    motion.connect('motion', (_c, x, y) => { lastMouseX = x; lastMouseY = y; });
-    scroll.add_controller(motion);
+    const setCropMode = active => {
+        const next = Boolean(active);
+        if (cropToggle.active !== next) cropToggle.active = next;
+        canvas.setCropEnabled(next);
+        framingRevealer.reveal_child = next;
+        uncroppedBtn.visible = next;
+        if (!next) pendingCropTarget = null;
+        updateNavButtons();
+        updateStatusText();
+    };
 
-    const wheel = new Gtk.EventControllerScroll({flags: Gtk.EventControllerScrollFlags.VERTICAL});
-    wheel.connect('scroll', (_c, _dx, dy) => {
-        if (nativeW <= 0 || nativeH <= 0) return false;
-        const base = zoomFactor > 0 ? zoomFactor : Math.min(scroll.get_width() / nativeW, scroll.get_height() / nativeH, 1.0);
-        const next = dy < 0 ? base * 1.18 : base / 1.18;
-        if (dy > 0 && next < 0.35) resetFit();
-        else setZoom(next, [lastMouseX, lastMouseY]);
-        return true;
+    cropToggle.connect('toggled', () => {
+        setCropMode(cropToggle.active);
     });
-    scroll.add_controller(wheel);
-
-    // Left-click drag-to-pan
-    const drag = new Gtk.GestureDrag({button: 1});
-    drag.connect('drag-begin', () => {
-        if (zoomFactor <= 0) return;
-        dragStartX = scroll.get_hadjustment().value;
-        dragStartY = scroll.get_vadjustment().value;
-        scroll.set_cursor_from_name('grabbing');
-    });
-    drag.connect('drag-update', (_g, ox, oy) => {
-        if (zoomFactor <= 0) return;
-        const hadj = scroll.get_hadjustment();
-        const vadj = scroll.get_vadjustment();
-        hadj.value = Math.max(0, Math.min(dragStartX - ox, Math.max(0, hadj.upper - hadj.page_size)));
-        vadj.value = Math.max(0, Math.min(dragStartY - oy, Math.max(0, vadj.upper - vadj.page_size)));
-    });
-    drag.connect('drag-end', () => {
-        if (zoomFactor > 0) scroll.set_cursor_from_name('grab');
-    });
-    scroll.add_controller(drag);
-
-    // Touch pinch zoom
-    const pinch = new Gtk.GestureZoom();
-    pinch.connect('begin', () => { pinchBase = zoomFactor > 0 ? zoomFactor : 1.0; });
-    pinch.connect('scale-changed', (_g, scale) => { setZoom(pinchBase * scale); });
-    scroll.add_controller(pinch);
 
     // Right-click context popover
-    const rightClick = new Gtk.GestureClick({button: 3});
-    rightClick.connect('pressed', (_g, _n, x, y) => {
+    canvas.onRightClick = (x, y) => {
         if (!currentItem()) return;
         const pop = new Gtk.Popover({has_arrow: false});
-        pop.set_parent(scroll);
+        pop.set_parent(canvas);
         pop.set_pointing_to(new Gdk.Rectangle({x: Math.round(x), y: Math.round(y), width: 1, height: 1}));
         const menuBox = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 2, margin_top: 4, margin_bottom: 4, margin_start: 4, margin_end: 4});
         const addItem = (label, icon, fn) => {
@@ -374,15 +138,17 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             btn.connect('clicked', () => { pop.popdown(); fn(); });
             menuBox.append(btn);
         };
-        addItem(t('lightbox.fit_window'), 'zoom-fit-best-symbolic', resetFit);
-        addItem(t('lightbox.zoom_100'), 'zoom-original-symbolic', () => setZoom(1.0));
+        addItem(t('lightbox.fit_window'), 'zoom-fit-best-symbolic', () => canvas.setFit(true));
+        addItem(t('lightbox.zoom_100'), 'zoom-original-symbolic', () => canvas.setZoom(1.0));
+        addItem(t('lightbox.crop_mode'), 'duvar-crop-symbolic', () => setCropMode(!canvas.cropEnabled));
         addItem(t('lightbox.info_drawer'), 'dialog-information-symbolic', () => { split.show_sidebar = !split.show_sidebar; });
         menuBox.append(new Gtk.Separator());
-        addItem(t('common.apply_light'), 'weather-clear-symbolic', () => applyCurrent('light'));
-        addItem(t('common.apply_dark'), 'weather-clear-night-symbolic', () => applyCurrent('dark'));
-        addItem(t('common.apply'), 'preferences-desktop-wallpaper-symbolic', () => applyCurrent('both'));
+        addItem(t('common.apply_light'), 'weather-clear-symbolic', () => handleApplyAction('light'));
+        addItem(t('common.apply_dark'), 'weather-clear-night-symbolic', () => handleApplyAction('dark'));
+        addItem(t('common.apply_both'), 'preferences-desktop-wallpaper-symbolic', () => handleApplyAction('both'));
         const cur = currentItem();
         if (cur && !cur.local && !resolveLocalRecord(cur) && !state.isDownloading?.(cur.id)) {
+            menuBox.append(new Gtk.Separator());
             addItem(t('common.download'), 'folder-download-symbolic', () => {
                 state.enqueueDownload(cur, null);
                 toast(t('common.downloading'));
@@ -391,8 +157,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         pop.set_child(menuBox);
         pop.connect('closed', () => pop.unparent());
         pop.popup();
-    });
-    scroll.add_controller(rightClick);
+    };
 
     const populateDrawer = item => {
         let child;
@@ -409,10 +174,18 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             }));
         };
         addMeta(t('common.source'), item.provider);
-        const dispW = nativeW || item.width;
-        const dispH = nativeH || item.height;
-        if (dispW > 0 && dispH > 0)
+        const dispW = canvas.nativeWidth || item.width;
+        const dispH = canvas.nativeHeight || item.height;
+        if (dispW > 0 && dispH > 0) {
             addMeta(t('lightbox.meta_resolution'), `${dispW} × ${dispH}`);
+            addMeta(t('lightbox.meta_aspect'), formatAspectRatioLabel(dispW, dispH));
+            const dm = detectDisplayMetrics();
+            const ratioDiff = Math.abs((dispW / dispH) - dm.ratio);
+            const compatText = ratioDiff <= 0.04 && dispW >= dm.width
+                ? t('lightbox.monitor_match_exact', {width: dm.width, height: dm.height})
+                : t('lightbox.monitor_match_crop', {width: dm.width, height: dm.height});
+            addMeta(t('cropper.monitor_template', {index: 1}), compatText);
+        }
         addMeta(t('lightbox.meta_rating'), ratingLabel(item.rating, t));
         addMeta(t('lightbox.meta_author'), item.author);
         addMeta(t('lightbox.meta_license'), item.license);
@@ -465,7 +238,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         if (!split.show_sidebar || !item || !item.id?.startsWith('wh:') || Array.isArray(item.tags))
             return;
         engine.fetchWallhavenTags(item, state.wallhavenKey, loadCancel).then(() => {
-            if (!closed && currentItem()?.id === item.id)
+            if (!dialogCancel.is_cancelled() && currentItem()?.id === item.id)
                 populateDrawer(item);
         }).catch(() => {});
     };
@@ -506,7 +279,9 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                 const p = Gio.File.new_for_uri(item.image).get_path();
                 if (p && GLib.file_test(p, GLib.FileTest.IS_REGULAR))
                     return {path: p, item, synthetic: true, manualDrop: true};
-            } catch {}
+            } catch (error) {
+                console.error('Duvar lightbox:', error);
+            }
         }
         return null;
     };
@@ -516,6 +291,8 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         if (!item) {
             lightBtn.sensitive = false;
             darkBtn.sensitive = false;
+            bothBtn.sensitive = false;
+            cropToggle.sensitive = false;
             favBtn.sensitive = false;
             dlBtn.visible = false;
             trashBtn.visible = false;
@@ -525,6 +302,8 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         }
         lightBtn.sensitive = true;
         darkBtn.sensitive = true;
+        bothBtn.sensitive = true;
+        cropToggle.sensitive = true;
         favBtn.sensitive = true;
         const dl = resolveLocalRecord(item);
         const downloading = Boolean(state.isDownloading?.(item.id));
@@ -535,7 +314,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         sourceBtn.visible = Boolean(item.landing && item.landing.startsWith('https://'));
     };
 
-    const applyCurrent = target => {
+    const applyUncroppedCurrent = target => {
         const item = currentItem();
         if (!item) return;
         const dl = resolveLocalRecord(item);
@@ -553,8 +332,56 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         }
     };
 
-    lightBtn.connect('clicked', () => applyCurrent('light'));
-    darkBtn.connect('clicked', () => applyCurrent('dark'));
+    const applyCroppedCurrent = async target => {
+        const item = currentItem();
+        if (!item || !loadedPixbuf) {
+            toast(t('lightbox.loading_original'));
+            return;
+        }
+        try {
+            const rawExt = (String(item.image || '').split('?')[0].split('.').pop() || 'jpg').toLowerCase();
+            const sourceExt = rawExt === 'png' ? 'png' : 'jpg';
+            const res = await saveAndApplyCroppedWallpaper({
+                pixbuf: loadedPixbuf,
+                itemId: item.id,
+                sourceExt,
+                cropState: framing.getCropState(),
+                targetTheme: target,
+            });
+            if (dialogCancel.is_cancelled()) return;
+            state.refreshUndoState();
+            if (!item.local && state.enqueueDownload && !resolveLocalRecord(item) && !state.isDownloading?.(item.id))
+                state.enqueueDownload(item, null);
+            toast(t('cropper.toast_cropped_applied', {width: res.width, height: res.height}));
+            setCropMode(false);
+        } catch (err) {
+            if (!dialogCancel.is_cancelled()) toast(`${t('common.failed')}: ${err?.message || err}`);
+        }
+    };
+
+    const handleApplyAction = target => {
+        const item = currentItem();
+        if (!item) return;
+        if (canvas.cropEnabled) {
+            applyCroppedCurrent(target).catch(() => {});
+            return;
+        }
+        if (config.behavior?.crop_on_apply) {
+            pendingCropTarget = target;
+            setCropMode(true);
+            return;
+        }
+        applyUncroppedCurrent(target);
+    };
+
+    lightBtn.connect('clicked', () => handleApplyAction('light'));
+    darkBtn.connect('clicked', () => handleApplyAction('dark'));
+    bothBtn.connect('clicked', () => handleApplyAction('both'));
+    uncroppedBtn.connect('clicked', () => {
+        const tgt = pendingCropTarget || 'both';
+        applyUncroppedCurrent(tgt);
+        setCropMode(false);
+    });
 
     favBtn.connect('toggled', () => {
         if (favSyncing) return;
@@ -603,9 +430,9 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                     state.syncDirectoryWatchers?.();
                     state.notifyFileRestored?.(item.id);
                     toast(t('lightbox.toast_restored'));
-                    if (!closed) {
+                    if (!dialogCancel.is_cancelled()) {
                         syncLocalButtons();
-                        if (currentItem()?.id === item.id && !picture.get_paintable())
+                        if (currentItem()?.id === item.id && !canvas.texture)
                             loadCurrent();
                     }
                 } catch (e) {
@@ -637,18 +464,19 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
 
     const updateNavButtons = () => {
         const canFetchMore = Boolean(options.hasMore?.());
-        prevBtn.visible = items.length > 1 && index > 0;
-        nextBtn.visible = (items.length > 1 && index < items.length - 1) || canFetchMore;
+        const hideForCrop = canvas.cropEnabled;
+        prevBtn.visible = !hideForCrop && items.length > 1 && index > 0;
+        nextBtn.visible = !hideForCrop && ((items.length > 1 && index < items.length - 1) || canFetchMore);
     };
 
     const maybeRequestMore = () => {
-        if (closed || !options.requestMore || !options.hasMore?.()) return;
+        if (dialogCancel.is_cancelled() || !options.requestMore || !options.hasMore?.()) return;
         if (items.length - 1 - index <= 5)
             options.requestMore();
     };
 
     const syncLiveItems = () => {
-        if (closed || typeof options.getLiveItems !== 'function') return;
+        if (dialogCancel.is_cancelled() || !options.getLiveItems) return;
         const fresh = options.getLiveItems() || [];
         const wasEmpty = items.length === 0;
         let added = 0;
@@ -672,25 +500,22 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                 } else {
                     waitingForMore = false;
                     emptyPageRetries = 0;
-                    spinner.spinning = false;
-                    spinner.visible = false;
+                    progress.visible = false;
                     if (items.length === 0)
                         qualityLabel.label = t('explore.no_results');
                     else
-                        updateZoomStatus();
+                        updateStatusText();
                     updateNavButtons();
                 }
             }
         }
     };
 
-    const unsubItems = typeof options.subscribeItems === 'function'
-        ? options.subscribeItems(() => syncLiveItems())
-        : null;
+    const unsubItems = options.subscribeItems ? options.subscribeItems(() => syncLiveItems()) : null;
 
-    const unsubUiState = typeof state.subscribeUiState === 'function'
+    const unsubUiState = state.subscribeUiState
         ? state.subscribeUiState(() => {
-            if (closed) return;
+            if (dialogCancel.is_cancelled()) return;
             syncFavoriteBtn(currentItem());
             syncLocalButtons();
         })
@@ -701,16 +526,37 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             prefetchCancel.cancel();
             prefetchCancel = null;
         }
-        if (closed || items.length <= 1) return;
+        if (dialogCancel.is_cancelled() || items.length <= 1) return;
         const cancel = prefetchCancel = new Gio.Cancellable();
         for (const offset of [1, 2]) {
             const target = items[index + offset];
             if (!target || target.local || engine.isDeadThumb(target.id) || engine.getCachedTexture(target.id)) continue;
             engine.loadThumbnail(target, cancel).catch(() => {
-                if (!closed && !cancel.is_cancelled() && engine.isDeadThumb(target.id))
-                    options.onDeadItem?.(target.id);
+                if (!dialogCancel.is_cancelled() && !cancel.is_cancelled() && engine.isDeadThumb(target.id))
+                    if (options.onDeadItem) options.onDeadItem(target.id);
             });
         }
+    };
+
+    const stopPulse = () => {
+        if (pulseId) {
+            GLib.Source.remove(pulseId);
+            pulseId = 0;
+        }
+        progress.visible = false;
+    };
+
+    const startPulse = () => {
+        progress.visible = true;
+        if (pulseId) return;
+        pulseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => {
+            if (dialogCancel.is_cancelled() || !progress.visible) {
+                pulseId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            progress.pulse();
+            return GLib.SOURCE_CONTINUE;
+        });
     };
 
     const loadCurrent = () => {
@@ -723,10 +569,11 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             dialog.title = 'Duvar';
             winTitle.title = 'Duvar';
             winTitle.subtitle = '';
-            spinner.spinning = false;
-            spinner.visible = false;
-            picture.set_paintable(null);
+            stopPulse();
+            canvas.clear();
+            loadedPixbuf = null;
             qualityLabel.label = t('explore.no_results');
+            hudPill.visible = false;
             syncFavoriteBtn(null);
             syncLocalButtons();
             updateNavButtons();
@@ -737,27 +584,26 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         options.onViewed?.(item);
         dialog.title = item.title || 'Duvar';
         winTitle.title = item.title || 'Duvar';
-        winTitle.subtitle = item.provider || '';
+        winTitle.subtitle = `${item.provider || 'Duvar'} · ${index + 1}/${items.length}`;
         updateNavButtons();
         maybeRequestMore();
 
         syncFavoriteBtn(item);
         syncLocalButtons();
 
-        nativeW = 0;
-        nativeH = 0;
+        loadedPixbuf = null;
+        pointerPx = null;
         populateDrawer(item);
-        resetFit();
         zoomToggle.sensitive = false;
+        hudPill.visible = false;
 
-        // Stage 1: Show cached thumbnail immediately
+        // Stage 1: Show cached thumbnail immediately as placeholder
         const cachedThumb = engine.getCachedTexture(item.id);
-        if (cachedThumb) picture.set_paintable(cachedThumb);
-        else picture.set_paintable(null);
+        if (cachedThumb) canvas.setPlaceholderTexture(cachedThumb);
+        else canvas.clear();
 
         qualityLabel.label = t('lightbox.loading_original');
-        spinner.visible = true;
-        spinner.spinning = true;
+        startPulse();
 
         const cancel = loadCancel = new Gio.Cancellable();
         let originalLoaded = false;
@@ -765,28 +611,26 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         // Stage 2: Fast progressive preview for large remote images
         if (!item.local && item.preview_url && item.preview_url !== item.image) {
             engine.loadPreview(item, cancel).then(prevTex => {
-                if (closed || cancel.is_cancelled() || originalLoaded || !prevTex) return;
-                picture.set_paintable(prevTex);
+                if (dialogCancel.is_cancelled() || cancel.is_cancelled() || originalLoaded || !prevTex) return;
+                canvas.setPlaceholderTexture(prevTex);
             }).catch(() => {});
         }
 
-        // Stage 3: Full-resolution native pixels
-        engine.loadOriginal(item, cancel).then(tex => {
-            if (closed || cancel.is_cancelled()) return;
+        // Stage 3: Full-resolution native pixels + pixbuf (for zero-decode cropping)
+        engine.loadOriginalWithPixbuf(item, cancel).then(res => {
+            if (dialogCancel.is_cancelled() || cancel.is_cancelled()) return;
             originalLoaded = true;
             consecutiveSkips = 0;
-            spinner.spinning = false;
-            spinner.visible = false;
-            picture.set_paintable(tex);
-            nativeW = tex.get_intrinsic_width();
-            nativeH = tex.get_intrinsic_height();
-            zoomToggle.sensitive = nativeW > 0 && nativeH > 0;
-            updateZoomStatus();
+            stopPulse();
+            loadedPixbuf = res.pixbuf;
+            canvas.setImage(res.texture, res.pixbuf, {resetView: !canvas.cropEnabled, crossfade: true});
+            zoomToggle.sensitive = res.width > 0 && res.height > 0;
+            updateStatusText();
             populateDrawer(item);
-            options.onLoaded?.(item, nativeW, nativeH);
+            options.onLoaded?.(item, res.width, res.height);
             prefetchAhead();
         }).catch(err => {
-            if (closed || cancel.is_cancelled()) return;
+            if (dialogCancel.is_cancelled() || cancel.is_cancelled()) return;
             const isDead = !item.local && (engine.isDeadThumb(item.id) || isPermanentDeadError(err));
             if (isDead) {
                 engine._markDeadThumb?.(item.id);
@@ -813,7 +657,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                     if (options.hasMore?.()) {
                         waitingForMore = true;
                         emptyPageRetries = 0;
-                        picture.set_paintable(null);
+                        canvas.clear();
                         qualityLabel.label = t('common.downloading');
                         options.requestMore?.();
                         return;
@@ -821,9 +665,8 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                     dialog.title = 'Duvar';
                     winTitle.title = 'Duvar';
                     winTitle.subtitle = '';
-                    picture.set_paintable(null);
-                    spinner.spinning = false;
-                    spinner.visible = false;
+                    canvas.clear();
+                    stopPulse();
                     qualityLabel.label = t('explore.no_results');
                     syncFavoriteBtn(null);
                     syncLocalButtons();
@@ -831,10 +674,9 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
                     return;
                 }
                 index = Math.max(0, Math.min(index, items.length - 1));
-                picture.set_paintable(null);
+                canvas.clear();
             }
-            spinner.spinning = false;
-            spinner.visible = false;
+            stopPulse();
             qualityLabel.label = `${t('common.failed')}: ${err.message || err}`;
             updateNavButtons();
         });
@@ -843,7 +685,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
     };
 
     const navigate = dir => {
-        if (closed) return;
+        if (dialogCancel.is_cancelled()) return;
         lastNavDir = dir < 0 ? -1 : 1;
         consecutiveSkips = 0;
         waitingForMore = false;
@@ -861,13 +703,11 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             loadCurrent();
             return;
         }
-        spinner.spinning = false;
-        spinner.visible = false;
+        stopPulse();
         updateNavButtons();
         if (lastNavDir > 0 && options.hasMore?.()) {
             waitingForMore = true;
-            spinner.visible = true;
-            spinner.spinning = true;
+            startPulse();
             qualityLabel.label = t('common.downloading');
             options.requestMore?.();
         }
@@ -876,29 +716,68 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
     prevBtn.connect('clicked', () => navigate(-1));
     nextBtn.connect('clicked', () => navigate(1));
 
-    // Keyboard shortcuts inside Lightbox (CAPTURE phase so Left/Right arrows always work regardless of button focus!)
+    // Photoshop-grade keyboard shortcuts (CAPTURE phase)
     const keys = new Gtk.EventControllerKey({propagation_phase: Gtk.PropagationPhase.CAPTURE});
-    keys.connect('key-pressed', (_c, keyval) => {
-        if (keyval === Gdk.KEY_Left) { navigate(-1); return true; }
-        if (keyval === Gdk.KEY_Right) { navigate(1); return true; }
-        if (keyval === Gdk.KEY_0) { resetFit(); return true; }
-        if (keyval === Gdk.KEY_1) { setZoom(1.0); return true; }
+    keys.connect('key-pressed', (_c, keyval, _keycode, mod) => {
+        const shift = Boolean(mod & Gdk.ModifierType.SHIFT_MASK);
+        if (keyval === Gdk.KEY_space) { canvas.setSpacePan(true); return true; }
+        if (keyval === Gdk.KEY_Escape && canvas.cropEnabled) { setCropMode(false); return true; }
+        if (keyval === Gdk.KEY_Return || keyval === Gdk.KEY_KP_Enter) {
+            if (canvas.cropEnabled) {
+                applyCroppedCurrent(pendingCropTarget || 'both').catch(() => {});
+                return true;
+            }
+        }
+        if (keyval === Gdk.KEY_Page_Up) { navigate(-1); return true; }
+        if (keyval === Gdk.KEY_Page_Down) { navigate(1); return true; }
+        if (keyval === Gdk.KEY_Left || keyval === Gdk.KEY_Right || keyval === Gdk.KEY_Up || keyval === Gdk.KEY_Down) {
+            if (canvas.cropEnabled) {
+                const step = shift ? 1 : 10;
+                const dx = keyval === Gdk.KEY_Left ? -step : keyval === Gdk.KEY_Right ? step : 0;
+                const dy = keyval === Gdk.KEY_Up ? -step : keyval === Gdk.KEY_Down ? step : 0;
+                canvas.nudgeCrop(dx, dy);
+                return true;
+            }
+            if (canvas.fitMode === 'free') {
+                const panStep = shift ? 24 : 96;
+                const dx = keyval === Gdk.KEY_Left ? panStep : keyval === Gdk.KEY_Right ? -panStep : 0;
+                const dy = keyval === Gdk.KEY_Up ? panStep : keyval === Gdk.KEY_Down ? -panStep : 0;
+                canvas.panBy(dx, dy, true);
+                return true;
+            }
+            if (keyval === Gdk.KEY_Left) { navigate(-1); return true; }
+            if (keyval === Gdk.KEY_Right) { navigate(1); return true; }
+        }
+        if (keyval === Gdk.KEY_0) { canvas.setFit(true); return true; }
+        if (keyval === Gdk.KEY_1) { canvas.setZoom(1.0); return true; }
+        if (keyval === Gdk.KEY_2) { canvas.setZoom(2.0); return true; }
+        if (keyval === Gdk.KEY_f || keyval === Gdk.KEY_F) { canvas.setFill(true); return true; }
+        if (keyval === Gdk.KEY_c || keyval === Gdk.KEY_C) { setCropMode(!canvas.cropEnabled); return true; }
+        if (keyval === Gdk.KEY_g || keyval === Gdk.KEY_G) { if (canvas.cropEnabled) framing.cycleGrid(); return true; }
+        if (keyval === Gdk.KEY_p || keyval === Gdk.KEY_P) { if (canvas.cropEnabled) framing.toggleDesktopOverlay(); return true; }
+        if (keyval === Gdk.KEY_r) { canvas.rotate(90); return true; }
+        if (keyval === Gdk.KEY_R) { canvas.rotate(-90); return true; }
+        if (keyval === Gdk.KEY_h || keyval === Gdk.KEY_H) { canvas.toggleFlipH(); return true; }
+        if (keyval === Gdk.KEY_v || keyval === Gdk.KEY_V) { canvas.toggleFlipV(); return true; }
+        if (keyval === Gdk.KEY_t || keyval === Gdk.KEY_T) { checkerBtn.active = !checkerBtn.active; return true; }
         if (keyval === Gdk.KEY_i || keyval === Gdk.KEY_I) { split.show_sidebar = !split.show_sidebar; return true; }
-        if (keyval === Gdk.KEY_plus || keyval === Gdk.KEY_equal) { setZoom((zoomFactor > 0 ? zoomFactor : 1.0) * 1.25); return true; }
-        if (keyval === Gdk.KEY_minus) { setZoom((zoomFactor > 0 ? zoomFactor : 1.0) / 1.25); return true; }
+        if (keyval === Gdk.KEY_plus || keyval === Gdk.KEY_equal) { canvas.zoomBy(1.25); return true; }
+        if (keyval === Gdk.KEY_minus) { canvas.zoomBy(1 / 1.25); return true; }
         return false;
+    });
+    keys.connect('key-released', (_c, keyval) => {
+        if (keyval === Gdk.KEY_space) canvas.setSpacePan(false);
     });
     dialog.add_controller(keys);
 
     dialog.connect('closed', () => {
-        closed = true;
-        options.onToastOverlay?.(null);
-        if (typeof unsubItems === 'function') {
-            try { unsubItems(); } catch {}
-        }
-        if (typeof unsubUiState === 'function') {
-            try { unsubUiState(); } catch {}
-        }
+        dialogCancel.cancel();
+        stopPulse();
+        if (options.onToastOverlay) options.onToastOverlay(null);
+        if (unsubItems)
+            unsubItems();
+        if (unsubUiState)
+            unsubUiState();
         if (loadCancel) {
             loadCancel.cancel();
             loadCancel = null;
@@ -907,6 +786,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
             prefetchCancel.cancel();
             prefetchCancel = null;
         }
+        canvas.clear();
     });
 
     loadCurrent();

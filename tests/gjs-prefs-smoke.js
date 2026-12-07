@@ -101,42 +101,78 @@ app.connect('activate', () => {
             if (exploreVadj.get_value() > 1)
                 throw new Error(`Second sort drifted downward (value=${exploreVadj.get_value()})`);
 
-            // 4. Verify narrow responsive layout
+            // 4. Verify narrow responsive layout & all 3 apply buttons (Light / Dark / Both)
             window.set_default_size(480, 700);
             await delay(200);
             if (grid.get_width() > 600) throw new Error('Narrow layout did not adapt');
             findButton(grid, 'Açığa uygula');
             findButton(grid, 'Koyuya uygula');
+            findButton(grid, 'İkisi');
 
-            // 5. Verify Pro Lightbox (1800px native pixels + 100% zoom + local download hidden)
+            // 5. Verify Pro Lightbox (DuvarProCanvas 1800px native pixels + 100% zoom + Crop Mode)
             grid.emit('activate', 0);
             await wait(() => window.get_visible_dialog() !== null, 'Lightbox did not open');
             const preview = window.get_visible_dialog();
             await wait(
-                () => widgets(preview).some(w => w instanceof Gtk.Picture && w.get_paintable()?.get_intrinsic_width() === 1800),
-                'Lightbox did not load 1800px original'
+                () => widgets(preview).some(w => w.constructor?.$gtype?.name === 'DuvarProCanvas' && w.nativeWidth === 1800),
+                'Lightbox did not load 1800px original into DuvarProCanvas'
             );
+            const canvas = widgets(preview).find(w => w.constructor?.$gtype?.name === 'DuvarProCanvas');
             const zoom = widgets(preview).find(w => w instanceof Gtk.ToggleButton && w.label === '100%');
             if (!zoom) throw new Error('Missing 100% zoom toggle');
             zoom.set_active(true);
-            await delay(100);
-            const pic = widgets(preview).find(w => w instanceof Gtk.Picture);
-            if (pic.width_request !== 1800) throw new Error(`100% view width expected 1800, got ${pic.width_request}`);
+            await delay(120);
+            if (Math.abs(canvas.zoomFactor - 1.0) > 0.02)
+                throw new Error(`100% view zoomFactor expected 1.0, got ${canvas.zoomFactor}`);
             zoom.set_active(false);
             await delay(80);
 
-            // 6. Verify independent Light/Dark apply & Undo
+            // Toggle inline Crop Mode in Lightbox and apply uncropped to verify Light / Dark / Both + Undo
+            const cropBtn = widgets(preview).find(w => w instanceof Gtk.ToggleButton && w.icon_name === 'duvar-crop-symbolic');
+            if (!cropBtn) throw new Error('Missing Lightbox crop toggle');
+            cropBtn.set_active(true);
+            await delay(100);
+            if (!canvas.cropEnabled) throw new Error('Lightbox Crop Mode did not enable');
+
             const fixture = Gio.File.new_for_path(`${GLib.get_home_dir()}/fixture.png`).get_uri();
-            findButton(preview, 'Açık tema için uygula').emit('clicked');
-            checkPair(fixture, originalDark);
+            findButton(preview, 'Kırpmadan uygula').emit('clicked');
+            await delay(80);
+            if (background.get_string('picture-uri') !== fixture || background.get_string('picture-uri-dark') !== fixture)
+                throw new Error('Apply uncropped (both) did not update both wallpapers');
             findButton(window, 'Geri al').emit('clicked');
             checkPair(original, originalDark);
+
+            // Apply cropped for Dark theme directly from Lightbox Crop Mode
+            cropBtn.set_active(true);
+            await delay(80);
             findButton(preview, 'Koyu tema için uygula').emit('clicked');
-            checkPair(original, fixture);
+            await wait(() => background.get_string('picture-uri-dark') !== originalDark, 'Cropped dark wallpaper did not apply');
+            if (background.get_string('picture-uri') !== original)
+                throw new Error('Cropped dark apply unexpectedly changed light wallpaper');
             findButton(window, 'Geri al').emit('clicked');
             checkPair(original, originalDark);
+
             preview.close();
             await delay(200);
+
+            // 6. Verify clicking card "İkisi" opens standalone Framing Studio & applies cropped wallpaper
+            findButton(grid, 'İkisi').emit('clicked');
+            await wait(() => window.get_visible_dialog() !== null, 'Framing Studio dialog did not open from card Both button');
+            const cropDlg = window.get_visible_dialog();
+            await wait(
+                () => widgets(cropDlg).some(w => w.constructor?.$gtype?.name === 'DuvarProCanvas' && w.nativeWidth === 1800),
+                'Framing Studio did not load 1800px original'
+            );
+            const confirmBtn = widgets(cropDlg).find(w => w instanceof Gtk.Button && w.has_css_class('suggested-action') && w.sensitive);
+            if (!confirmBtn) throw new Error('Framing Studio confirm button missing or insensitive');
+            confirmBtn.emit('clicked');
+            await wait(() => window.get_visible_dialog() === null, 'Framing Studio did not close after apply');
+            const newLight = background.get_string('picture-uri');
+            const newDark = background.get_string('picture-uri-dark');
+            if (!newLight.includes('/framed/') || newLight !== newDark)
+                throw new Error(`Expected framed URI for both themes, got ${newLight} / ${newDark}`);
+            findButton(window, 'Geri al').emit('clicked');
+            checkPair(original, originalDark);
 
             // 7. Verify Colors tab shows active light/dark wallpaper rows
             const colors = widgets(window).find(w => w instanceof Adw.PreferencesPage && w.title === 'Renkler');

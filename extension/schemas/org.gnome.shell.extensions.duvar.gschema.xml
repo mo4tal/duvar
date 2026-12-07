@@ -5,9 +5,9 @@
   <key name="palette-enabled" type="b"><default>false</default><summary>Apply the staged wallpaper palette.</summary></key>
   <key name="palette-follow" type="b"><default>true</default><summary>Analyze new desktop wallpapers while Duvar colors are enabled.</summary></key>
   <key name="palette-gtk" type="b"><default>true</default><summary>Also select the GTK theme when Duvar colors are enabled.</summary></key>
-  <key name="palette-adwaita" type="b"><default>false</default><summary>Install a scoped GTK 4.20+ user CSS import for libadwaita applications.</summary></key>
-  <key name="palette-adwaita-refresh" type="b"><default>false</default><summary>Temporarily toggle GNOME high contrast to reload libadwaita user styles.</summary></key>
-  <key name="palette-antigravity" type="b"><default>false</default><summary>Synchronize Duvar light and dark palettes with Antigravity App custom theme seeds.</summary></key>
+  <key name="palette-adwaita" type="b"><default>false</default><summary>Install a scoped GTK 4 user CSS import for libadwaita applications.</summary></key>
+  <key name="palette-antigravity" type="b"><default>false</default><summary>Synchronize Duvar light and dark theme seeds for Antigravity.</summary></key>
+  <key name="palette-ghostty" type="b"><default>false</default><summary>Synchronize Duvar light and dark theme files for Ghostty terminal.</summary></key>
   <key name="palette-panel-style" type="s"><default>'capsule'</default><summary>Top bar readability style: capsule, smart, scrim, or plain.</summary></key>
   <key name="palette-panel-capsule-strength" type="s"><default>'balanced'</default><summary>Top bar floating glass capsule density: subtle, balanced, or crisp.</summary></key>
   <key name="palette-colors" type="s"><default>''</default><summary>Validated light and dark theme colors.</summary></key>

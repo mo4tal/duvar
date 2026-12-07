@@ -1,9 +1,9 @@
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {populateGallery} from './gallery/ui.js';
-import {addPalettePage} from './palette-prefs.js';
-import {addWallpaperAction} from './gallery-wallpaper.js';
+import {populateGallery} from './prefs/gallery/index.js';
+import {addPalettePage} from './prefs/palettePage.js';
+import {addWallpaperAction} from './prefs/wallpaperPicker.js';
 
 export default class DuvarPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {

@@ -8,8 +8,6 @@
 // - Preserves all safety invariants: never mutates verified pixel width/height or bypasses fail-closed rating checks.
 import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 
-const POPCOUNT4 = new Uint8Array([0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]);
-
 const NOISE_TOKENS = new Set([
     'img', 'image', 'pic', 'photo', 'dsc', 'pxl', 'dcim', 'screenshot', 'screen',
     'wallpaper', 'wallpapers', 'wall', 'walls', 'background', 'backgrounds', 'bg',
@@ -35,20 +33,25 @@ const CONCEPT_GROUPS = [
     ['sky', 'gokyuzu', 'clouds', 'bulut', 'sunset', 'gunbatimi', 'sunrise', 'gundogumu', 'twilight', 'dusk', 'dawn', 'horizon', 'golden'],
     ['night', 'gece', 'midnight', 'dark', 'koyu', 'karanlik', 'black', 'siyah', 'amoled', 'oled', 'shadow', 'nocturne', 'moonlight'],
     ['light', 'acik', 'bright', 'white', 'beyaz', 'daylight', 'sunny', 'pastel', 'soft', 'clean'],
-    ['space', 'uzay', 'cosmos', 'kozmos', 'nebula', 'bulutsu', 'galaxy', 'galaksi', 'milkyway', 'samanyolu', 'stars', 'yildiz', 'astronomy', 'astro', 'planet', 'gezegen', 'moon', 'ay', 'hubble', 'webb', 'nasa', 'eso'],
+    ['space', 'uzay', 'cosmos', 'kozmos', 'nebula', 'bulutsu', 'galaxy', 'galaksi', 'milkyway', 'samanyolu', 'stars', 'yildiz', 'astronomy', 'astro',
+        'planet', 'gezegen', 'moon', 'ay', 'hubble', 'webb', 'nasa', 'eso'],
     ['aurora', 'borealis', 'kutup', 'northern', 'lights'],
     ['winter', 'kis', 'snow', 'kar', 'ice', 'buz', 'glacier', 'frost', 'arctic', 'cold', 'nord', 'nordic'],
     ['autumn', 'sonbahar', 'fall', 'maple', 'amber', 'october', 'warm'],
     ['spring', 'ilkbahar', 'blossom', 'sakura', 'cherry', 'flower', 'flowers', 'cicek', 'botanical', 'garden'],
     ['desert', 'col', 'dune', 'dunes', 'canyon', 'kanyon', 'sahara', 'arid', 'sand'],
     ['rain', 'yagmur', 'storm', 'firtina', 'lightning', 'simsek', 'fog', 'sis', 'mist', 'misty', 'weather'],
-    ['city', 'sehir', 'cityscape', 'skyline', 'urban', 'metropolis', 'street', 'sokak', 'downtown', 'neon', 'tokyo', 'kyoto', 'shibuya', 'istanbul', 'paris', 'london', 'manhattan', 'seoul'],
-    ['architecture', 'mimari', 'building', 'bina', 'bridge', 'kopru', 'castle', 'kale', 'cathedral', 'temple', 'tapinak', 'brutalist', 'interior', 'cabin', 'kulube'],
+    ['city', 'sehir', 'cityscape', 'skyline', 'urban', 'metropolis', 'street', 'sokak', 'downtown', 'neon', 'tokyo', 'kyoto', 'shibuya', 'istanbul',
+        'paris', 'london', 'manhattan', 'seoul'],
+    ['architecture', 'mimari', 'building', 'bina', 'bridge', 'kopru', 'castle', 'kale', 'cathedral', 'temple', 'tapinak', 'brutalist', 'interior',
+        'cabin', 'kulube'],
     ['cyberpunk', 'scifi', 'bilimkurgu', 'futuristic', 'synthwave', 'outrun', 'vaporwave', 'retrowave', 'dystopia', 'mecha', 'robot'],
-    ['minimal', 'minimalist', 'sade', 'simple', 'geometric', 'geometrik', 'vector', 'vektor', 'flat', 'material', 'abstract', 'soyut', 'gradient', 'waves'],
+    ['minimal', 'minimalist', 'sade', 'simple', 'geometric', 'geometrik', 'vector', 'vektor', 'flat', 'material', 'abstract', 'soyut', 'gradient',
+        'waves'],
     ['anime', 'manga', 'illustration', 'illlustrasyon', 'moescape', 'waifu', 'chibi', 'shinkai', 'ghibli'],
     ['art', 'sanat', 'painting', 'tablo', 'digital', 'concept', 'fantasy', 'fantastik', 'surreal', 'dreamscape', 'pixel', 'pixelart'],
-    ['wildlife', 'yaban', 'animal', 'hayvan', 'bird', 'kus', 'cat', 'kedi', 'dog', 'kopek', 'wolf', 'kurt', 'fox', 'tilki', 'deer', 'owl', 'macro', 'butterfly', 'insect'],
+    ['wildlife', 'yaban', 'animal', 'hayvan', 'bird', 'kus', 'cat', 'kedi', 'dog', 'kopek', 'wolf', 'kurt', 'fox', 'tilki', 'deer', 'owl', 'macro',
+        'butterfly', 'insect'],
     ['nature', 'doga', 'landscape', 'manzara', 'scenery', 'scenic', 'wilderness', 'valley', 'vadi', 'meadow', 'countryside', 'rural', 'park'],
     ['car', 'cars', 'araba', 'otomobil', 'automotive', 'supercar', 'jdm', 'porsche', 'ferrari', 'motorcycle', 'racing', 'cybercar'],
     ['gaming', 'oyun', 'game', 'elden', 'zelda', 'witcher', 'hollow', 'cyberpunk2077', 'genshin', 'nier', 'halo'],
@@ -274,9 +277,7 @@ export function normalizeFileStem(pathOrUrl) {
     return stem;
 }
 
-// =============================================================================
 // 64-BIT PERCEPTUAL dHash + MOOD + COLOR SIGNATURE (< 0.05 ms on GdkPixbuf!)
-// =============================================================================
 
 export function extractVisualSignature(pixbuf) {
     if (!pixbuf) return null;
@@ -352,8 +353,8 @@ export function extractVisualSignature(pixbuf) {
         const meanChroma = sumChroma / 72;
         const mood = meanLuma < 0.14 ? 'amoled'
             : meanLuma < 0.36 ? 'dark'
-            : meanLuma < 0.68 ? 'mid'
-            : 'light';
+                : meanLuma < 0.68 ? 'mid'
+                    : 'light';
 
         let colorTag = 'monochrome';
         if (meanChroma >= 0.09) {
@@ -380,8 +381,8 @@ export function extractVisualSignature(pixbuf) {
         const aspectRatio = srcW / srcH;
         const aspectBucket = aspectRatio >= 2.05 ? 'ultrawide'
             : aspectRatio >= 1.2 ? 'landscape'
-            : aspectRatio <= 0.85 ? 'portrait'
-            : 'square';
+                : aspectRatio <= 0.85 ? 'portrait'
+                    : 'square';
 
         return {
             dhash64: hex,
@@ -420,9 +421,7 @@ export function hammingHex64(a, b) {
     return popcount32((pa[0] ^ pb[0]) >>> 0) + popcount32((pa[1] ^ pb[1]) >>> 0);
 }
 
-// =============================================================================
 // ULTRA-FAST SEMANTIC ENRICHMENT & BILINGUAL QUERY EXPANDER
-// =============================================================================
 
 export function expandQueryContext(query) {
     const raw = foldAscii(String(query ?? '').trim());
@@ -506,8 +505,8 @@ export function enrichWallpaper(item, learnedVisual = null) {
     if (aspectRatio > 0) {
         aspectBucket = aspectRatio >= 2.05 ? 'ultrawide'
             : aspectRatio >= 1.2 ? 'landscape'
-            : aspectRatio <= 0.85 ? 'portrait'
-            : 'square';
+                : aspectRatio <= 0.85 ? 'portrait'
+                    : 'square';
         tokens.add(aspectBucket);
     }
 
@@ -539,9 +538,7 @@ export function enrichWallpaper(item, learnedVisual = null) {
     return meta;
 }
 
-// =============================================================================
 // O(1) LOCAL INVENTORY INDEX (Local Folder + Download Folder + Manual Drops)
-// =============================================================================
 
 export class LocalInventoryIndex {
     constructor() {

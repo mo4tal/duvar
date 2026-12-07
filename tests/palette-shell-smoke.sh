@@ -26,10 +26,11 @@ if [[ ${1:-} != --child ]]; then
     elif [[ -n ${DUVAR_LOCAL_ZIP:-} ]]; then
         unzip -oq "$DUVAR_LOCAL_ZIP" -d "$ext/"
     else
-        cp "$root"/extension/{metadata.json,extension.js,palette.js,palette-worker.js,user-theme-policy.js} "$ext/"
+        cp "$root"/extension/{metadata.json,extension.js,prefs.js} "$ext/"
+        cp -r "$root"/extension/{lib,prefs,icons} "$ext/"
+        cp -r "$root/locales" "$ext/"
         cp "$root"/extension/schemas/*.xml "$ext/schemas/"
         if [[ -n ${DUVAR_PREFS_SOURCE:-} ]]; then
-            cp "$root"/extension/{prefs.js,palette-prefs.js,gallery-wallpaper.js} "$ext/"
             cp -r "$DUVAR_PREFS_SOURCE"/{native,icons} "$ext/"
         fi
     fi
@@ -97,7 +98,7 @@ if p.get("revision") == int(sys.argv[1]) and p.get("wallpapers") == sys.argv[2:]
     print("yes")
 ' "$revision" "$@"
 }
-revision=$(sed -n 's/^export const paletteRevision = \([0-9]*\);$/\1/p' "$root/extension/palette.js")
+revision=$(sed -n 's/^export const paletteRevision = \([0-9]*\);$/\1/p' "$root/extension/lib/paletteMath.js")
 wait_for() {
     local value=$1; shift
     for ((i=0; i<${WAIT_ATTEMPTS:-60}; i++)); do
@@ -144,7 +145,7 @@ test "$(theme)" = "$old_theme"
 gsettings set org.gnome.desktop.interface color-scheme default
 test "$(get_duvar palette-ownership)" = "''"
 if [[ -n ${DUVAR_STORE_ZIP:-} ]]; then
-    for key in palette-enabled palette-adwaita palette-adwaita-refresh; do
+    for key in palette-enabled palette-adwaita palette-antigravity palette-ghostty; do
         test "$(get_duvar "$key")" = false
     done
     set_duvar palette-enabled true
@@ -317,7 +318,6 @@ PY
         printf 'P3\n2 1\n255\n%s %s\n' "$pulse_rgb" "$pulse_rgb" > "$t/perf-pulse.ppm"
         pulse_light="file://$t/perf-pulse.ppm"
     fi
-    set_duvar palette-adwaita-refresh true
     arm wallpaper-pulse
     gsettings set "$bg_schema" picture-uri "$pulse_light"
     gsettings set "$bg_schema" picture-uri-dark "$pulse_dark"
@@ -379,14 +379,11 @@ check_gtk 'Duvar-GTK-a-light rgb(25,25,25) rgb(245,245,245)'
 # The existing libadwaita process still holds its original user provider.
 ! grep -Fq -- '--accent-color: #784030' "$XDG_CONFIG_HOME/gtk-4.0/duvar-palette.css"
 wait_for 'rgb(120,64,48)' cat "$XDG_CACHE_HOME/gtk-adw-accent"
-# A second wallpaper change must refresh the already running client without
-# the test touching the accessibility setting.
-set_duvar palette-adwaita-refresh true
+# A second wallpaper change updates duvar-palette.css on disk for new Libadwaita
+# windows without touching accessibility settings.
 printf 'P3\n2 1\n255\n0 0 255 0 0 255\n' > "$t/blue.ppm"
 gsettings set org.gnome.desktop.background picture-uri "file://$t/blue.ppm"
 wait_for "'Duvar-GTK-b-light'" gsettings get org.gnome.desktop.interface gtk-theme
-wait_for true cat "$XDG_CACHE_HOME/gtk-adw-contrast"
-wait_for false cat "$XDG_CACHE_HOME/gtk-adw-contrast"
 test -z "$(dconf read /org/gnome/desktop/a11y/interface/high-contrast)"
 env -u GTK_THEME GDK_BACKEND=wayland GTK_A11Y=none \
     gjs -m "$root/tests/palette-gtk-probe.js" adw "$socket" adw-fresh >"$t/gtk-adw-fresh.log" 2>&1 &
@@ -395,8 +392,7 @@ accent=$(sed -n 's/.*--accent-color: #\([0-9a-f]\{6\}\);.*/\1/p' "$XDG_CONFIG_HO
 [[ $accent =~ ^[0-9a-f]{6}$ ]]
 printf -v fresh 'rgb(%d,%d,%d)' "0x${accent:0:2}" "0x${accent:2:2}" "0x${accent:4:2}"
 wait_for "$fresh" cat "$XDG_CACHE_HOME/gtk-adw-fresh-accent"
-wait_for "$fresh" cat "$XDG_CACHE_HOME/gtk-adw-accent"
-echo 'PASS: Duvar automatically refreshed the existing libadwaita process and restored high contrast'
+echo 'PASS: Duvar updated duvar-palette.css for new libadwaita windows without touching high contrast'
 for color in red green blue; do
     gsettings set org.gnome.desktop.background picture-uri "file://$t/$color.ppm"
     gsettings set org.gnome.desktop.background picture-uri-dark "file://$t/$color.ppm"
@@ -407,11 +403,10 @@ echo 'PASS: rapid wallpaper updates converge on the final light/dark pair'
 gsettings set org.gnome.desktop.a11y.interface high-contrast false
 set_duvar palette-adwaita false
 wait_for yes bash -c 'cmp -s "$1" "$2" && echo yes' _ "$t/original.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
-wait_for yes bash -c '[[ -s "$1" && $(<"$1") != "$2" ]] && echo yes' _ "$XDG_CACHE_HOME/gtk-adw-accent" "$fresh"
 wait_for false cat "$XDG_CACHE_HOME/gtk-adw-contrast"
 test "$(dconf read /org/gnome/desktop/a11y/interface/high-contrast)" = false
 set_duvar palette-adwaita true
-wait_for "$fresh" cat "$XDG_CACHE_HOME/gtk-adw-accent"
+wait_for yes bash -c 'grep -q duvar-palette.css "$1" && echo yes' _ "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
 wait_for false cat "$XDG_CACHE_HOME/gtk-adw-contrast"
 set_duvar palette-enabled false
 wait_for "$old_theme" theme
@@ -429,15 +424,6 @@ cmp "$t/original.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
 set_duvar palette-enabled false
 wait_for "'status:off'" status
 gsettings reset org.gnome.desktop.a11y.interface high-contrast
-touch "$XDG_CACHE_HOME/arm-pulse-disable"
-wait_for yes bash -c '[[ -f "$1" ]] && echo yes' _ "$XDG_CACHE_HOME/pulse-armed"
-set_duvar palette-enabled true
-wait_for 'true false' cat "$XDG_CACHE_HOME/pulse-disable"
-wait_for "$old_theme" theme
-wait_for "$old_gtk" gsettings get org.gnome.desktop.interface gtk-theme
-test -z "$(dconf read /org/gnome/desktop/a11y/interface/high-contrast)"
-cmp "$t/original.css" "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
-echo 'PASS: disabling Duvar during its refresh pulse restores accessibility and theme settings'
 set_duvar palette-enabled false
 gnome-extensions enable "$uuid"
 wait_for "'status:off'" status
@@ -447,7 +433,6 @@ fi
 echo 'PASS: automatic User Themes and wallpaper updates, Rewaita protection, restoration and live GTK3/GTK4/libadwaita mode switching'
 theme_schema=org.gnome.shell.extensions.user-theme
 set_theme() { gsettings --schemadir "$extensions/$user/schemas" set "$theme_schema" name "$1"; }
-set_duvar palette-adwaita-refresh false
 set_theme Duvar-dark
 gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 set_duvar palette-ownership '{"theme":"Duvar-dark","accent":"blue","appliedTheme":"Duvar-dark","appliedAccent":"blue"}'
@@ -492,7 +477,6 @@ wait_for "''" get_duvar palette-ownership
 test "$(theme)" = "'TestExternalTheme'"
 wait_for "$old_gtk" gsettings get org.gnome.desktop.interface gtk-theme
 set_theme "$(python -c 'import ast,sys; print(ast.literal_eval(sys.argv[1]))' "$old_theme")"
-set_duvar palette-adwaita-refresh true
 echo 'PASS: disabled mode, legacy Duvar-dark ownership/rollback and manual theme override'
 if [[ ${DUVAR_WINDOW_CHECK:-0} == 1 ]]; then
     # Actual native and sandboxed app windows in the same compositor used above.

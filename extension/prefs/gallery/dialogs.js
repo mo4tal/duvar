@@ -1,4 +1,4 @@
-// Modal dialogs: 200-Topic Selector (batched), 199+ Source Manager (8 groups, Custom Subreddits, Approved Reddit OAuth2 & Wallhaven Keyring), and About Dialog.
+// Modal dialogs: Topic Selector, Source Manager, and About Dialog.
 import Adw from 'gi://Adw?version=1';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -10,8 +10,7 @@ import {
 } from './model.js';
 import {
     clearRedditAuth, connectRedditAppOnly, hasKeyringSupport,
-    REDDIT_REDIRECT_URI, startRedditOAuthFlow,
-} from './reddit-auth.js';
+} from './redditAuth.js';
 import {loadWallhavenKey, saveWallhavenKey} from './store.js';
 
 export {APP_VERSION};
@@ -370,7 +369,7 @@ export function openSourcesDialog(parent, state) {
 
     const oauthHintRow = new Adw.ActionRow({
         title: t('sources.reddit_oauth_guide_title'),
-        subtitle: GLib.markup_escape_text(t('sources.reddit_oauth_guide_desc', {uri: REDDIT_REDIRECT_URI}), -1),
+        subtitle: GLib.markup_escape_text(t('sources.reddit_oauth_guide_desc'), -1),
     });
     const oauthLinkBox = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 4, valign: Gtk.Align.CENTER});
     const openPolicyBtn = new Gtk.Button({
@@ -378,14 +377,14 @@ export function openSourcesDialog(parent, state) {
         css_classes: ['flat'],
     });
     openPolicyBtn.connect('clicked', () => {
-        try { Gio.AppInfo.launch_default_for_uri('https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy', null); } catch {}
+        Gio.AppInfo.launch_default_for_uri('https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy', null);
     });
     const openAppsBtn = new Gtk.Button({
         label: 'developers.reddit.com',
         css_classes: ['flat'],
     });
     openAppsBtn.connect('clicked', () => {
-        try { Gio.AppInfo.launch_default_for_uri('https://developers.reddit.com/app-registration', null); } catch {}
+        Gio.AppInfo.launch_default_for_uri('https://developers.reddit.com/app-registration', null);
     });
     oauthLinkBox.append(openPolicyBtn);
     oauthLinkBox.append(openAppsBtn);
@@ -435,16 +434,14 @@ export function openSourcesDialog(parent, state) {
     oauthLoginBtn.connect('clicked', () => {
         const cid = clientIdRow.text.trim();
         const sec = clientSecretRow.text.trim();
-        if (!cid) {
+        if (!cid || !sec) {
             state.toast(t('sources.reddit_oauth_need_id'));
             return;
         }
         if (oauthCancel) oauthCancel.cancel();
         oauthCancel = new Gio.Cancellable();
         oauthLoginBtn.sensitive = false;
-        const flow = sec
-            ? connectRedditAppOnly(state.engine._session, cid, sec, oauthCancel)
-            : startRedditOAuthFlow(state.engine._session, cid, '', oauthCancel);
+        const flow = connectRedditAppOnly(state.engine._session, cid, sec, oauthCancel);
         flow.then(res => {
             if (!dialogClosed) oauthLoginBtn.sensitive = true;
             state.redditAuth = res.auth;
@@ -526,7 +523,10 @@ export function openSourcesDialog(parent, state) {
                             state.syncDirectoryWatchers?.();
                             state.onConfigChanged(true);
                         }
-                    } catch {}
+                    } catch (error) {
+                        if (!error.matches?.(Gtk.DialogError, Gtk.DialogError.DISMISSED))
+                            state.toast(String(error?.message || error));
+                    }
                 });
             });
             folderRow.add_suffix(pickBtn);
@@ -658,13 +658,17 @@ export function openSourcesDialog(parent, state) {
 
     const whSorts = [
         ['toplist', 'Toplist'],
-        ['latest', t('sources.wh_sort_latest')],
+        ['hot', t('sources.wh_sort_hot')],
+        ['date_added', t('sources.wh_sort_latest')],
+        ['views', t('sources.wh_sort_views')],
+        ['favorites', t('sources.wh_sort_favorites')],
         ['random', t('sources.wh_sort_random')],
     ];
+    const normalizedSort = config.sort === 'latest' ? 'date_added' : config.sort;
     const sortRow = new Adw.ComboRow({
         title: t('sources.wh_sort_title'),
         model: Gtk.StringList.new(whSorts.map(([, l]) => l)),
-        selected: Math.max(0, whSorts.findIndex(([k]) => k === config.sort)),
+        selected: Math.max(0, whSorts.findIndex(([k]) => k === normalizedSort)),
     });
     sortRow.add_prefix(new Gtk.Image({icon_name: 'view-sort-descending-symbolic'}));
     sortRow.connect('notify::selected', () => {
@@ -675,6 +679,18 @@ export function openSourcesDialog(parent, state) {
         }
     });
     whGroup.add(sortRow);
+
+    const autoResRow = new Adw.SwitchRow({
+        title: t('sources.wh_auto_res_title'),
+        subtitle: t('sources.wh_auto_res_desc'),
+        active: config.wallhaven_auto_res !== false,
+    });
+    autoResRow.add_prefix(new Gtk.Image({icon_name: 'video-display-symbolic'}));
+    autoResRow.connect('notify::active', () => {
+        config.wallhaven_auto_res = autoResRow.active;
+        state.onConfigChanged(true);
+    });
+    whGroup.add(autoResRow);
 
     const topRangeRow = new Adw.ComboRow({
         title: t('sources.wh_top_range_title'),

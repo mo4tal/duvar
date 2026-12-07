@@ -9,14 +9,14 @@
 import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import {catalogAccepts} from '../extension/gallery/catalog.js';
-import {DiscoveryMemory, SeenFlag} from '../extension/gallery/discovery.js';
+import {catalogAccepts} from '../extension/prefs/gallery/catalog.js';
+import {DiscoveryMemory, SeenFlag} from '../extension/prefs/gallery/discovery.js';
 import {
     enrichWallpaper, expandQueryContext, extractProviderTokens,
     extractVisualSignature, hammingHex64, inferDimensionHint, LocalInventoryIndex,
-} from '../extension/gallery/matcher.js';
-import {defaultConfig, Rating, sortWallpapers} from '../extension/gallery/model.js';
-import {GalleryEngine} from '../extension/gallery/providers.js';
+} from '../extension/prefs/gallery/matcher.js';
+import {defaultConfig, Rating, sortWallpapers} from '../extension/prefs/gallery/model.js';
+import {GalleryEngine} from '../extension/prefs/gallery/engine.js';
 
 function assert(cond, msg) {
     if (!cond) throw new Error(`AUDIT FAILED: ${msg}`);

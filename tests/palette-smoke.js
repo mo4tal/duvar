@@ -3,8 +3,8 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
-import {addPalettePage} from '../extension/palette-prefs.js';
-import {profiles, colors, validColors, nativeAccent} from '../extension/palette.js';
+import {addPalettePage} from '../extension/prefs/palettePage.js';
+import {profiles, colors, validColors, nativeAccent} from '../extension/lib/paletteMath.js';
 
 function assert(ok, message) {
     if (!ok) throw new Error(message);

@@ -2,37 +2,43 @@
 // DiscoveryMemory (5 GB quota, seen-decay, local affinity, sensitive RAM isolation),
 // cross-source dedupe, extra adapters, async recursive local indexer,
 // URL validation, trash/restore, all 10 locales, and GNOME 51 icon verification.
+import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import {
+    clampCropRect, computeAspectCropRect, cropQualityTelemetry,
+    moveCropRect, resizeCropRect,
+} from '../extension/prefs/gallery/canvasMath.js';
+import {applyPixbufTransforms, renderCroppedPixbuf} from '../extension/prefs/gallery/cropper.js';
 import {
     parseArtStationItem, parseBlueskyFeedItems, parseBlueskyFeedPost, parseDanbooruPost, parseDeviantArtRss, parseE621Post,
     parseEShuushuuItem, parseGelbooruPost, parseGithubTreeItem, parseLemmyPost,
     parseMastodonStatus, parseMastodonStatusItems, parseMisskeyNote, parseMisskeyNoteItems, parseNekosBestItem, parseNekosMoeItem, parsePahealXml,
     parsePeapixItem, parsePhilomenaItem, parseRedditPost, parseRedditPostItems, parseSmkItem, parseSpaceRss, parseWinSpotlightEntry, protectExtraItem,
-} from '../extension/gallery/adapters-extra.js';
-import {allTopics, catalogAccepts, selectedTopicQueryTerms, topicSearchKey} from '../extension/gallery/catalog.js';
-import {contentHashFingerprint, dedupeWallpapers, DiscoveryMemory, SeenFlag} from '../extension/gallery/discovery.js';
-import {LocalInventoryIndex} from '../extension/gallery/matcher.js';
+} from '../extension/prefs/gallery/extraAdapters.js';
+import {allTopics, catalogAccepts, selectedTopicQueryTerms, topicSearchKey} from '../extension/prefs/gallery/catalog.js';
+import {contentHashFingerprint, dedupeWallpapers, DiscoveryMemory, SeenFlag} from '../extension/prefs/gallery/discovery.js';
+import {LocalInventoryIndex} from '../extension/prefs/gallery/matcher.js';
 import {
     allSources, APP_VERSION, compatibilityNotes, CURRENT_SCHEMA_VERSION, defaultConfig, defaultPolicy,
     describeSourceShort, enabledSources, makeCustomRedditSource, normalizeSubredditName,
     persistentConfig, policyAccepts, Rating, sortWallpapers, SOURCE_BY_KEY, SOURCES,
     summarizeSourceNames, validateConfig, wallhavenPurity,
-} from '../extension/gallery/model.js';
+} from '../extension/prefs/gallery/model.js';
 import {
     buildBooruTags, GalleryEngine, isDeletedPlaceholderDims, isPermanentDeadError, parseBooru, parseCivitai, parseDate,
     parseInaturalist, parseInaturalistItems, parseKonachan, parseOpenverse, parsePicsum, parseSafebooru,
     parseWallhaven, readImageHeaderDims, validateHttpsUrl,
-} from '../extension/gallery/providers.js';
-import {isConfigWritable, loadConfig, restoreTrashedFile, saveConfig, trashFile} from '../extension/gallery/store.js';
-import {createI18n, SUPPORTED_LANGUAGES} from '../extension/i18n.js';
+} from '../extension/prefs/gallery/engine.js';
+import {isConfigWritable, loadConfig, restoreTrashedFile, saveConfig, trashFile} from '../extension/prefs/gallery/store.js';
+import {createI18n, SUPPORTED_LANGUAGES} from '../extension/prefs/i18n.js';
 
 function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.14.2', `Expected APP_VERSION 0.14.2, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.15.0', `Expected APP_VERSION 0.15.0, got ${APP_VERSION}`);
 assert(CURRENT_SCHEMA_VERSION === 3, `Expected CURRENT_SCHEMA_VERSION 3, got ${CURRENT_SCHEMA_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
@@ -87,10 +93,16 @@ assert(persistentConfig(cfg).policy.adult, 'remember_sensitive persists adult');
 const validated = validateConfig({local_directory: 'relative/path', cache_mib: 99999, memory_mib: 99999, wallhaven_top_range: 'bad'});
 assert(validated.local_directory === '' && validated.cache_mib === 5120 && validated.memory_mib === 5120 && validated.wallhaven_top_range === '1M', 'Config validation clamps 5 GB limits & rejects invalid values');
 
-// 3. 199-source live-verified registry (<= 20 curated static repos, 50 SFW Reddit, 50 NSFW Reddit, 26 opt-in adult_art, custom subreddits)
-assert(SOURCES.length === 199, `Expected 199 sources registered, got ${SOURCES.length}`);
-assert(new Set(SOURCES.map(s => s.id)).size === 199, 'Unique source IDs');
-assert(new Set(SOURCES.map(s => s.key)).size === 199, 'Unique source keys');
+// 3. 206-source live-verified registry (<= 20 curated static repos, 50 SFW Reddit, 50 NSFW Reddit, 26 opt-in adult_art, 7 WSelector Wallhaven feeds, custom subreddits)
+assert(SOURCES.length === 206, `Expected 206 sources registered, got ${SOURCES.length}`);
+assert(new Set(SOURCES.map(s => s.id)).size === 206, 'Unique source IDs');
+assert(new Set(SOURCES.map(s => s.key)).size === 206, 'Unique source keys');
+for (const whKey of ['wallhaven_latest', 'wallhaven_hot', 'wallhaven_favorites', 'wallhaven_views', 'wallhaven_general', 'wallhaven_anime', 'wallhaven_people'])
+    assert(SOURCE_BY_KEY.has(whKey) && SOURCE_BY_KEY.get(whKey).adapter === 'wallhaven', `Missing WSelector Wallhaven feed: ${whKey}`);
+assert(validateConfig({sort: 'latest'}).sort === 'date_added', 'Legacy sort=latest normalizes to Wallhaven date_added');
+assert(validateConfig({sort: 'hot'}).sort === 'hot', 'Wallhaven sort=hot accepted');
+assert(validateConfig({}).wallhaven_auto_res === true, 'wallhaven_auto_res defaults to true');
+assert(validateConfig({}).behavior.crop_on_apply === true, 'behavior.crop_on_apply defaults to true');
 assert(SOURCES.every(s => typeof s.desc === 'string' && s.desc.length > 10 && typeof s.descTr === 'string' && s.descTr.length > 10), 'Every source has clear EN + TR descriptions');
 const staticRepos = SOURCES.filter(s => s.curatedStatic);
 assert(staticRepos.length === 20, `Expected exactly 20 curated static GitHub repos (<=20 cap), got ${staticRepos.length}`);
@@ -107,7 +119,7 @@ assert(normalizeSubredditName('r/cyberpunk_2077') === 'cyberpunk_2077', 'Subredd
 assert(normalizeSubredditName('bad sub!@#') === '', 'Invalid subreddit name rejected');
 const customCfg = validateConfig({custom_subreddits: [{name: 'r/OLED_Wallpapers', nsfw: false, enabled: true}]});
 assert(customCfg.custom_subreddits.length === 1 && customCfg.custom_subreddits[0].name === 'OLED_Wallpapers', 'Custom subreddit validated');
-assert(allSources(customCfg).length === 200 && enabledSources(customCfg).some(s => s.id === 'CustomReddit:OLED_Wallpapers'), 'Custom subreddit integrated into enabledSources');
+assert(allSources(customCfg).length === 207 && enabledSources(customCfg).some(s => s.id === 'CustomReddit:OLED_Wallpapers'), 'Custom subreddit integrated into enabledSources');
 assert(summarizeSourceNames(['A', 'B', 'C', 'D', 'E'], 3) === 'A, B, C (+2)', 'Concise source name summarizer');
 assert(describeSourceShort(SOURCE_BY_KEY.get('wallhaven'), null, 'tr').includes('HD/4K'), 'Detailed Turkish source description');
 assert(compatibilityNotes({...defaultConfig(), wallhaven: false, openverse: false, picsum: false, win_spotlight: false}).length === 1, 'Empty sources warning');
@@ -787,6 +799,55 @@ for (const f of jsFiles) {
         assert(probeCalls < 12, `Expected wall-clock budget to skip remaining probes (called ${probeCalls}/12)`);
         eng.destroy();
     }
+
+    // 10. Pro Canvas crop math, 8-handle aspect lock, magnetic snap & real GdkPixbuf export
+    {
+        const maxR = computeAspectCropRect(3840, 2160, 16 / 9, 'max');
+        assert(Math.abs(maxR.w - 1) < 1e-6 && Math.abs(maxR.h - 1) < 1e-6, '16:9 image fits 16:9 max crop 100%');
+
+        const portR = computeAspectCropRect(1200, 2000, 16 / 9, 'top');
+        assert(Math.abs(portR.w - 1) < 1e-6 && portR.y > 0 && portR.y < 0.35, 'Top-focus preset shifts crop near upper third');
+
+        const pxR = computeAspectCropRect(3840, 2160, 16 / 9, 'pixel1to1', 1920, 1080);
+        assert(Math.abs(pxR.w - 0.5) < 1e-6 && Math.abs(pxR.h - 0.5) < 1e-6, '1:1 pixel preset extracts exact 1920x1080 from 4K');
+
+        const moved = moveCropRect({x: 0.245, y: 0.245, w: 0.5, h: 0.5}, 0.004, 0.004, 0.012);
+        assert(moved.snapX === 0.5 && moved.snapY === 0.5 && Math.abs(moved.rect.x - 0.25) < 1e-6, 'Magnetic center snap locks X and Y');
+
+        for (const h of ['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w']) {
+            const resized = resizeCropRect({x: 0.2, y: 0.2, w: 0.5, h: 0.5}, h, -0.08, 0.06, 3000, 2000, 16 / 9);
+            const effAspect = (resized.w * 3000) / (resized.h * 2000);
+            assert(Math.abs(effAspect - 16 / 9) < 0.02, `Handle ${h} must preserve 16:9 aspect (got ${effAspect})`);
+            assert(resized.x >= 0 && resized.y >= 0 && resized.x + resized.w <= 1.0001 && resized.y + resized.h <= 1.0001, `Handle ${h} stays within [0..1]`);
+        }
+
+        const telSuper = cropQualityTelemetry({x: 0, y: 0, w: 1, h: 1}, 3840, 2160, 1920, 1080);
+        assert(telSuper.quality === 'super' && telSuper.scaleRatio === 2, '4K->1080p telemetry reports super');
+        const telUp = cropQualityTelemetry({x: 0, y: 0, w: 0.25, h: 0.25}, 1920, 1080, 1920, 1080);
+        assert(telUp.quality === 'upscale', 'Quarter-HD->1080p telemetry reports upscale');
+
+        const srcPb = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, false, 8, 800, 600);
+        const rotPb = applyPixbufTransforms(srcPb, {rotation: 90, flipH: true, flipV: false});
+        assert(rotPb.get_width() === 600 && rotPb.get_height() === 800, '90deg rotation swaps dimensions');
+
+        const outScreen = renderCroppedPixbuf(srcPb, {
+            rotation: 0,
+            cropRect: {x: 0.1, y: 0.1, w: 0.8, h: 0.6},
+            targetW: 640,
+            targetH: 360,
+            outputMode: 'screen',
+        });
+        assert(outScreen.width === 640 && outScreen.height === 360, 'Screen mode outputs exact target resolution');
+
+        const outNative = renderCroppedPixbuf(srcPb, {
+            rotation: 0,
+            cropRect: {x: 0, y: 0, w: 0.5, h: 0.5},
+            targetW: 1920,
+            targetH: 1080,
+            outputMode: 'native',
+        });
+        assert(outNative.width === 400 && outNative.height === 300, 'Native mode preserves exact cropped pixel dimensions');
+    }
 }
 
-console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales live-resolved, ${checkedTKeys.size} UI t() calls, 200 topics, 199 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, ${checkedIcons.size} unique icons verified)`);
+console.log(`PASS: gallery-unit.js (${trKeys.length} keys × 10 locales live-resolved, ${checkedTKeys.size} UI t() calls, 200 topics, 206 sources + custom Reddit, 5 GB DiscoveryMemory, recursive local index, Pro Canvas crop & pixbuf export, ${checkedIcons.size} unique icons verified)`);

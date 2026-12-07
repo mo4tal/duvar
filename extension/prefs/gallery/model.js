@@ -5,10 +5,10 @@ import {enrichWallpaper, expandQueryContext} from './matcher.js';
 import {
     makeCustomRedditSource, normalizeSubredditName,
     SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES,
-} from './sources-catalog.js';
+} from './sourcesCatalog.js';
 
 export {makeCustomRedditSource, normalizeSubredditName, SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
-export const APP_VERSION = '0.14.2';
+export const APP_VERSION = '0.15.0';
 export const CURRENT_SCHEMA_VERSION = 3;
 
 export const Rating = Object.freeze({
@@ -19,13 +19,14 @@ export const Rating = Object.freeze({
 });
 
 export const WALLHAVEN_TOP_RANGES = Object.freeze(['1d', '3d', '1w', '1M', '3M', '6M', '1y']);
+export const WALLHAVEN_SORTS = Object.freeze(['toplist', 'hot', 'date_added', 'views', 'favorites', 'random']);
 
 export function ratingLabel(rating, t = null) {
     switch (rating) {
-    case Rating.SAFE: return t ? t('filters.sfw_title') : 'SFW';
-    case Rating.SKETCHY: return t ? t('filters.questionable_title') : 'Şüpheli';
-    case Rating.ADULT: return t ? t('filters.explicit_title') : 'Yetişkin';
-    default: return t ? t('filters.unknown_title') : 'Etiketsiz';
+        case Rating.SAFE: return t ? t('filters.sfw_title') : 'SFW';
+        case Rating.SKETCHY: return t ? t('filters.questionable_title') : 'Şüpheli';
+        case Rating.ADULT: return t ? t('filters.explicit_title') : 'Yetişkin';
+        default: return t ? t('filters.unknown_title') : 'Etiketsiz';
     }
 }
 
@@ -91,6 +92,10 @@ export function defaultBehavior() {
         hide_seen: false,
         queue_query: '',
         queue_filter: 'all',
+        crop_on_apply: true,
+        crop_output_mode: 'screen',
+        crop_grid: 'thirds',
+        crop_show_panel: true,
     };
 }
 
@@ -110,6 +115,7 @@ export function defaultConfig() {
         query: '',
         sort: 'toplist',
         wallhaven_top_range: '1M',
+        wallhaven_auto_res: true,
         categories: [true, true, true],
         custom_subreddits: [],
         favorites: [],
@@ -120,10 +126,10 @@ export function defaultConfig() {
 
 export function ratingAllowed(policy, rating) {
     switch (rating) {
-    case Rating.SAFE: return Boolean(policy.safe);
-    case Rating.SKETCHY: return Boolean(policy.sketchy);
-    case Rating.ADULT: return Boolean(policy.adult);
-    default: return Boolean(policy.unknown);
+        case Rating.SAFE: return Boolean(policy.safe);
+        case Rating.SKETCHY: return Boolean(policy.sketchy);
+        case Rating.ADULT: return Boolean(policy.adult);
+        default: return Boolean(policy.unknown);
     }
 }
 
@@ -255,12 +261,21 @@ export function validateConfig(raw) {
     cfg.cache_mib = Math.max(32, Math.min(5120, Number(cfg.cache_mib) || 256));
     cfg.memory_mib = Math.max(64, Math.min(5120, Number(cfg.memory_mib) || 1024));
     cfg.behavior.hide_seen = Boolean(cfg.behavior.hide_seen);
+    cfg.behavior.crop_on_apply = cfg.behavior.crop_on_apply !== false;
+    if (!['screen', 'native'].includes(cfg.behavior.crop_output_mode))
+        cfg.behavior.crop_output_mode = 'screen';
+    if (!['thirds', 'golden', 'center', 'diagonal', 'none'].includes(cfg.behavior.crop_grid))
+        cfg.behavior.crop_grid = 'thirds';
+    cfg.behavior.crop_show_panel = cfg.behavior.crop_show_panel !== false;
     if (!['source', 'newest', 'resolution', 'wide', 'random'].includes(cfg.gallery_order))
         cfg.gallery_order = 'source';
-    if (!['latest', 'toplist', 'random'].includes(cfg.sort))
+    if (cfg.sort === 'latest')
+        cfg.sort = 'date_added';
+    if (!WALLHAVEN_SORTS.includes(cfg.sort))
         cfg.sort = 'toplist';
     if (!WALLHAVEN_TOP_RANGES.includes(cfg.wallhaven_top_range))
         cfg.wallhaven_top_range = '1M';
+    cfg.wallhaven_auto_res = raw?.wallhaven_auto_res === undefined ? true : Boolean(cfg.wallhaven_auto_res);
     if (!Array.isArray(cfg.categories) || cfg.categories.length !== 3)
         cfg.categories = [true, true, true];
     else
@@ -356,7 +371,7 @@ export function compatibilityNotes(config, t = null, opts = {}) {
     if (active.length === 0)
         return [t ? t('compat.no_sources') : 'Hiçbir kaynak etkin değil; Kaynaklar penceresinden en az bir kaynak aç.'];
     const notes = [];
-    if (config.wallhaven && config.policy.adult && opts.hasWallhavenKey === false) {
+    if (active.some(s => s.adapter === 'wallhaven') && config.policy.adult && opts.hasWallhavenKey === false) {
         notes.push(t
             ? t('compat.wh_adult_key_needed')
             : 'Wallhaven yetişkin (NSFW) sınıfı için ücretsiz API anahtarı gerekir; şimdilik SFW/Şüpheli sonuçlar gösterilir.');
@@ -515,14 +530,14 @@ export function sortWallpapers(items, order, seed = 1, query = '', opts = {}) {
     const visualCache = opts.visualCache || null;
     const isSeen = item => {
         if (!memory) return false;
-        return respectSession && typeof memory.hasSeenBeforeSession === 'function'
+        return respectSession
             ? memory.hasSeenBeforeSession(item.id)
             : memory.hasSeen(item.id);
     };
 
     let list = dedupeWallpapers(items);
 
-    // Enrich metadata once per item (memoized, <0.015 ms/item) & match remote items against Local Inventory in O(1)
+    // Enrich metadata once per item and match remote items against local inventory.
     const metaById = new Map();
     const localByPath = new Map();
     if (localActive) {
