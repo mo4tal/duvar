@@ -7,7 +7,10 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 import {createI18n} from '../i18n.js';
-import {detectDisplayMetrics, DiscoveryMemory, SeenFlag} from './discovery.js';
+import {
+    canonicalImageFingerprint, contentHashFingerprint, detectDisplayMetrics,
+    DiscoveryMemory, SeenFlag,
+} from './discovery.js';
 import {
     allSources, compatibilityNotes, defaultPolicy, enabledSources, policyAccepts,
     Rating, ratingLabel, sortWallpapers, sourceLabel, summarizeSourceNames,
@@ -241,9 +244,37 @@ export function populateGallery(window, settings, extPath) {
     let lastScrollValue = 0;
     let lastAutoFetchMs = 0;
     let isUserScrolling = false;
-    let consecutiveEmptyPages = 0;
+    let autoSkipRounds = 0;
+    const MAX_AUTO_SKIP_ROUNDS = 5;
+    let searchFetchOrder = config.gallery_order || 'source';
+    let activeSearchWorkers = 0;
+    const searchPendingQueue = [];
+    const searchHostActive = new Map();
     let displayedIds = [];
     const displayedIdSet = new Set();
+    const displayedUrlSet = new Set();
+    const displayedHashSet = new Set();
+    const trackDisplayedItem = it => {
+        if (!it?.id) return;
+        displayedIdSet.add(it.id);
+        if (!it.local) {
+            const fp = canonicalImageFingerprint(it);
+            if (fp) displayedUrlSet.add(fp);
+            const ch = contentHashFingerprint(it);
+            if (ch) displayedHashSet.add(ch);
+        }
+    };
+    const isAlreadyDisplayed = it => {
+        if (!it?.id) return true;
+        if (displayedIdSet.has(it.id)) return true;
+        if (!it.local) {
+            const fp = canonicalImageFingerprint(it);
+            if (fp && displayedUrlSet.has(fp)) return true;
+            const ch = contentHashFingerprint(it);
+            if (ch && displayedHashSet.has(ch)) return true;
+        }
+        return false;
+    };
     const pendingBatchItems = [];
     const boundListItems = new Set(); // active bound Gtk.ListItem widgets for live in-place visual sync
     const uiStateListeners = new Set(); // live subscribers (e.g. open Lightbox) for fav/download/trash changes
@@ -615,7 +646,14 @@ export function populateGallery(window, settings, extPath) {
     hideSeenCheck.connect('toggled', () => {
         config.behavior.hide_seen = hideSeenCheck.active;
         scheduleSave();
+        if (hideSeenCheck.active) {
+            memory.beginBrowseSession();
+            memory.flush(false);
+        }
+        autoSkipRounds = 0;
         renderExploreGrid(true);
+        if (hideSeenCheck.active && !showingFavorites)
+            maybeTriggerAutoLoad('underfill');
     });
     const historyListBox = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 2});
     toolsBox.append(refreshKeepBtn);
@@ -1101,6 +1139,9 @@ export function populateGallery(window, settings, extPath) {
                     };
                 },
                 onDeadItem: itemId => schedulePruneDeadCard(itemId),
+                onViewed: it => {
+                    if (!showingFavorites && it) memory.recordSeen(it);
+                },
                 onLoaded: (it, w, h) => {
                     if (w > 0 && h > 0 && (!it.width || !it.height)) {
                         it.width = w;
@@ -1244,14 +1285,15 @@ export function populateGallery(window, settings, extPath) {
         const anyLoading = [...cursors.values()].some(c => c.loading);
         const anyFailed = !showingFavorites && [...cursors.values()].some(c => c.failed);
         const anyMore = !showingFavorites && [...cursors.values()].some(c => !c.exhausted && !c.failed);
+        const anyReadyForMore = !showingFavorites && [...cursors.values()].some(c => !c.loading && !c.exhausted && !c.failed);
         footerSpinner.visible = anyLoading;
         footerSpinner.spinning = anyLoading;
         const stateText = anyLoading ? t('common.downloading')
             : anyMore ? t('explore.load_more')
             : t('explore.all_loaded');
         statusLabel.label = t('explore.status_line', {count, state: stateText, sources: activeCount});
-        retryFailedBtn.visible = anyFailed && !anyLoading;
-        loadMoreBtn.visible = anyMore && !anyLoading;
+        retryFailedBtn.visible = anyFailed;
+        loadMoreBtn.visible = anyReadyForMore;
         updateAlertBar();
         if (activeLightboxSync) {
             try { activeLightboxSync(); } catch {}
@@ -1295,7 +1337,7 @@ export function populateGallery(window, settings, extPath) {
                 for (let i = displayedIds.length; i < list.length; i++) {
                     newRows.push(new WallpaperRow(list[i]));
                     displayedIds.push(list[i].id);
-                    displayedIdSet.add(list[i].id);
+                    trackDisplayedItem(list[i]);
                 }
                 exploreStore.splice(exploreStore.get_n_items(), 0, newRows);
             }
@@ -1307,7 +1349,9 @@ export function populateGallery(window, settings, extPath) {
             exploreStore.splice(0, exploreStore.get_n_items(), list.map(item => new WallpaperRow(item)));
             displayedIds = list.map(item => item.id);
             displayedIdSet.clear();
-            for (const id of displayedIds) displayedIdSet.add(id);
+            displayedUrlSet.clear();
+            displayedHashSet.clear();
+            for (const item of list) trackDisplayedItem(item);
         }
 
         exploreScroll.visible = count > 0;
@@ -1327,13 +1371,14 @@ export function populateGallery(window, settings, extPath) {
         }
         if (destroyed || showingFavorites || pendingBatchItems.length === 0) return;
         const incoming = pendingBatchItems.splice(0, pendingBatchItems.length);
-        const vadjCur = exploreScroll.get_vadjustment();
-        const scrolledDown = vadjCur.value > 60 || isUserScrolling;
 
-        // If user has scrolled down or is actively scrolling, NEVER splice above the viewport!
-        // Sort only the incoming batch and append cleanly to the tail (zero-jank, zero scroll lockup).
-        if (scrolledDown && exploreStore.get_n_items() > 0) {
-            const accepted = incoming.filter(item => !displayedIdSet.has(item.id) && !engine.isDeadThumb(item.id) && policyAccepts(config.policy, item));
+        // Once the grid has items, NEVER splice/re-sort above existing cards (prevents top-spawning & scroll jumps).
+        // Sort only the incoming batch and append cleanly to the tail.
+        if (exploreStore.get_n_items() > 0) {
+            const accepted = incoming.filter(item =>
+                !isAlreadyDisplayed(item) && !engine.isDeadThumb(item.id) && policyAccepts(config.policy, item)
+            );
+            const newRows = [];
             if (accepted.length > 0) {
                 const sortedTail = sortWallpapers(accepted, config.gallery_order, randomSeed, config.query, {
                     memory,
@@ -1343,29 +1388,38 @@ export function populateGallery(window, settings, extPath) {
                     localActive: Boolean(config.local),
                     visualCache: engine._visualCache,
                 });
-                const newRows = [];
                 for (const it of sortedTail) {
-                    if (displayedIdSet.has(it.id)) continue;
-                    displayedIdSet.add(it.id);
+                    if (isAlreadyDisplayed(it)) continue;
+                    trackDisplayedItem(it);
                     displayedIds.push(it.id);
                     newRows.push(new WallpaperRow(it));
                 }
                 if (newRows.length > 0) {
+                    autoSkipRounds = 0;
                     suppressScrollUntilMs = Math.max(suppressScrollUntilMs, Date.now() + 180);
                     exploreStore.splice(exploreStore.get_n_items(), 0, newRows);
                 }
             }
-            updateFooterOnly(exploreStore.get_n_items());
+            const total = exploreStore.get_n_items();
+            exploreScroll.visible = total > 0;
+            emptyExplore.visible = total === 0;
+            updateFooterOnly(total);
+            if (newRows.length === 0)
+                maybeTriggerAutoLoad('underfill');
             return;
         }
 
         renderExploreGrid(false);
+        if (exploreStore.get_n_items() > 0)
+            autoSkipRounds = 0;
+        else
+            maybeTriggerAutoLoad('underfill');
     };
 
     const scheduleBatchFlush = () => {
         if (batchFlushTimer || destroyed) return;
-        // First screen populates almost instantaneously (35ms); subsequent batches coalesce every 240ms
-        const delayMs = exploreStore.get_n_items() === 0 ? 35 : 240;
+        // Coalesce first fast sources briefly (90ms) so initial cards settle cleanly; subsequent batches every 240ms
+        const delayMs = exploreStore.get_n_items() === 0 ? 90 : 240;
         batchFlushTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, delayMs, () => {
             batchFlushTimer = 0;
             flushPendingBatches();
@@ -1374,6 +1428,76 @@ export function populateGallery(window, settings, extPath) {
     };
 
     const MAX_CONCURRENT_SEARCHES = 12;
+
+    const pickNextSearchTaskIndex = () => {
+        for (let i = 0; i < searchPendingQueue.length; i++) {
+            const task = searchPendingQueue[i];
+            if (task.warm) return i;
+            const inHost = searchHostActive.get(task.bucket.host) || 0;
+            if (inHost < task.bucket.maxActive) return i;
+        }
+        return -1;
+    };
+
+    const pumpSearchQueue = () => {
+        const cancel = searchCancel;
+        const myGen = searchGen;
+        while (!destroyed && cancel && !cancel.is_cancelled() &&
+            activeSearchWorkers < MAX_CONCURRENT_SEARCHES && searchPendingQueue.length > 0) {
+            const idx = pickNextSearchTaskIndex();
+            if (idx < 0) break;
+            const [task] = searchPendingQueue.splice(idx, 1);
+            const {src, cur, nextPage, bucket, warm, fetchConfig} = task;
+            activeSearchWorkers++;
+            if (!warm)
+                searchHostActive.set(bucket.host, (searchHostActive.get(bucket.host) || 0) + 1);
+            engine.search(src.id, fetchConfig, nextPage, state.wallhavenKey, cancel).then(batch => {
+                if (destroyed || myGen !== searchGen || cancel !== searchCancel || cancel.is_cancelled()) return;
+                cur.loading = false;
+                cur.page = nextPage;
+                cur.exhausted = !batch.hasMore;
+                if (batch.notice === 'wallhaven_key_needed')
+                    wallhavenKeyNotice = true;
+                let addedCount = 0;
+                for (const item of batch.items) {
+                    if (!seenIds.has(item.id) && rawItems.length < 5000) {
+                        seenIds.add(item.id);
+                        rawItems.push(item);
+                        pendingBatchItems.push(item);
+                        addedCount++;
+                    }
+                }
+                if (addedCount > 0) {
+                    autoSkipRounds = 0;
+                    scheduleBatchFlush();
+                } else {
+                    updateFooterOnly(exploreStore.get_n_items());
+                    maybeTriggerAutoLoad('underfill');
+                }
+            }).catch(err => {
+                if (destroyed || myGen !== searchGen || cancel !== searchCancel || cancel.is_cancelled()) return;
+                cur.loading = false;
+                cur.failed = true;
+                const msg = String(err?.message || err);
+                providerErrors.set(src.id, msg);
+                logDiag('search', src.id, msg);
+                updateFooterOnly(exploreStore.get_n_items());
+                maybeTriggerAutoLoad('underfill');
+            }).finally(() => {
+                if (myGen === searchGen) {
+                    activeSearchWorkers = Math.max(0, activeSearchWorkers - 1);
+                    if (!warm) {
+                        const rem = (searchHostActive.get(bucket.host) || 1) - 1;
+                        if (rem <= 0) searchHostActive.delete(bucket.host);
+                        else searchHostActive.set(bucket.host, rem);
+                    }
+                    if (!destroyed && cancel === searchCancel && !cancel.is_cancelled())
+                        pumpSearchQueue();
+                }
+            });
+        }
+    };
+
     const fetchNextPages = (retryFailed = false) => {
         if (showingFavorites || destroyed) return;
         const sources = enabledSources(config);
@@ -1381,10 +1505,10 @@ export function populateGallery(window, settings, extPath) {
             renderExploreGrid(false);
             return;
         }
-        const cancel = searchCancel;
         const hasQuery = config.query.trim().length > 0;
         const hasKey = Boolean(state.wallhavenKey && state.wallhavenKey.trim());
-        const pending = [];
+        const fetchConfig = {...config, gallery_order: searchFetchOrder, _randomSeed: randomSeed};
+        let enqueued = 0;
         for (const src of sources) {
             let cur = cursors.get(src.id);
             if (!cur) {
@@ -1395,98 +1519,61 @@ export function populateGallery(window, settings, extPath) {
             if (cur.failed && !retryFailed) continue;
             const nextPage = cur.page + 1;
             const bucket = engine.sourceHostBucket(src);
-            const warm = engine.hasWarmSearchCache(src.id, config, nextPage, hasKey);
+            const warm = engine.hasWarmSearchCache(src.id, fetchConfig, nextPage, hasKey);
             cur.loading = true;
             cur.failed = false;
             providerErrors.delete(src.id);
-            pending.push({src, cur, nextPage, bucket, warm});
+            searchPendingQueue.push({src, cur, nextPage, bucket, warm, fetchConfig});
+            enqueued++;
         }
-        if (pending.length === 0) return;
+        if (enqueued === 0) return;
 
-        // Priority order: warm RAM/disk cache hits first (<10ms instant fill), then search-capable
-        // when querying, then fast unthrottled CDNs ahead of serial throttled hosts (Arctic Shift/DA).
-        pending.sort((a, b) => {
+        // Priority order: warm RAM/disk cache hits first (<10ms instant fill), then fast unthrottled CDNs
+        // ahead of serial throttled hosts (Arctic Shift/DA), then search-capable when querying.
+        searchPendingQueue.sort((a, b) => {
             if (a.warm !== b.warm) return a.warm ? -1 : 1;
-            if (hasQuery && Boolean(a.src.search) !== Boolean(b.src.search))
-                return a.src.search ? -1 : 1;
             if (a.bucket.throttled !== b.bucket.throttled)
                 return a.bucket.throttled ? 1 : -1;
+            if (hasQuery && Boolean(a.src.search) !== Boolean(b.src.search))
+                return a.src.search ? -1 : 1;
             if (Boolean(a.src.curatedStatic) !== Boolean(b.src.curatedStatic))
                 return a.src.curatedStatic ? 1 : -1;
             return 0;
         });
 
-        let activeWorkers = 0;
-        const hostActive = new Map();
-        const pickNextIndex = () => {
-            for (let i = 0; i < pending.length; i++) {
-                const task = pending[i];
-                if (task.warm) return i;
-                const inHost = hostActive.get(task.bucket.host) || 0;
-                if (inHost < task.bucket.maxActive) return i;
-            }
-            return -1;
-        };
-        const pump = () => {
-            while (!destroyed && cancel === searchCancel && !cancel.is_cancelled() &&
-                activeWorkers < MAX_CONCURRENT_SEARCHES && pending.length > 0) {
-                const idx = pickNextIndex();
-                if (idx < 0) break;
-                const [task] = pending.splice(idx, 1);
-                const {src, cur, nextPage, bucket, warm} = task;
-                activeWorkers++;
-                if (!warm)
-                    hostActive.set(bucket.host, (hostActive.get(bucket.host) || 0) + 1);
-                config._randomSeed = randomSeed;
-                engine.search(src.id, config, nextPage, state.wallhavenKey, cancel).then(batch => {
-                    if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
-                    cur.loading = false;
-                    cur.page = nextPage;
-                    cur.exhausted = !batch.hasMore;
-                    if (batch.notice === 'wallhaven_key_needed')
-                        wallhavenKeyNotice = true;
-                    let addedCount = 0;
-                    for (const item of batch.items) {
-                        if (!seenIds.has(item.id) && rawItems.length < 5000) {
-                            seenIds.add(item.id);
-                            rawItems.push(item);
-                            pendingBatchItems.push(item);
-                            addedCount++;
-                        }
-                    }
-                    if (addedCount > 0) {
-                        consecutiveEmptyPages = 0;
-                        scheduleBatchFlush();
-                    } else {
-                        const anyStillLoading = [...cursors.values()].some(c => c.loading);
-                        if (!anyStillLoading) consecutiveEmptyPages++;
-                        updateFooterOnly(exploreStore.get_n_items());
-                    }
-                }).catch(err => {
-                    if (destroyed || cancel !== searchCancel || cancel.is_cancelled()) return;
-                    cur.loading = false;
-                    cur.failed = true;
-                    const msg = String(err?.message || err);
-                    providerErrors.set(src.id, msg);
-                    logDiag('search', src.id, msg);
-                    updateFooterOnly(exploreStore.get_n_items());
-                }).finally(() => {
-                    activeWorkers--;
-                    if (!warm) {
-                        const rem = (hostActive.get(bucket.host) || 1) - 1;
-                        if (rem <= 0) hostActive.delete(bucket.host);
-                        else hostActive.set(bucket.host, rem);
-                    }
-                    pump();
-                });
-            }
-        };
         updateFooterOnly(exploreStore.get_n_items());
-        pump();
+        pumpSearchQueue();
+    };
+
+    const maybeTriggerAutoLoad = (reason = 'scroll') => {
+        if (destroyed || showingFavorites || rawItems.length >= 5000) return;
+        const anyReadyForMore = [...cursors.values()].some(c => !c.loading && !c.exhausted && !c.failed);
+        if (!anyReadyForMore) return;
+        const now = Date.now();
+        const vadjCur = exploreScroll.get_vadjustment();
+        const max = Math.max(0, vadjCur.upper - vadjCur.page_size);
+        const threshold = Math.max(0, max - Math.min(600, Math.max(260, vadjCur.page_size * 0.75)));
+        if (reason === 'scroll') {
+            if (now - lastAutoFetchMs < 650) return;
+            if (max <= 0 || vadjCur.value < threshold) return;
+        } else {
+            if (autoSkipRounds >= MAX_AUTO_SKIP_ROUNDS) return;
+            if (now - lastAutoFetchMs < 450) return;
+            const underfilled = exploreStore.get_n_items() < 16;
+            const nearBottom = max > 0 && vadjCur.value >= threshold && !isUserScrolling;
+            if (!underfilled && !nearBottom) return;
+            autoSkipRounds++;
+        }
+        lastAutoFetchMs = now;
+        fetchNextPages(false);
     };
 
     const startFreshSearch = () => {
         searchGen++;
+        searchFetchOrder = config.gallery_order || 'source';
+        searchPendingQueue.length = 0;
+        activeSearchWorkers = 0;
+        searchHostActive.clear();
         if (searchTimer) {
             GLib.Source.remove(searchTimer);
             searchTimer = 0;
@@ -1509,10 +1596,12 @@ export function populateGallery(window, settings, extPath) {
         seenIds.clear();
         displayedIds = [];
         displayedIdSet.clear();
+        displayedUrlSet.clear();
+        displayedHashSet.clear();
         cursors.clear();
         providerErrors.clear();
         wallhavenKeyNotice = false;
-        consecutiveEmptyPages = 0;
+        autoSkipRounds = 0;
         if (config.behavior.history_enabled && config.query.trim()) {
             const q = config.query.trim();
             config.behavior.search_history = [q, ...config.behavior.search_history.filter(x => x !== q)].slice(0, 20);
@@ -1567,24 +1656,16 @@ export function populateGallery(window, settings, extPath) {
             flushDeferredThumbBinds();
             flushDeadCardPrune();
             prefetchBelowViewport();
+            maybeTriggerAutoLoad('scroll');
             return GLib.SOURCE_REMOVE;
         });
 
         if (showingFavorites) return;
         const now = Date.now();
-        if (now < suppressScrollUntilMs) return;
         if (val <= prev + 1) return; // ONLY on genuine downward scroll
-        if (consecutiveEmptyPages >= 2) return;
-        if (now - lastAutoFetchMs < 500) return;
-        const max = vadj.upper - vadj.page_size;
-        if (max <= 200) return;
-        const threshold = max - Math.min(480, vadj.page_size * 0.55);
-        if (val < threshold) return;
-        const anyLoading = [...cursors.values()].some(c => c.loading);
-        const anyMore = [...cursors.values()].some(c => !c.exhausted && !c.failed);
-        if (anyLoading || !anyMore) return;
-        lastAutoFetchMs = now;
-        fetchNextPages(false);
+        autoSkipRounds = 0;
+        if (now < suppressScrollUntilMs) return;
+        maybeTriggerAutoLoad('scroll');
     });
 
     const runSearchImmediate = () => {
@@ -1604,7 +1685,7 @@ export function populateGallery(window, settings, extPath) {
     searchEntry.connect('search-changed', () => {
         if (suppressSearchChanged) return;
         if (searchTimer) GLib.Source.remove(searchTimer);
-        searchTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 340, () => {
+        searchTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 220, () => {
             searchTimer = 0;
             runSearchImmediate();
             return GLib.SOURCE_REMOVE;
@@ -1615,20 +1696,12 @@ export function populateGallery(window, settings, extPath) {
         const entry = sortEntries[sortDrop.selected];
         if (!entry || config.gallery_order === entry[0]) return;
         config.gallery_order = entry[0];
-        if (entry[0] === 'random') {
+        if (entry[0] === 'random')
             randomSeed = Math.floor(Math.random() * 1e9) || 1;
-            engine.clearSearchCache();
-        }
         saveConfig(config);
         syncCompatAndSummaries();
-        // Always re-query active providers so server-side sorting (relevance, date_added,
-        // favorites/resolution, ratios=landscape, random) fetches genuinely sorted pages.
-        if (!showingFavorites) {
-            startFreshSearch();
-        } else {
-            exploreDirtyWhileFav = true;
-            renderExploreGrid(true);
-        }
+        // Pure client-side reorder of already-loaded items (never wipes/re-fetches new wallpapers)
+        renderExploreGrid(true);
     });
     categoriesBtn.connect('clicked', () => openTopicsDialog(window, state));
     sourcesBtn.connect('clicked', () => openSourcesDialog(window, state));
@@ -1645,7 +1718,7 @@ export function populateGallery(window, settings, extPath) {
     });
     refreshKeepBtn.connect('clicked', () => {
         toolsPopover.popdown();
-        consecutiveEmptyPages = 0;
+        autoSkipRounds = 0;
         fetchNextPages(true);
     });
     refreshAllBtn.connect('clicked', () => {
@@ -1654,11 +1727,11 @@ export function populateGallery(window, settings, extPath) {
         startFreshSearch();
     });
     retryFailedBtn.connect('clicked', () => {
-        consecutiveEmptyPages = 0;
+        autoSkipRounds = 0;
         fetchNextPages(true);
     });
     loadMoreBtn.connect('clicked', () => {
-        consecutiveEmptyPages = 0;
+        autoSkipRounds = 0;
         suppressScrollUntilMs = Date.now() + 500;
         fetchNextPages(false);
     });
@@ -2552,6 +2625,11 @@ export function populateGallery(window, settings, extPath) {
         boundListItems.clear();
         uiStateListeners.clear();
         deferredThumbBinds.clear();
+        searchPendingQueue.length = 0;
+        searchHostActive.clear();
+        activeSearchWorkers = 0;
+        displayedUrlSet.clear();
+        displayedHashSet.clear();
         if (searchCancel) { searchCancel.cancel(); searchCancel = null; }
         if (prefetchCancel) { prefetchCancel.cancel(); prefetchCancel = null; }
         if (dlThumbCancel) { dlThumbCancel.cancel(); dlThumbCancel = null; }
@@ -2579,6 +2657,32 @@ export function populateGallery(window, settings, extPath) {
     window.connect('close-request', () => { cleanup(); return false; });
     window.connect('destroy', cleanup);
 
+    const refreshOwnedMatches = () => {
+        if (destroyed) return;
+        const inv = engine.localInventory;
+        const updateList = list => {
+            for (const item of list) {
+                if (!item || item.local) continue;
+                const match = inv && inv.size > 0
+                    ? inv.matchRemoteItem(item, item._dhash64 || '')
+                    : null;
+                if (match?.entry) {
+                    item._ownedLocal = {
+                        path: match.entry.path,
+                        uri: match.entry.uri,
+                        reason: match.reason,
+                        distance: match.distance,
+                    };
+                } else if (item._ownedLocal) {
+                    item._ownedLocal = null;
+                }
+            }
+        };
+        updateList(rawItems);
+        updateList(config.favorites);
+        syncBoundCards({owned: true});
+    };
+
     // Live directory inventory & Gio.FileMonitor watcher for local_directory + download_directory
     const syncDirectoryWatchers = () => {
         if (destroyed) return;
@@ -2589,9 +2693,7 @@ export function populateGallery(window, settings, extPath) {
         engine.refreshLocalInventoryAsync(config.local_directory, dlDir, downloads).then(() => {
             if (destroyed) return;
             renderDownloads();
-            if (!showingFavorites && exploreStore.get_n_items() > 0 && !isUserScrolling)
-                renderExploreGrid(false);
-            syncBoundCards({owned: true});
+            refreshOwnedMatches();
             notifyUiState({type: 'inventory'});
         }).catch(() => {});
         engine.watchDirectories(dirs, () => {
@@ -2609,10 +2711,9 @@ export function populateGallery(window, settings, extPath) {
                         cur.failed = false;
                     }
                     startFreshSearch();
-                } else if (!showingFavorites && exploreStore.get_n_items() > 0 && !isUserScrolling) {
-                    renderExploreGrid(false);
+                } else {
+                    refreshOwnedMatches();
                 }
-                syncBoundCards({owned: true});
                 notifyUiState({type: 'inventory'});
             }).catch(() => {});
         });

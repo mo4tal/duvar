@@ -1080,10 +1080,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
                     parsed.push(it);
             } catch {}
         }
-        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
-        const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
-            : accepted;
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 20};
     }
 
@@ -1104,10 +1101,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             if (needle) it._serverMatchedQuery = true;
             if (topicTerms.length > 0) it._serverMatchedTopics = true;
         }
-        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
-        const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
-            : accepted;
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: parsed.length >= 12 && page < 5};
     }
 
@@ -1115,10 +1109,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         if (!config.policy.safe || page > 1) return {items: [], rejected: 0, hasMore: false};
         const xml = await engine.fetchText(src.params.url, 2 * 1024 * 1024, cancellable);
         const parsed = parseSpaceRss(src, xml).filter(it => !needle || tokensMatch(needle, `${it.title} ${it.tags.join(' ')}`));
-        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
-        const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
-            : accepted;
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1195,10 +1186,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             if (needle) it._serverMatchedQuery = true;
             parsed.push(it);
         }
-        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
-        const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
-            : accepted;
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1292,7 +1280,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         }
         const accepted = parsed.filter(w => policyAccepts(config.policy, w));
         const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            ? await engine.filterAliveItems(accepted, cancellable, 10, 1500)
             : accepted;
         return {items: items.slice(0, 24), rejected: parsed.length - Math.min(items.length, 24), hasMore: data?.endOfRecords === false};
     }
@@ -1328,7 +1316,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         }
         const accepted = parsed.filter(w => protectExtraItem(w) && policyAccepts(config.policy, w));
         const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            ? await engine.filterAliveItems(accepted, cancellable, 10, 1500)
             : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: list.length >= 20};
     }
@@ -1357,10 +1345,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             }
             if (parsed.length >= 48) break;
         }
-        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
-        const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
-            : accepted;
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1386,10 +1371,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             }
             if (parsed.length >= 48) break;
         }
-        const accepted = parsed.filter(w => policyAccepts(config.policy, w));
-        const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
-            : accepted;
+        const items = parsed.filter(w => policyAccepts(config.policy, w));
         return {items, rejected: parsed.length - items.length, hasMore: false};
     }
 
@@ -1735,7 +1717,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             }
             const accepted = parsed.filter(w => policyAccepts(config.policy, w));
             const items = typeof engine.filterAliveItems === 'function'
-                ? await engine.filterAliveItems(accepted, cancellable, 8)
+                ? await engine.filterAliveItems(accepted, cancellable, 10, 1600)
                 : accepted;
             return {items, rejected: parsed.length - items.length, hasMore: Boolean(nextAfter)};
         }
@@ -1752,18 +1734,18 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
         };
         const url = queryUrl('https://arctic-shift.photon-reddit.com/api/posts/search', params);
         let data = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 2; attempt++) {
             try {
                 data = await engine.fetchJson(url, cancellable);
                 break;
             } catch (err) {
                 const msg = String(err?.message || '');
-                if (attempt < 2 && (msg.includes('422') || msg.includes('429')) && !cancellable?.is_cancelled()) {
+                if (attempt < 1 && (msg.includes('422') || msg.includes('429')) && !cancellable?.is_cancelled()) {
                     // Gently widen the shared Arctic Shift pacing window so parallel lanes don't cascade 422s
-                    engine.bumpHostBackoff?.('arctic-shift.photon-reddit.com', 1800 * (attempt + 1));
+                    engine.bumpHostBackoff?.('arctic-shift.photon-reddit.com', 1400);
                     await new Promise((resolve, reject) => {
                         let cid = 0;
-                        const tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1600 * (attempt + 1), () => {
+                        const tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1100, () => {
                             if (cid && cancellable && !cancellable.is_cancelled()) {
                                 try { cancellable.disconnect(cid); } catch {}
                                 cid = 0;
@@ -1801,7 +1783,7 @@ export async function searchExtraSource(engine, src, config, page, cancellable) 
             engine._redditCursors.set(cursorKey, String(oldestSec - 1));
         const accepted = parsed.filter(w => policyAccepts(config.policy, w));
         const items = typeof engine.filterAliveItems === 'function'
-            ? await engine.filterAliveItems(accepted, cancellable, 8)
+            ? await engine.filterAliveItems(accepted, cancellable, 10, 1600)
             : accepted;
         return {items, rejected: parsed.length - items.length, hasMore: posts.length >= 30 && oldestSec > 0};
     }

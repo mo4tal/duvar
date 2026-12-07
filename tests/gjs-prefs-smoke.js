@@ -189,11 +189,41 @@ app.connect('activate', () => {
                 () => grid.get_model().get_n_items() === 32,
                 `Expected second local page (32 items total), got ${grid.get_model().get_n_items()}`
             );
-            // Switch sort back to resolution -> scroll must stay pinned at 0, not runaway!
-            sorting.set_selected(2);
+            const collectGridIds = () => {
+                const m = grid.get_model();
+                const ids = new Set();
+                for (let i = 0; i < m.get_n_items(); i++) {
+                    const it = m.get_item(i)?.item;
+                    if (it?.id) ids.add(it.id);
+                }
+                return ids;
+            };
+            const idsBeforeSort = collectGridIds();
+            if (idsBeforeSort.size !== 32)
+                throw new Error(`Expected 32 unique IDs before sort, got ${idsBeforeSort.size}`);
+            // Switch sort to resolution & random -> must reorder existing 32 items in place (never wipe/re-fetch back to 24!)
+            sorting.set_selected(2); // resolution
             await delay(450);
             if (exploreVadj.get_value() > 1)
                 throw new Error(`Local sort caused runaway scroll (value=${exploreVadj.get_value()})`);
+            if (grid.get_model().get_n_items() !== 32)
+                throw new Error(`Sort changed item count from 32 to ${grid.get_model().get_n_items()}`);
+            const idsAfterResSort = collectGridIds();
+            for (const id of idsBeforeSort) {
+                if (!idsAfterResSort.has(id))
+                    throw new Error(`Sort dropped existing item ${id}`);
+            }
+            sorting.set_selected(4); // random
+            await delay(200);
+            if (grid.get_model().get_n_items() !== 32)
+                throw new Error(`Random sort changed item count from 32 to ${grid.get_model().get_n_items()}`);
+            const idsAfterRandSort = collectGridIds();
+            for (const id of idsBeforeSort) {
+                if (!idsAfterRandSort.has(id))
+                    throw new Error(`Random sort dropped existing item ${id}`);
+            }
+            sorting.set_selected(2); // back to resolution
+            await delay(150);
 
             // 8c. Verify Lightbox favorite toggle updates Explore card visually in place (add & remove)
             const firstCardFav = () => {
@@ -234,6 +264,21 @@ app.connect('activate', () => {
             const cardFavAfterRem = firstCardFav();
             if (cardFavAfterRem.active || cardFavAfterRem.icon_name !== 'non-starred-symbolic' || cardFavAfterRem.has_css_class('duvar-fav-active'))
                 throw new Error(`Explore card did not visually sync after Lightbox favorite remove (active=${cardFavAfterRem.active}, icon=${cardFavAfterRem.icon_name})`);
+
+            // 8e. Verify "Daha önce görülmüşleri gizle" hides session-seen items immediately and restores them when turned off
+            const toolsBtn = widgets(exploreTab).find(w => w instanceof Gtk.MenuButton);
+            const toolsPop = toolsBtn?.get_popover?.();
+            const hideSeenCheck = toolsPop ? widgets(toolsPop).find(w => w instanceof Gtk.CheckButton) : null;
+            if (!hideSeenCheck) throw new Error('Missing hide_seen CheckButton in tools popover');
+            hideSeenCheck.set_active(true);
+            await delay(200);
+            const countAfterHide = grid.get_model().get_n_items();
+            if (countAfterHide >= 32)
+                throw new Error(`Expected hide_seen to hide bound seen items (< 32), got ${countAfterHide}`);
+            hideSeenCheck.set_active(false);
+            await delay(150);
+            if (grid.get_model().get_n_items() !== 32)
+                throw new Error(`Disabling hide_seen did not restore all 32 items (got ${grid.get_model().get_n_items()})`);
 
             // Restore favorites mode for step 8d/9 checks
             if (favBtn) favBtn.set_active(true);
@@ -299,6 +344,8 @@ app.connect('activate', () => {
                 lightbox_fav_live_sync: true,
                 favorites_recycle_sync: true,
                 filters_reset_clean: true,
+                sort_reorders_existing: true,
+                hide_seen_immediate: true,
                 colors_tab: true,
                 sources_12: true,
                 topics_200_live_filter: true,

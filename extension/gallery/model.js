@@ -8,7 +8,7 @@ import {
 } from './sources-catalog.js';
 
 export {makeCustomRedditSource, normalizeSubredditName, SOURCE_BY_ID, SOURCE_BY_KEY, SOURCES};
-export const APP_VERSION = '0.14.1';
+export const APP_VERSION = '0.14.2';
 export const CURRENT_SCHEMA_VERSION = 3;
 
 export const Rating = Object.freeze({

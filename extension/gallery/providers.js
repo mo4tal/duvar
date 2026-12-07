@@ -738,10 +738,18 @@ function deterministicHash(str, seed = 1) {
 
 export class GalleryEngine {
     constructor(cacheMib = 256) {
+        // Dedicated fast-fail session for search JSON/RSS APIs & HEAD probes
         this._session = new Soup.Session({
+            max_conns: 40,
+            max_conns_per_host: 6,
+            timeout: 10,
+            user_agent: `Duvar/${APP_VERSION} (GNOME Shell Extension; +https://github.com/mo4tal/duvar)`,
+        });
+        // Isolated session for thumbnails, previews, originals & downloads so scrolling never lags behind slow search APIs
+        this._mediaSession = new Soup.Session({
             max_conns: 48,
             max_conns_per_host: 8,
-            timeout: 18,
+            timeout: 20,
             user_agent: `Duvar/${APP_VERSION} (GNOME Shell Extension; +https://github.com/mo4tal/duvar)`,
         });
         this._cacheMib = cacheMib;
@@ -1092,6 +1100,7 @@ export class GalleryEngine {
         this._encodeQueue = [];
         cancelPendingLocalIndexSave();
         this._session.abort();
+        this._mediaSession.abort();
         for (const task of this._thumbQueue) {
             task.innerCancel?.cancel();
             task.reject(new Error('Kapatıldı'));
@@ -1217,9 +1226,10 @@ export class GalleryEngine {
                         reqHeaders.replace(k, String(v));
                 }
             }
-            this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancellable, (_sess, res) => {
+            const sess = imageOnly ? this._mediaSession : this._session;
+            sess.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancellable, (_sess, res) => {
                 try {
-                    const bytes = this._session.send_and_read_finish(res);
+                    const bytes = sess.send_and_read_finish(res);
                     const status = msg.get_status();
                     if (status === 429) {
                         const retryRaw = msg.get_response_headers()?.get_one('Retry-After');
@@ -1260,10 +1270,10 @@ export class GalleryEngine {
     }
 
     /**
-     * Ultra-lightweight HTTP HEAD liveness probe (zero body bytes downloaded, 4.5s cap).
+     * Ultra-lightweight HTTP HEAD liveness probe (zero body bytes downloaded, 1.5s cap).
      * Used to filter deleted i.redd.it / Imgur / federated images BEFORE they ever enter Explore.
      */
-    probeImageAlive(url, cancellable, timeoutMs = 4500) {
+    probeImageAlive(url, cancellable, timeoutMs = 1500) {
         try {
             validateHttpsUrl(url);
         } catch {
@@ -1287,7 +1297,7 @@ export class GalleryEngine {
                 }
                 resolve(val);
             };
-            let tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
+            let tid = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(300, timeoutMs), () => {
                 tid = 0;
                 localCancel.cancel();
                 finish(true);
@@ -1333,9 +1343,10 @@ export class GalleryEngine {
         });
     }
 
-    async filterAliveItems(items, cancellable, concurrency = 8) {
+    async filterAliveItems(items, cancellable, concurrency = 10, budgetMs = 1800) {
         if (!Array.isArray(items) || items.length === 0) return [];
         const results = new Array(items.length).fill(null);
+        const deadline = Date.now() + Math.max(400, budgetMs);
         let cursor = 0;
         const worker = async () => {
             while (!this._destroyed && !cancellable?.is_cancelled()) {
@@ -1346,14 +1357,23 @@ export class GalleryEngine {
                     results[idx] = item;
                     continue;
                 }
-                const alive = await this.probeImageAlive(item.image, cancellable);
+                const remaining = deadline - Date.now();
+                if (remaining <= 150) {
+                    // Wall-clock budget reached: keep remaining items optimistically;
+                    // any dead thumbnail is still pruned automatically on load.
+                    results[idx] = item;
+                    continue;
+                }
+                const probeCap = Math.min(1400, remaining);
+                const alive = await this.probeImageAlive(item.image, cancellable, probeCap);
                 if (alive) {
                     results[idx] = item;
                     continue;
                 }
                 // Original URL is dead (404/removed): rescue via full-res preview_url ONLY if distinct & alive
-                if (item.preview_url && item.preview_url !== item.image) {
-                    const prevAlive = await this.probeImageAlive(item.preview_url, cancellable);
+                const rem2 = deadline - Date.now();
+                if (rem2 > 150 && item.preview_url && item.preview_url !== item.image) {
+                    const prevAlive = await this.probeImageAlive(item.preview_url, cancellable, Math.min(1200, rem2));
                     if (prevAlive) {
                         item.image = item.preview_url;
                         results[idx] = item;
@@ -2137,8 +2157,7 @@ export class GalleryEngine {
                 parsed.push(item);
             } catch {}
         }
-        const accepted = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
-        const items = await this.filterAliveItems(accepted, cancellable, 8);
+        const items = parsed.filter(w => protectItem(w) && policyAccepts(config.policy, w));
         const pageCount = Number(data?.page_count);
         return {
             items,
@@ -2541,47 +2560,59 @@ export class GalleryEngine {
             offset: (page - 1) * 8,
         }), cancellable);
         const ids = Array.isArray(data?.objectIDs) ? data.objectIDs.slice(0, 8) : [];
+        const perObj = new Array(ids.length).fill(null);
+        let objCursor = 0;
+        const fetchObjWorker = async () => {
+            while (!cancellable?.is_cancelled()) {
+                const idx = objCursor++;
+                if (idx >= ids.length) break;
+                const id = ids[idx];
+                try {
+                    const v = await this.fetchJson(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`, cancellable);
+                    if (v?.isPublicDomain !== true) continue;
+                    const primary = String(v.primaryImage ?? '');
+                    const primaryThumb = String(v.primaryImageSmall ?? '');
+                    const extras = Array.isArray(v.additionalImages)
+                        ? v.additionalImages.map(String).filter(u => isImageUrl(u) && u !== primary).slice(0, 3)
+                        : [];
+                    const imgList = [];
+                    if (isImageUrl(primary) && isImageUrl(primaryThumb))
+                        imgList.push({image: primary, thumb: primaryThumb});
+                    for (const u of extras)
+                        imgList.push({image: u, thumb: u});
+                    const baseTitle = String(v.title ?? 'The Met');
+                    const author = String(v.artistDisplayName ?? '');
+                    const landing = String(v.objectURL ?? '');
+                    const createdAt = parseDate(v.metadataDate);
+                    const tags = [
+                        ...(Array.isArray(v.tags) ? v.tags.map(t => String(t.term ?? '')) : []),
+                        String(v.classification ?? ''),
+                        String(v.medium ?? ''),
+                    ].filter(Boolean);
+                    const totalImgs = imgList.length;
+                    const batchOut = [];
+                    for (let i = 0; i < totalImgs; i++) {
+                        const w = blankItem('The Met', i === 0 ? `met:${id}` : `met:${id}#${i + 1}`);
+                        w.title = totalImgs > 1 ? `${baseTitle} (${i + 1}/${totalImgs})` : baseTitle;
+                        w.image = imgList[i].image;
+                        w.thumbnail = imgList[i].thumb;
+                        w.preview_url = w.image;
+                        w.author = author;
+                        w.landing = landing;
+                        w.license = 'CC0 · The Metropolitan Museum of Art';
+                        w.created_at = createdAt;
+                        w.tags = tags;
+                        if (topicTerms.length > 0) w._serverMatchedTopics = true;
+                        batchOut.push(w);
+                    }
+                    perObj[idx] = batchOut;
+                } catch {}
+            }
+        };
+        await Promise.all(Array.from({length: Math.min(4, ids.length)}, () => fetchObjWorker()));
         const parsed = [];
-        for (const id of ids) {
-            if (cancellable?.is_cancelled()) break;
-            try {
-                const v = await this.fetchJson(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`, cancellable);
-                if (v?.isPublicDomain !== true) continue;
-                const primary = String(v.primaryImage ?? '');
-                const primaryThumb = String(v.primaryImageSmall ?? '');
-                const extras = Array.isArray(v.additionalImages)
-                    ? v.additionalImages.map(String).filter(u => isImageUrl(u) && u !== primary).slice(0, 3)
-                    : [];
-                const imgList = [];
-                if (isImageUrl(primary) && isImageUrl(primaryThumb))
-                    imgList.push({image: primary, thumb: primaryThumb});
-                for (const u of extras)
-                    imgList.push({image: u, thumb: u});
-                const baseTitle = String(v.title ?? 'The Met');
-                const author = String(v.artistDisplayName ?? '');
-                const landing = String(v.objectURL ?? '');
-                const createdAt = parseDate(v.metadataDate);
-                const tags = [
-                    ...(Array.isArray(v.tags) ? v.tags.map(t => String(t.term ?? '')) : []),
-                    String(v.classification ?? ''),
-                    String(v.medium ?? ''),
-                ].filter(Boolean);
-                const totalImgs = imgList.length;
-                for (let i = 0; i < totalImgs; i++) {
-                    const w = blankItem('The Met', i === 0 ? `met:${id}` : `met:${id}#${i + 1}`);
-                    w.title = totalImgs > 1 ? `${baseTitle} (${i + 1}/${totalImgs})` : baseTitle;
-                    w.image = imgList[i].image;
-                    w.thumbnail = imgList[i].thumb;
-                    w.preview_url = w.image;
-                    w.author = author;
-                    w.landing = landing;
-                    w.license = 'CC0 · The Metropolitan Museum of Art';
-                    w.created_at = createdAt;
-                    w.tags = tags;
-                    if (topicTerms.length > 0) w._serverMatchedTopics = true;
-                    parsed.push(w);
-                }
-            } catch {}
+        for (const chunk of perObj) {
+            if (Array.isArray(chunk)) parsed.push(...chunk);
         }
         const items = parsed.filter(w => policyAccepts(config.policy, w));
         const total = Number(data?.total);

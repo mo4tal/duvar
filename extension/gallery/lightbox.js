@@ -734,6 +734,7 @@ export function openLightbox(parent, state, initialItems, startIndex, options = 
         }
         index = Math.max(0, Math.min(items.length - 1, index));
         const item = currentItem();
+        options.onViewed?.(item);
         dialog.title = item.title || 'Duvar';
         winTitle.title = item.title || 'Duvar';
         winTitle.subtitle = item.provider || '';

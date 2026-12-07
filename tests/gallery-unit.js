@@ -32,7 +32,7 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.14.1', `Expected APP_VERSION 0.14.1, got ${APP_VERSION}`);
+assert(APP_VERSION === '0.14.2', `Expected APP_VERSION 0.14.2, got ${APP_VERSION}`);
 assert(CURRENT_SCHEMA_VERSION === 3, `Expected CURRENT_SCHEMA_VERSION 3, got ${CURRENT_SCHEMA_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction
@@ -512,8 +512,12 @@ try {
     mem.recordSeen(seenSfw, 1_700_000_000);
     // During the SAME browse session, newly seen card must NOT lose novelty mid-scroll
     assert(mem.noveltyDelta(seenSfw.id, 1_700_000_005) === 28 && !mem.hasSeenBeforeSession(seenSfw.id), 'Session-frozen novelty prevents mid-scroll card reshuffling');
+    const engagedFresh = {id: 'wh:engaged1', provider: 'Wallhaven', title: 'Peak', tags: ['mountain'], width: 3840, height: 2160, rating: Rating.SAFE, image: 'https://example.org/4.jpg'};
+    mem.recordEngagement(engagedFresh, SeenFlag.OPENED, 2, 1_700_000_006);
+    assert(!mem.hasSeenBeforeSession(engagedFresh.id), 'Newly engaged item stays in _sessionNewKeys until next beginBrowseSession()');
     // Starting next browse session activates full seen-decay penalty
     mem.beginBrowseSession();
+    assert(mem.hasSeenBeforeSession(engagedFresh.id), 'Engaged item becomes seen-before-session after beginBrowseSession()');
     mem.recordSeen(sensItem, 1_700_000_000);
     mem.recordEngagement(seenSfw, SeenFlag.APPLIED, 8, 1_700_000_010);
     mem.flush(true);
@@ -762,6 +766,26 @@ for (const f of jsFiles) {
         if (prevXdgCfg) GLib.setenv('XDG_CONFIG_HOME', prevXdgCfg, true);
         else GLib.unsetenv('XDG_CONFIG_HOME');
         try { GLib.spawn_command_line_sync(`rm -rf "${tmpCfgDir}"`); } catch {}
+    }
+
+    // Budgeted filterAliveItems preserves unprobed items cleanly when wall-clock budget expires
+    {
+        const eng = new GalleryEngine(64);
+        let probeCalls = 0;
+        eng.probeImageAlive = async () => {
+            probeCalls++;
+            await new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => { r(); return GLib.SOURCE_REMOVE; }));
+            return true;
+        };
+        const sample = Array.from({length: 12}, (_, idx) => ({
+            id: `alive:${idx}`,
+            image: `https://example.org/${idx}.jpg`,
+            local: false,
+        }));
+        const out = await eng.filterAliveItems(sample, null, 2, 50);
+        assert(out.length === 12, `Budgeted filterAliveItems expected 12 preserved items, got ${out.length}`);
+        assert(probeCalls < 12, `Expected wall-clock budget to skip remaining probes (called ${probeCalls}/12)`);
+        eng.destroy();
     }
 }
 

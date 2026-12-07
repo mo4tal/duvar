@@ -291,6 +291,7 @@ export class DiscoveryMemory {
         const target = (sensitive && !this._rememberSensitive) ? this._ephemeral : this._records;
         let rec = target.get(key);
         if (!rec) {
+            this._sessionNewKeys.add(key);
             rec = {first: nowSec, last: nowSec, count: 1, flags: 0};
             target.set(key, rec);
         }

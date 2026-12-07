@@ -2,6 +2,22 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.14.2] — 2026-12-07
+
+### Fixed
+- **Non-Blocking Infinite Scroll & Shared Search Scheduler (`ui.js`):**
+  - Replaced per-call local worker state with a shared `pumpSearchQueue` scheduler so one slow or rate-limited source no longer blocks idle sources from fetching subsequent pages on scroll or **Load More**.
+  - Added `maybeTriggerAutoLoad()` with underfill auto-paging (`MAX_AUTO_SKIP_ROUNDS = 5`) and scroll-settle triggers so pagination never stalls when hitting the bottom during `suppressScrollUntilMs` or when an initial page is filtered down.
+- **Pure Client-Side Sort Reordering (`ui.js`):**
+  - Changing the **Explore** sort dropdown now reorders already-loaded wallpapers in place (`renderExploreGrid(true)`) instead of clearing caches and re-fetching new remote pages; `searchFetchOrder` stays pinned per search session so server cursors remain consistent.
+- **Zero Top-Spawning Cards (`ui.js`):**
+  - Once `exploreStore` has items, `flushPendingBatches()` always appends deduplicated new arrivals (`displayedIdSet` / `displayedUrlSet` / `displayedHashSet`) cleanly to the tail instead of splicing above the viewport; background inventory refreshes (`refreshOwnedMatches`) update ownership badges in place without re-sorting the grid.
+- **Faster Search & Non-Blocking Media Pipeline (`providers.js`, `adapters-extra.js`, `ui.js`):**
+  - Isolated `_mediaSession` (thumbnails, previews, originals, downloads) from `_session` (10s fast-fail JSON/RSS/HEAD APIs) so thumbnail loading and scrolling never contend with slow search feeds.
+  - Added wall-clock-budgeted `filterAliveItems(..., 10, 1800)` + 1.5s `probeImageAlive()`, removed blocking HEAD sweeps on reliable live feeds (`Openverse`, `ArtStation`, `DeviantArt RSS`, `Space RSS`, `Flickr`, `Mastodon`, `Misskey`), parallelized `The Met` object fetches (4-way), capped Arctic Shift retry to 1 quick retry, and lowered search debounce to `220 ms`.
+- **Reliable "Hide Already-Seen" & Lightbox Seen Tracking (`ui.js`, `discovery.js`, `lightbox.js`):**
+  - Toggling **Hide already-seen wallpapers** (`hideSeenCheck`) now commits session-seen items immediately (`beginBrowseSession()` + `flush(false)`) and triggers underfill paging if needed; Lightbox `←`/`→` browsing records seen items via `onViewed`, and `DiscoveryMemory.recordEngagement()` tracks new entries in `_sessionNewKeys`.
+
 ## [0.14.1] — 2026-12-03
 
 ### Fixed
