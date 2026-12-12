@@ -19,7 +19,7 @@ const SELF_UID = (() => {
 })();
 
 function isHostProcessAlive(pidStr) {
-    if (!/^\d+$/.test(pidStr))
+    if (!/^\d+$/.test(pidStr) || pidStr === '1')
         return false;
     const procPath = `/proc/${pidStr}`;
     try {

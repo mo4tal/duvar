@@ -72,7 +72,7 @@ try {
     writeFile(`${braveRoot}/Default/Preferences`, origBravePrefs, 0o600);
     Gio.File.new_for_path(`${braveRoot}/SingletonLock`).make_symbolic_link(`${host}-999999999`, null);
 
-    // Thorium with PID 1 (owned by UID 0 root, not current user -> stale lock bypassed!).
+    // Thorium with PID 1 (init/container entrypoint and UID 0 on desktop -> stale lock bypassed!).
     const thoriumRoot = GLib.build_filenamev([env.configDir, 'thorium']);
     GLib.mkdir_with_parents(`${thoriumRoot}/Default`, 0o700);
     writeFile(`${thoriumRoot}/Default/Preferences`, JSON.stringify({extensions: {theme: {system_theme: 0}}}), 0o600);
