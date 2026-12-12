@@ -3,6 +3,10 @@ import {
     capsuleAlphas, colors, contrast, layers, nativeAccent, opticalProfile,
     panelSliceMode, profiles, validAnalysis, validHues,
 } from '../extension/lib/paletteMath.js';
+import {
+    chromiumColorVariant, chromiumManifestTheme, chromiumPrefsSeed,
+    geckoChromeCss, qutebrowserThemePy, skColorInt32, vivaldiThemeCss, vivaldiThemeJson,
+} from '../extension/lib/browserPalettes.js';
 import {blurAccentCss, shellCss} from '../extension/lib/paletteCss.js';
 import {gtkCss} from '../extension/lib/gtkCss.js';
 
@@ -222,9 +226,64 @@ if (/\.dialog-list-item\s*\{[^}]*background-color:\s+(?!transparent\b)/.test(lig
 
 // Verify GTK3/GTK4/Libadwaita token completeness and @media safety.
 const gtk3Light = gtkCss(colors(200, 0, false), false, false, true);
+const gtk4Dark = gtkCss(colors(200, 0, true), true, true, true);
 for (const token of ['@define-color theme_bg_color', '@define-color theme_selected_bg_color', '@define-color accent_bg_color']) {
     if (!gtk3Light.includes(token))
         throw new Error(`GTK3 CSS missing ${token}`);
+}
+for (const browserSelector of [
+    'window.background, window.background.csd',
+    'headerbar.header-bar.titlebar',
+    'notebook tab:checked',
+    'notebook:focus tab:checked',
+    'entry > text > selection',
+    'textview.view > text > selection',
+    'treeview.view treeview.view.cell:selected:focus',
+    'scrollbar trough',
+]) {
+    if (!gtk4Dark.includes(browserSelector) || !gtk3Light.includes(browserSelector))
+        throw new Error(`Standalone GTK CSS missing browser mixer selector: ${browserSelector}`);
+}
+if (!gtk4Dark.includes('popover.background.menu > contents'))
+    throw new Error('GTK4 standalone CSS missing popover.background.menu > contents');
+if (!gtk3Light.includes('popover.background, menu, .menu'))
+    throw new Error('GTK3 standalone CSS missing popover.background, menu, .menu');
+// Verify browser palettes across all 10 profiles x 2 modes x (360 hues + neutral).
+for (const hue of [null, 0, 45, 120, 210, 299, 340]) {
+    for (const dark of [false, true]) {
+        for (let idx = 0; idx < profiles.length; idx++) {
+            const c = colors(hue, idx, dark);
+            const other = colors(hue, idx, !dark);
+            const pair = dark ? {light: other, dark: c} : {light: c, dark: other};
+            const sk = skColorInt32(c.accent);
+            if (!Number.isInteger(sk) || (sk & 0xff000000) !== (0xff000000 | 0))
+                throw new Error(`Invalid SkColor int32 ${sk} for ${c.accent}`);
+            const variant = chromiumColorVariant(idx);
+            if (![1, 2, 3, 4].includes(variant))
+                throw new Error(`Invalid Chromium variant ${variant} for profile ${idx}`);
+            const seed = chromiumPrefsSeed(pair, dark, false);
+            if (seed.isGrayscale2 !== (idx === 9))
+                throw new Error(`Grayscale flag mismatch at profile ${idx}`);
+            const manifest = chromiumManifestTheme(c, dark);
+            const toHex = ([r, g, b]) => `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+            if (contrast(toHex(manifest.theme.colors.toolbar), toHex(manifest.theme.colors.tab_text)) < 4.5)
+                throw new Error(`Low Chromium tab_text contrast at hue ${hue}, profile ${idx}, dark=${dark}`);
+            if (contrast(toHex(manifest.theme.colors.ntp_background), toHex(manifest.theme.colors.ntp_text)) < 4.5)
+                throw new Error(`Low Chromium ntp_text contrast at hue ${hue}, profile ${idx}, dark=${dark}`);
+            const viv = vivaldiThemeJson(c, dark);
+            if (contrast(viv.colorBg, viv.colorFg) < 4.5)
+                throw new Error(`Low Vivaldi contrast at hue ${hue}, profile ${idx}, dark=${dark}`);
+            const vivCss = vivaldiThemeCss(pair);
+            if (!vivCss.includes('@media (prefers-color-scheme: dark)') || !vivCss.includes('--colorBg:'))
+                throw new Error('Invalid Vivaldi dual-mode CSS');
+            const geckoZen = geckoChromeCss(pair, 'zen');
+            if (!geckoZen.includes('--zen-primary-color:') || !geckoZen.includes('--toolbar-bgcolor:'))
+                throw new Error('Invalid Zen Gecko CSS');
+            const qutePy = qutebrowserThemePy(pair, dark);
+            if (!qutePy.includes('c.colors.tabs.bar.bg'))
+                throw new Error('Invalid Qutebrowser theme Python');
+        }
+    }
 }
 const adwMediaDark = gtkCss(colors(200, 0, true), true, true, false, false);
 if (adwMediaDark.includes('@define-color'))

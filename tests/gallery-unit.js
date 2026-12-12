@@ -38,7 +38,9 @@ function assert(cond, msg) {
     if (!cond) throw new Error(`ASSERT FAILED: ${msg}`);
 }
 
-assert(APP_VERSION === '0.15.0', `Expected APP_VERSION 0.15.0, got ${APP_VERSION}`);
+const metaJson = JSON.parse(new TextDecoder().decode(GLib.file_get_contents('extension/metadata.json')[1]));
+assert(APP_VERSION === '0.16.0', `Expected APP_VERSION 0.16.0, got ${APP_VERSION}`);
+assert(APP_VERSION === metaJson['version-name'], `APP_VERSION (${APP_VERSION}) must match metadata.json (${metaJson['version-name']})`);
 assert(CURRENT_SCHEMA_VERSION === 3, `Expected CURRENT_SCHEMA_VERSION 3, got ${CURRENT_SCHEMA_VERSION}`);
 
 // 1. 200-topic catalog uniqueness, Turkish normalization & server query term extraction

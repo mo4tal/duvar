@@ -2,6 +2,27 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.16.0] — 2026-12-12
+
+### Added
+- **Universal 42-Browser Adaptive OKLab Theme Engine (`extension/lib/browserCatalog.js`, `extension/lib/browserPalettes.js`, `extension/lib/browserEngines.js`, `extension/lib/browserSync.js`):**
+  - Added seamless light/dark wallpaper-derived theme synchronization across **42 Linux web browsers** (Native, Flatpak, and Snap):
+    - **Chromium & Blink (20):** Helium Browser (`net.imput.helium`), Brave Browser, Chromium, Google Chrome, Ungoogled Chromium, Microsoft Edge, Opera, Thorium, Cromite, Iridium Browser, SRWare Iron, Slimjet, Yandex Browser, Naver Whale, Ulaa Browser, Sidekick, Wavebox, Supermium, Catsxp, and Tempest Browser.
+    - **Vivaldi:** Live dual-mode `@media (prefers-color-scheme)` CSS injection (`duvar-palette.css` respecting existing user `custom_ui_css_dir`) plus Vivaldi JSON theme files (`Duvar-light.json` / `Duvar-dark.json`).
+    - **Firefox & Gecko (13):** Mozilla Firefox, Zen Browser (`--zen-primary-color` / `--zen-themed-toolbar-bg`), Floorp (`--floorp-tab-panel-bg`), LibreWolf, Waterfox, Mullvad Browser, Tor Browser (strict privacy-safe `userChrome.css` only, zero `user.js` or `userContent.css` changes), Firedragon, Mercury Browser, GNU IceCat, Midori, Pale Moon, and Basilisk.
+    - **WebKitGTK & Libadwaita (4):** GNOME Web (Epiphany) and Tangram (native + Flatpak GTK4 CSS), Nyxt (`duvar-theme.lisp`), and Luakit (`duvar_theme.lua`).
+    - **QtWebEngine & Keyboard-First (4):** Qutebrowser (`duvar_theme.py` with live GNOME `color-scheme` lookup), Vieb (`colors/duvar.css`), Falkon (`themes/Duvar`), and Otter Browser (`duvar-style.css`).
+- **Two-Tier Zero-Flicker Browser Transition, Algorithmic Hardening & `O(1)` Fast Path (`extension/lib/gtkCss.js`, `extension/lib/themeManager.js`, `extension/lib/browserFileUtils.js`, `extension/lib/browserSync.js`):**
+  - Expanded standalone `gtkCss.js` GTK4/GTK3 browser color-mixer rules (`notebook`, `notebook tab:checked`, `menubar`, `frame > border`, `treeview.view`, `entry > text > selection`, `headerbar.header-bar.titlebar`, `popover.background.menu > contents`, `scrollbar trough`, `:backdrop`) for instant live updates across Chromium/Helium and Firefox without affecting Libadwaita `AdwSpinRow`/`AdwEntryRow` widgets.
+  - Added UID-verified host `/proc/<pid>` + zombie-state checks alongside Flatpak `bwrapinfo.json` (`child-pid`) PID-namespace resolution on `SingletonLock`, with `Gio.FileMonitor` deferred completion so running Chromium/Vivaldi instances never suffer `Preferences` overwrite races and automatically finish syncing or restoring as soon as the browser exits (including individually disabled locked browsers).
+  - Added `O(1)` zero-disk-I/O sync fast paths, `pairChanged`-gated dual-mode CSS updates, 16 MiB bounded UTF-8 reads preserving exact file modes, stale Chrome Web Store `Cached Theme.pak` removal/restore, UTF-8 BOM + `@charset` + `@namespace`-safe CSS insertion, Qutebrowser `config.load_autoconfig()` protection, and native Luakit `theme.lua` override/restore without shadowing `rc.lua`.
+  - Added Flatpak theme-access detection (`xdg-data/themes`) with automatic `user_color_theme_id` + `user_color2` Material You fallback for isolated Flatpak Chromium browsers, plus unpacked Manifest V3 reference themes under `~/.local/share/duvar/browser-themes/`.
+- **Framing Studio 10× Faster PNG Export & Version Alignment (`extension/prefs/gallery/cropper.js`, `extension/prefs/gallery/model.js`):**
+  - Switched Framing Studio PNG encoding to lossless zlib compression level `3`, accelerating 4K/1800px crop export by up to 10×, added explicit error logging on framing promise rejections, and aligned `APP_VERSION` with `0.16.0`.
+- **Browser Sync Preferences UI, CLI Bridge & 10-Language Localization (`extension/prefs/browserRows.js`, `extension/prefs/palettePage.js`, `integrations/browser-sync.js`, `locales/*.json`):**
+  - Added `palette-browsers` and `palette-browsers-disabled` GSettings keys, an expandable `Adw.ExpanderRow` listing detected browsers with live/pending lock status, and a searchable 42-browser catalog dialog.
+  - Added `gjs -m integrations/browser-sync.js` (`--list`, `--status`, `--print`, `--once`, `--restore`) and comprehensive unit/integration tests (`tests/browser-sync-test.js`, `tests/palette-roles.js`).
+
 ## [0.15.0] — 2026-12-07
 
 ### Added

@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import {detectInstalledApps} from '../lib/appSync.js';
+import {buildBrowserSyncRow} from './browserRows.js';
 import {
     CAPSULE_STRENGTHS, PANEL_STYLES, capsuleAlphas, colors, layers,
     normalizePanelOptions, paletteRevision, profiles, validAnalysis,
@@ -343,11 +344,13 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     });
     settings.bind('palette-ghostty', ghostty, 'active', Gio.SettingsBindFlags.DEFAULT);
 
+    const browsers = buildBrowserSyncRow(window, settings, t, watch);
+
     const options = new Adw.PreferencesGroup({
         title: t('colors.layers_group_title'),
         description: t('colors.layers_group_desc'),
     });
-    for (const row of [follow, gtkTheme, adwaita, antigravity, ghostty])
+    for (const row of [follow, gtkTheme, adwaita, antigravity, ghostty, browsers])
         options.add(row);
     page.add(options);
 

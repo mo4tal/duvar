@@ -19,7 +19,7 @@
 
 <br />
 
-[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [Sources](#-199-official-sources--custom-reddit) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
+[Quick Install](#-quick-install) · [Recommended Desktop Setup](#-recommended-gnome-desktop-bundle) · [Features](#-highlights) · [42-Browser Sync](#-universal-42-browser-oklab-theme-engine) · [Sources](#-206-official-sources--custom-reddit) · [Languages](#-10-built-in-languages) · [Build from Source](#-build-from-source)
 
 </div>
 
@@ -50,21 +50,31 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
 - **Perceptual OKLab clustering & 16-slice luminance profiling:** Analyzes light and dark wallpapers independently in an isolated subprocess (`palette-worker.js`) using perceptual `sqrt`-luminance histograms, gamut-safe centroid hue mapping, and minimal AMOLED neon accent preservation.
 - **Floating glass top-bar capsules:** Wraps top-bar items in subtle, ambient-tinted glass pills in both Light and Dark modes. Switch live between **Floating Capsule**, **Smart Capsule**, **Top Scrim**, and **Plain Ink** — plus **Subtle**, **Balanced**, or **Crisp** glass density.
 - **Works with or without User Themes:** Loads GNOME Shell CSS directly via `St.Theme.load_stylesheet`, and seamlessly cooperates when User Themes or Blur my Shell are active.
-- **10 curated palette characters & layered theming:** Styles GNOME Shell, GTK 3/4, optional Libadwaita (`@media (prefers-color-scheme: dark)`), **native Antigravity App live themes**, and optional Ghostty terminal themes (`integrations/`).
-- **Flicker-free, low-latency Dark/Light switching:** Synchronizes `gtk-theme` synchronously at `0 ms` with `color-scheme` (eliminating Dark→Light flashes in Electron/Antigravity, Qt, and GTK apps), pre-stages Direct Shell stylesheets, uses zero-disk-I/O mode-switch fast paths, schedules Shell updates at `PRIORITY_HIGH_IDLE`, and keeps vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` rows free of stray background boxes.
-- **Native Antigravity App OKLCH color engine:** Enable **Colors → Theme Antigravity App** (`palette-antigravity`) to live-sync `customThemeSeedsLight` and `customThemeSeedsDark` in `~/.gemini/config/config.json` with zero background daemon. A closed-loop contrast solver models Antigravity’s Onyx derived surfaces (`--sidebar`, `--card`, `--secondary`, `--muted-foreground`) across all **10 Duvar characters** (7,220 verified palettes in both Default and Strong contrast), writes atomically with `0600` permissions while preserving sibling config keys, and cleanly restores prior seeds when disabled.
+- **10 curated palette characters & layered theming:** Styles GNOME Shell, GTK 3/4, optional Libadwaita (`@media (prefers-color-scheme: dark)`), **42 Linux web browsers**, native Ghostty terminal themes (`palette-ghostty`), and optional Antigravity App live themes (`palette-antigravity`).
+- **Flicker-free, low-latency Dark/Light switching:** Synchronizes `gtk-theme` synchronously at `0 ms` with `color-scheme` (eliminating Dark→Light flashes in Chromium/Helium, Firefox, Electron, Qt, and GTK apps), pre-stages Direct Shell stylesheets, uses zero-disk-I/O mode-switch fast paths, schedules Shell updates at `PRIORITY_HIGH_IDLE`, and keeps vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` rows free of stray background boxes.
+
+### 🌐 Universal 42-Browser OKLab Theme Engine
+
+Enable **Colors → Theme Web Browsers (42 browsers)** (`palette-browsers`) to harmonize your Light & Dark wallpaper palettes across **42 Linux browsers** (Native, Flatpak, and Snap) with zero background daemon and **100% lossless restore**:
+
+- **Chromium & Blink (20 browsers):** Helium Browser, Brave, Chromium, Google Chrome, Ungoogled Chromium, Microsoft Edge, Opera, Thorium, Cromite, Iridium, SRWare Iron, Slimjet, Yandex Browser, Naver Whale, Ulaa, Sidekick, Wavebox, Supermium, Catsxp, and Tempest — receives live `< 50 ms` GTK4/GTK3 color-mixer updates (`notebook`, `headerbar`, `menubar`, `treeview`, `selection`, `scrollbar`), automatically falls back to Material You `user_color2` + `color_variant2` on isolated Flatpak installs lacking `xdg-data/themes`, clears stale Web Store `Cached Theme.pak` entries, and exports unpacked Manifest V3 reference themes under `~/.local/share/duvar/browser-themes/`.
+- **PID-Namespace & Lock-Safe Transitions:** Verifies both host PID/UID (`/proc/<pid>`) and Flatpak `bwrapinfo.json` (`child-pid`) before touching `Preferences` (`0600`). Running browsers are never corrupted by shutdown overwrite races — a `Gio.FileMonitor` on `SingletonLock` completes pending syncs or restores automatically the instant the browser exits, while repeated identical syncs take an `O(1)` zero-disk-I/O fast path.
+- **Vivaldi:** Live dual-mode `@media (prefers-color-scheme)` CSS (`duvar-palette.css`, respecting existing `custom_ui_css_dir`) plus importable `Duvar-light.json` / `Duvar-dark.json` theme manifests.
+- **Firefox & Gecko (13 browsers):** Mozilla Firefox, Zen Browser (`--zen-primary-color` / `--zen-themed-toolbar-bg`), Floorp (`--floorp-tab-panel-bg`), LibreWolf, Waterfox, Mullvad Browser, Tor Browser (strict privacy isolation: `userChrome.css` only, never writes `user.js` or `userContent.css`), Firedragon, Mercury, GNU IceCat, Midori, Pale Moon, and Basilisk — preserving existing CSS with BOM/`@charset`/`@namespace`-safe ordering.
+- **WebKitGTK, Libadwaita, QtWebEngine & Keyboard-First (8 browsers):** GNOME Web (Epiphany) and Tangram (native + Flatpak GTK4 CSS), Qutebrowser (`duvar_theme.py` with live GNOME `color-scheme` lookup + `autoconfig.yml` safety), Vieb (`colors/duvar.css`), Nyxt (`duvar-theme.lisp`), Luakit (native `theme.lua` without shadowing `rc.lua`), Falkon (`themes/Duvar`), and Otter Browser (`duvar-style.css`).
+- **Per-Browser Controls & Searchable Catalog:** Toggle detected browsers individually under the expandable row or search all 42 browsers by name/engine in the **All supported browsers (42)** dialog, or inspect/sync via `gjs -m integrations/browser-sync.js [--list | --status | --once | --restore]`.
 
 <br />
 
-### 🔍 Loupe-Grade Pro Lightbox
+### 🔍 Loupe-Grade Pro Canvas Lightbox & Screen-Resolution Framing Studio
 
 <div align="center">
   <img src="docs/screenshots/en/lightbox.png" alt="Duvar Pro Lightbox Preview" width="900" />
 </div>
 
-- **Instant progressive reveal:** Cached thumbnails appear with zero latency while full native pixels decode smoothly in the background.
-- **Effortless inspection:** Mouse-wheel zoom anchored directly under your cursor, left-click drag-to-pan, touch pinch zoom, `100%` / fit toggles, right-click menu, `←` / `→` browsing, and a slide-in metadata & tags inspector (`I`).
-- **Independent Light & Dark targets:** Set any wallpaper specifically for Light Mode or Dark Mode in one click — and revert instantly with **Settings → Undo Last Wallpaper**.
+- **GPU-accelerated `DuvarProCanvas`:** Smooth VSync spring zoom (`0.05×`–`12.0×`) anchored under your cursor, inertial fling panning, Spacebar hand tool, middle-mouse pan, double-click Fit↔`100%`, pixel grid at `>=6×` zoom, interactive **Navigator minimap**, `90°` rotation (`R`/`Shift+R`), horizontal/vertical flip (`H`/`V`), checkerboard transparency toggle (`T`), and slide-in metadata/monitor-compatibility drawer (`I`).
+- **Screen-Resolution Framing Studio (`C` or Apply Both):** Multi-monitor & fractional-scale aware 8-handle aspect-locked cropper with magnetic center/edge snap guides, 4 smart presets (`Fit Max`, `Center`, `Top Focus`, `1:1 Pixel`), composition guides (`Rule of Thirds`, `Golden Ratio`, `Center & Safe Zone`, `Diagonals`), live GNOME top-bar safe-zone preview, sharpness telemetry, and fast lossless PNG/JPEG export into `~/.local/share/duvar/framed/`.
+- **Independent Light, Dark & Both targets:** Set any wallpaper specifically for Light Mode, Dark Mode, or both themes in one click — and revert instantly with **Settings → Undo Last Wallpaper**.
 
 <br />
 
@@ -156,7 +166,7 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 199+ Official Sources & Custom Reddit
+## 🌐 206+ Official Sources & Custom Reddit
 
 Duvar connects exclusively to documented open APIs and curated repositories, scaling smoothly with a 12-lane concurrent search queue, per-host rate limiting, cross-mirror MD5 deduplication, Imgur removed-image filtering, and freeze-free progressive thumbnail loading:
 
@@ -198,8 +208,9 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 ```sh
 # Full verification suite:
-gjs -m tests/gallery-unit.js && gjs -m tests/palette-roles.js && gjs -m tests/antigravity-sync-test.js && bash tests/palette-worker.sh
-python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.shell-extension.zip bash tests/palette-shell-smoke.sh
+eslint extension/ && python3 tests/ego-audit.py
+gjs -m tests/gallery-unit.js && gjs -m tests/yin-yang-audit.js && gjs -m tests/palette-roles.js && gjs -m tests/browser-sync-test.js && gjs -m tests/antigravity-sync-test.js && bash tests/palette-worker.sh
+python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/store/duvar@mo4tal.github.io.shell-extension.zip bash tests/palette-shell-smoke.sh
 ```
 
 ---
@@ -208,18 +219,17 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/duvar@mo4tal.github.io.sh
 
 | Document | Purpose |
 | :--- | :--- |
-| [**AGENTS.md**](AGENTS.md) | Complete codebase map, invariants & version contracts for developers & AI assistants |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Key-by-key translation guide showing exact screen, file & widget context |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Packaging, release verification & EGO store instructions (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | All 199+ wallpaper provider API contracts & fail-closed safety policies |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | All 206+ wallpaper provider API contracts & fail-closed safety policies |
 | [**CHANGELOG.md**](CHANGELOG.md) | Version history and release highlights |
-| [**integrations/**](integrations/) | Optional Antigravity CLI seed helper (`antigravity-sync.js`) & Ghostty terminal palette sync (`ghostty-sync.py` + systemd unit) |
+| [**integrations/**](integrations/) | Optional CLI bridges: 42-browser sync (`browser-sync.js`), Ghostty D-Bus/systemd sync (`ghostty-sync.py`), and `antigravity-sync.js` |
 
 ---
 
 <div align="center">
 <sub>
-Duvar 0.14.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs and the OKLab color engine.<br />
-Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Designed and verified through an AI-assisted development (vibe coding) workflow · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
+Duvar 0.16.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs, the OKLab color engine, and 42-browser sync.<br />
+Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

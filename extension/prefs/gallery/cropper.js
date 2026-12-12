@@ -87,7 +87,7 @@ export async function saveAndApplyCroppedWallpaper({
     const usePng = sourceExt === 'png' || (rendered.width <= 2560 && rendered.height <= 1440 && !outPix.get_has_alpha() ? false : outPix.get_has_alpha());
     const fmt = (sourceExt === 'png' || outPix.get_has_alpha()) ? 'png' : 'jpeg';
     const [ok, buf] = fmt === 'png'
-        ? outPix.save_to_bufferv('png', [], [])
+        ? outPix.save_to_bufferv('png', ['compression'], ['3'])
         : outPix.save_to_bufferv('jpeg', ['quality'], ['96']);
     if (!ok || !buf)
         throw new Error('Kırpılmış görsel kodlanamadı');
@@ -668,14 +668,17 @@ export function openWallpaperCropper(parent, state, itemOrUri, initialTarget = '
     };
 
     uncroppedBtn.connect('clicked', applyUncropped);
-    confirmBtn.connect('clicked', () => { confirmCrop().catch(() => {}); });
+    confirmBtn.connect('clicked', () => { confirmCrop().catch(err => console.error('Duvar cropper:', err)); });
 
     const keys = new Gtk.EventControllerKey({propagation_phase: Gtk.PropagationPhase.CAPTURE});
     keys.connect('key-pressed', (_c, keyval, _keycode, mod) => {
         const shift = Boolean(mod & Gdk.ModifierType.SHIFT_MASK);
         const step = shift ? 1 : 10;
         if (keyval === Gdk.KEY_space) { canvas.setSpacePan(true); return true; }
-        if (keyval === Gdk.KEY_Return || keyval === Gdk.KEY_KP_Enter) { confirmCrop().catch(() => {}); return true; }
+        if (keyval === Gdk.KEY_Return || keyval === Gdk.KEY_KP_Enter) {
+            confirmCrop().catch(err => console.error('Duvar cropper:', err));
+            return true;
+        }
         if (keyval === Gdk.KEY_Left) { canvas.nudgeCrop(-step, 0); return true; }
         if (keyval === Gdk.KEY_Right) { canvas.nudgeCrop(step, 0); return true; }
         if (keyval === Gdk.KEY_Up) { canvas.nudgeCrop(0, -step); return true; }

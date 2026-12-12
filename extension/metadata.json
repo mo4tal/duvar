@@ -6,6 +6,6 @@
   "shell-version": [
     "51"
   ],
-  "version-name": "0.15.0",
+  "version-name": "0.16.0",
   "settings-schema": "org.gnome.shell.extensions.duvar"
 }

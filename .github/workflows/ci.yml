@@ -40,6 +40,7 @@ jobs:
           gjs -m tests/yin-yang-audit.js
           gjs -m tests/palette-roles.js
           gjs -m tests/antigravity-sync-test.js
+          gjs -m tests/browser-sync-test.js
           bash tests/palette-worker.sh
 
       - name: Validate GSettings schema & unified EGO ZIP (zero binaries)

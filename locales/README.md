@@ -17,17 +17,19 @@ Duvar defaults to **Turkish (`tr`)** and ships with **10 built-in languages**:
 
 ## How Localization Works
 
-- **Single source of truth:** Both the Rust GTK 4 / Libadwaita layer (`src/i18n.rs`, compiled via `include_str!`) and the GJS GNOME Shell / Colors layer (`extension/i18n.js`, bundled into the extension ZIP) read the exact same `locales/*.json` files.
+- **Single source of truth:** All UI strings live in `locales/*.json`, loaded dynamically by `extension/prefs/i18n.js` and verified at compile/test time via `src/i18n.rs`.
 - **Active language:** Stored in GSettings key `org.gnome.shell.extensions.duvar` → `ui-language` (default `'tr'`), selectable under **Settings → Appearance & Privacy → Language**. Can also be overridden for testing via `DUVAR_LANG=en`.
 - **Where every string appears:** See [`CONTEXT.md`](CONTEXT.md) for a complete key-by-key map of screen, file, widget, and placeholder variables.
 
-## Rules for Translators & AI Assistants
+## Rules for Contributors
 
 1. **Preserve every `{placeholder}` verbatim** (e.g., `{count}`, `{width}`, `{height}`, `{version}`, `{title}`). Never translate placeholder names.
-2. **Keep button labels concise** so they fit GNOME / Adwaita compact cards and 480 px narrow layouts without ellipsizing.
-3. **Keep key structure identical to `tr.json`:** Do not add or remove keys in only one language file.
-4. **Verify parity before committing:**
+2. **Never use raw `&` characters** in values (Libadwaita/GTK rows parse Pango markup).
+3. **Keep button labels concise** so they fit GNOME / Adwaita compact cards and 480 px narrow layouts without ellipsizing.
+4. **Keep key structure identical to `tr.json`:** Do not add or remove keys in only one language file.
+5. **Verify parity before committing:**
    ```sh
-   TMPXDG=$(mktemp -d) && XDG_DATA_HOME="$TMPXDG" cargo test --locked --offline --lib i18n && rm -rf "$TMPXDG"
+   gjs -m tests/gallery-unit.js
+   TMPXDG=$(mktemp -d) && XDG_DATA_HOME="$TMPXDG" cargo test --locked --lib i18n && rm -rf "$TMPXDG"
    ```
-   The unit test verifies JSON syntax, 100% key parity across all 10 locales, non-empty values, and exact `{placeholder}` matching.
+   Both suites verify JSON syntax, 100% key parity across all 10 locales, zero raw `&`, and exact `{placeholder}` matching.

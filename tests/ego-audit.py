@@ -92,7 +92,8 @@ def check_file(path: Path) -> list[str]:
         for imp in imports:
             if any(imp.startswith(p) for p in ('gi://St', 'gi://Clutter', 'gi://Meta', 'gi://Shell', 'resource:///org/gnome/shell/')):
                 errors.append(f'{rel}: prefs module must not import {imp}')
-    if rel in ('extension/lib/paletteMath.js', 'extension/lib/paletteCss.js', 'extension/lib/gtkCss.js'):
+    if rel in ('extension/lib/paletteMath.js', 'extension/lib/paletteCss.js', 'extension/lib/gtkCss.js',
+               'extension/lib/browserPalettes.js', 'extension/lib/browserCatalog.js'):
         if imports:
             errors.append(f'{rel}: pure-JS module must not import GI modules: {imports}')
 

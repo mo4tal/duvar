@@ -102,31 +102,64 @@ export function gtkCss(tokens, dark, gtk4, includeBase = true, allowAtRules = in
         ['borders', border],
         ['unfocused_borders', rgba(border, .75)],
     ].map(([name, val]) => `@define-color ${name} ${val};`).join('\n') + '\n';
-    const popup = gtk4 ? 'popover > contents, popover > arrow' : 'popover.background, menu, .menu';
+    const popup = gtk4 ? 'popover > contents, popover > arrow, popover.background.menu > contents' : 'popover.background, menu, .menu';
     const focusState = gtk4 ? ':focus-visible' : ':focus';
     const placeholder = gtk4 ? 'entry > text > placeholder, searchentry > text > placeholder' : 'entry placeholder';
     const checks = gtk4 ? 'checkbutton:checked > check, radiobutton:checked > radio' : 'check:checked, radio:checked';
+    const headerSel = 'headerbar, headerbar.titlebar, headerbar.header-bar.titlebar, headerbar.default-decoration.titlebar';
+    const headerBackdropSel = [
+        'headerbar:backdrop', 'headerbar.titlebar:backdrop',
+        'headerbar.header-bar.titlebar:backdrop', 'headerbar.default-decoration.titlebar:backdrop',
+    ].join(', ');
+    const selActive = [
+        'entry selection', 'entry > text > selection', 'textview.view selection',
+        'textview.view > text > selection', 'label selection', 'selection',
+    ].join(', ');
+    const selBackdrop = [
+        'entry selection:backdrop', 'entry > text > selection:backdrop',
+        'textview.view selection:backdrop', 'textview.view > text > selection:backdrop',
+        'textview.view:backdrop text:backdrop selection:backdrop', 'label selection:backdrop', 'selection:backdrop',
+    ].join(', ');
+    const browserMixerRules = [
+        `window.background:backdrop, window.background.csd:backdrop { background-color: ${headerBackdrop}; color: ${secondary}; }\n`,
+        `${headerSel} { background-color: ${chrome}; color: ${text}; border-color: ${border}; }\n`,
+        `${headerBackdropSel} { background-color: ${headerBackdrop}; color: ${secondary}; }\n`,
+        `headerbar label.title, headerbar.header-bar.titlebar label.title { color: ${text}; }\n`,
+        'headerbar:backdrop label.title, headerbar.header-bar.titlebar:backdrop label.title, ',
+        `menubar:backdrop label.title { color: ${secondary}; }\n`,
+        `menubar, .menubar, toolbar, .toolbar { background-color: ${chrome}; color: ${text}; border-color: ${border}; }\n`,
+        `notebook, notebook > header { background-color: ${chrome}; border-color: ${border}; }\n`,
+        'notebook tab, notebook > header > tabs > tab, ',
+        `notebook > header tab { background-color: ${sidebar}; color: ${secondary}; border-color: ${border}; }\n`,
+        'notebook tab:checked, notebook:focus tab:checked, notebook > header > tabs > tab:checked, ',
+        `notebook > header tab:checked { background-color: ${surface}; color: ${text}; border-color: ${accentBg}; }\n`,
+        `frame, .frame, frame > border { border-color: ${border}; }\n`,
+        `${selActive} { background-image: none; background-color: ${accentBg}; color: ${accentFg}; }\n`,
+        `${selBackdrop} { background-color: ${selected}; color: ${text}; }\n`,
+        `modelbutton:hover, popover.background.menu modelbutton:hover, menuitem:hover, `,
+        `menu > menuitem:hover { background-color: ${hover}; color: ${text}; }\n`,
+        `treeview.view, treeview.view.cell { background-color: ${view}; color: ${text}; }\n`,
+        'treeview.view:selected, treeview.view treeview.view.cell:selected, ',
+        `placessidebar row:selected { background-color: ${selected}; color: ${text}; }\n`,
+        `treeview.view treeview.view.cell:selected:focus { background-color: ${accentBg}; color: ${accentFg}; }\n`,
+        `treeview.view button { background-color: ${card}; color: ${text}; border-color: ${border}; }\n`,
+        `scrollbar trough { background-color: ${control}; }\n`,
+        `scrollbar trough:hover { background-color: ${hover}; }\n`,
+    ].join('');
     const gtk3Extras = gtk4 ? '' :
-        `menubar, .menubar, toolbar, .toolbar { background-color: ${chrome}; color: ${text}; border-color: ${border}; }\n` +
-        `menuitem:hover, menu > menuitem:hover { background-color: ${hover}; color: ${text}; }\n` +
-        `notebook > header { background-color: ${sidebar}; border-color: ${border}; }\n` +
-        `notebook > header tab:checked { background-color: ${surface}; color: ${text}; border-color: ${accentBg}; }\n` +
-        `button:not(.flat):not(.suggested-action):not(.destructive-action):not(:disabled) { background-image: none;
-            background-color: ${control}; color: ${text}; border-color: ${controlEdge};
-            }\n` +
+        `button:not(.flat):not(.suggested-action):not(.destructive-action):not(:disabled) { background-image: none;\n` +
+        `    background-color: ${control}; color: ${text}; border-color: ${controlEdge};\n` +
+        `    }\n` +
         `button:not(.flat):not(.suggested-action):not(.destructive-action):hover { background-color: ${hover}; color: ${text}; }\n` +
-        `button:not(.flat):not(.suggested-action):not(.destructive-action):active,
-            button:not(.flat):not(.suggested-action):not(.destructive-action):checked { background-color: ${pressed};
-            color: ${text}; }\n` +
-        `button:disabled { color: ${secondary}; }\n` +
-        `treeview.view:selected, placessidebar row:selected { background-color: ${selected}; color: ${text}; }\n`;
+        `button:not(.flat):not(.suggested-action):not(.destructive-action):active,\n` +
+        `    button:not(.flat):not(.suggested-action):not(.destructive-action):checked { background-color: ${pressed};\n` +
+        `    color: ${text}; }\n` +
+        `button:disabled { color: ${secondary}; }\n`;
     return (includeBase ? `@import url("resource:///org/gtk/libgtk/theme/${base}");\n` : '') +
         defineColors + gtk3CompatDefines +
-        `window.background { background-color: ${surface}; color: ${text}; }\n` +
+        `window.background, window.background.csd { background-color: ${surface}; color: ${text}; }\n` +
         (gtk4 ? windowEdge : `window.csd decoration { border-color: ${frame}; }\nwindow.csd:backdrop decoration { border-color: ${border}; }\n`) +
         `.view, textview > text { background-color: ${view}; color: ${text}; }\n` +
-        `headerbar { background-color: ${chrome}; color: ${text}; border-color: ${border}; }\n` +
-        `headerbar:backdrop { background-color: ${headerBackdrop}; color: ${secondary}; }\n` +
         `.sidebar, navigation-sidebar, placessidebar { background-color: ${sidebar}; color: ${text}; border-color: ${border}; }\n` +
         `.card, .boxed-list { background-color: ${card}; color: ${text}; border-color: ${border}; }\n` +
         `${popup} { background-color: ${popover}; color: ${text}; border-color: ${border}; }\n` +
@@ -139,9 +172,10 @@ export function gtkCss(tokens, dark, gtk4, includeBase = true, allowAtRules = in
         `entry${focusState}, button${focusState} { outline-color: ${focus}; }\n` +
         `scrollbar slider { background-color: ${rgba(text, .28)}; }\n` +
         `scrollbar slider:hover { background-color: ${rgba(text, .42)}; }\n` +
-        `progressbar progress, scale highlight, switch:checked,
-            ${checks} { background-image: none; background-color: ${accentBg};
-            color: ${accentFg}; }\n` +
-        `button.suggested-action:not(:disabled), selection { background-image: none; background-color: ${accentBg}; color: ${accentFg}; }\n` +
+        `progressbar progress, scale highlight, switch:checked,\n` +
+        `    ${checks} { background-image: none; background-color: ${accentBg};\n` +
+        `    color: ${accentFg}; }\n` +
+        `button.suggested-action:not(:disabled) { background-image: none; background-color: ${accentBg}; color: ${accentFg}; }\n` +
+        browserMixerRules +
         gtk3Extras;
 }

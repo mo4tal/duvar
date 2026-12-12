@@ -5,6 +5,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {AdwaitaSync} from './adwaitaSync.js';
 import {restoreAppTargets, syncAppTargets} from './appSync.js';
+import {BrowserSync} from './browserSync.js';
 import {GtkSync} from './gtkSync.js';
 import {PanelInks} from './panelInks.js';
 import {blurAccentCss, shellCss} from './paletteCss.js';
@@ -55,6 +56,10 @@ export class ThemeManager {
         const writeFile = (path, content, mode = 0o644) => this._writeFile(path, content, mode);
         this._gtkSync = new GtkSync(this._themesDir());
         this._adwaitaSync = new AdwaitaSync(writeFile);
+        this._browserSync = new BrowserSync(() => {
+            if (this._settings)
+                this._schedule(false);
+        });
         this._panelInks = new PanelInks(() => ({
             enabled: Boolean(this._settings?.get_boolean('palette-enabled')),
             panelStyle: this._panelOptions().panelStyle,
@@ -104,6 +109,8 @@ export class ThemeManager {
             [s, s.connect('changed::palette-adwaita', () => schedule(false))],
             [s, s.connect('changed::palette-antigravity', () => schedule(false))],
             [s, s.connect('changed::palette-ghostty', () => schedule(false))],
+            [s, s.connect('changed::palette-browsers', () => schedule(false))],
+            [s, s.connect('changed::palette-browsers-disabled', () => schedule(false))],
             [s, s.connect('changed::palette-panel-style', () => schedule(false))],
             [s, s.connect('changed::palette-panel-capsule-strength', () => schedule(false))],
             [s, s.connect('changed::palette-colors', () => schedule(false))],
@@ -157,7 +164,9 @@ export class ThemeManager {
         }
         this._idleUrgent = false;
 
-        this._restore();
+        this._restore(true);
+        this._browserSync.destroy();
+        this._browserSync = null;
         this._gtkSync.resetState();
         this._adwaitaSync.resetState();
         this._blurCssCache = null;
@@ -396,7 +405,20 @@ export class ThemeManager {
         St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(file);
     }
 
-    _restore() {
+    _disabledBrowsers() {
+        const raw = this._settings.get_string('palette-browsers-disabled');
+        if (!raw)
+            return [];
+        try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : [];
+        } catch (error) {
+            console.error('Duvar palette-browsers-disabled parse:', error);
+            return [];
+        }
+    }
+
+    _restore(disabling = false) {
         this._clearThemeMonitors();
         this._clearAccentTimer();
         this._panelInks.clear();
@@ -411,14 +433,31 @@ export class ThemeManager {
         if (!record)
             return;
 
-        restoreAppTargets(record, (p, c, m) => this._writeFile(p, c, m));
+        const writeFile = (p, c, m) => this._writeFile(p, c, m);
+        restoreAppTargets(record, writeFile);
+        const browserRes = this._browserSync.restore(record, writeFile);
+        if (disabling)
+            this._browserSync.clearMonitors();
         const theme = this._themeSettings();
         if (theme && record.appliedTheme && theme.get_string('name') === record.appliedTheme)
             this._setString(theme, 'name', record.theme);
         if (record.appliedAccent && this._iface.get_string('accent-color') === record.appliedAccent)
             this._setString(this._iface, 'accent-color', record.accent);
         this._gtkSync.restore(this._iface, record, (s, k, v) => this._setString(s, k, v));
-        this._setString(this._settings, 'palette-ownership', '');
+        if (browserRes.pendingLocks && record.browsersPrev) {
+            const carried = {
+                theme: '',
+                accent: '',
+                appliedTheme: '',
+                appliedAccent: '',
+                browsersPrev: record.browsersPrev,
+                browsersApplied: record.browsersApplied,
+                browsersState: record.browsersState,
+            };
+            this._setString(this._settings, 'palette-ownership', JSON.stringify(carried));
+        } else {
+            this._setString(this._settings, 'palette-ownership', '');
+        }
     }
 
     _schedule(urgent = false) {
@@ -509,7 +548,13 @@ export class ThemeManager {
         if (userThemeActive && !theme.is_writable('name'))
             return 'status:readonly';
 
-        record ??= {theme: currentTheme, accent: currentAccent};
+        if (!record || (!record.appliedTheme && !record.appliedAccent && !record.appliedGtk)) {
+            record = {
+                ...(record ?? {}),
+                theme: currentTheme,
+                accent: currentAccent,
+            };
+        }
         const panelOpts = this._panelOptions();
         const rendered = JSON.stringify([pair.light, pair.dark, panelOpts]);
         const themesDir = this._themesDir();
@@ -640,20 +685,16 @@ export class ThemeManager {
         }
 
         const ownershipNow = this._ownership() ?? {...record, appliedTheme: name, appliedAccent};
-        const appSnapshot = JSON.stringify([
-            ownershipNow.antigravityPrev,
-            ownershipNow.antigravityApplied,
-            ownershipNow.ghosttyPrev,
-            ownershipNow.ghosttyApplied,
-        ]);
-        syncAppTargets(s, pair, ownershipNow, (p, c, m) => this._writeFile(p, c, m));
-        const nextAppSnapshot = JSON.stringify([
-            ownershipNow.antigravityPrev,
-            ownershipNow.antigravityApplied,
-            ownershipNow.ghosttyPrev,
-            ownershipNow.ghosttyApplied,
-        ]);
-        if (nextAppSnapshot !== appSnapshot)
+        const writeFile = (p, c, m) => this._writeFile(p, c, m);
+        const appSnapshot = JSON.stringify(ownershipNow);
+        syncAppTargets(s, pair, ownershipNow, writeFile);
+        this._browserSync.sync(pair, {
+            enabled: s.get_boolean('palette-browsers'),
+            disabledIds: this._disabledBrowsers(),
+            useGtk,
+            activeDark: mode === 'dark',
+        }, ownershipNow, writeFile);
+        if (JSON.stringify(ownershipNow) !== appSnapshot)
             this._setString(s, 'palette-ownership', JSON.stringify(ownershipNow));
 
         if (s.get_boolean('palette-adwaita')) {

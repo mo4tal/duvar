@@ -48,7 +48,8 @@ bash distribution/pack-store.sh
 - **Üst panel kapsülleri:** Açık ve koyu temada `capsule`, `smart`, `scrim` veya `plain` stiliyle duvar kâğıdına uyarlanan okunaklı üst panel sağlar. Blur My Shell açıksa bulanıklık ayarlarına dokunmaz.
 - **GTK 3 / GTK 4:** Renkler açıldığında kullanıcı tema dizininde açık ve koyu paletleri üretir.
 - **Libadwaita (isteğe bağlı, varsayılan kapalı):** GTK 4.20+ kullanıcı CSS’sinin başına yalnızca Duvar’a ait yönetilen `@import` satırını ekler; kapatıldığında temizler. Sembolik bağlantılara veya üçüncü taraf tema kurallarına dokunmaz.
-- **Ghostty (isteğe bağlı):** `integrations/ghostty-sync.py` ve `integrations/duvar-ghostty.service` ile Duvar’ın kayıtlı açık/koyu paletini Ghostty temalarına yansıtabilirsin.
+- **Ghostty (isteğe bağlı):** `palette-ghostty` anahtarı veya `integrations/ghostty-sync.py` ve `integrations/duvar-ghostty.service` ile Duvar’ın kayıtlı açık/koyu paletini Ghostty temalarına yansıtabilirsin.
+- **42 Web Tarayıcısı (isteğe bağlı, varsayılan kapalı):** `palette-browsers` anahtarı veya `gjs -m integrations/browser-sync.js` ile Helium, Vivaldi, Brave, Chromium, Chrome, Edge, Opera, Firefox, Zen, Floorp, Tor Browser, GNOME Web, Qutebrowser, Vieb, Nyxt, Luakit, Falkon ve Otter dâhil 42 tarayıcıyı kilit korumalı (`SingletonLock`) ve kayıpsız geri yüklemeli olarak renklendirebilirsin.
 
 ---
 
@@ -93,11 +94,17 @@ bash distribution/pack-store.sh
 ### 4. Verification commands
 
 ```sh
+eslint extension/
+python3 tests/ego-audit.py
 cargo fmt --all --check
-cargo clippy --locked --offline --all-targets -- -D warnings
-cargo test --locked --offline --lib
+cargo clippy --locked --all-targets -- -D warnings
+TMPXDG=$(mktemp -d) && XDG_DATA_HOME="$TMPXDG" cargo test --locked --lib && rm -rf "$TMPXDG"
+gjs -m tests/gallery-unit.js
+gjs -m tests/yin-yang-audit.js
 gjs -m tests/palette-roles.js
+gjs -m tests/browser-sync-test.js
+gjs -m tests/antigravity-sync-test.js
 bash tests/palette-worker.sh
-python3 tests/run-preferences-smoke.py
-bash tests/palette-shell-smoke.sh
+python3 tests/run-gjs-smoke.py
+DUVAR_STORE_ZIP=dist/store/duvar@mo4tal.github.io.shell-extension.zip bash tests/palette-shell-smoke.sh
 ```

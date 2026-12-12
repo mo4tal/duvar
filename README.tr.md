@@ -19,7 +19,7 @@
 
 <br />
 
-[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [Kaynaklar](#-199-resmi-kaynak-ve-özel-reddit) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
+[Hızlı Kurulum](#-hızlı-kurulum) · [Önerilen Masaüstü Kurulumu](#-önerilen-gnome-masaüstü-paketi) · [Özellikler](#-öne-çıkan-özellikler) · [42 Tarayıcı](#-evrensel-42-tarayıcılı-oklab-tema-motoru) · [Kaynaklar](#-206-resmi-kaynak-ve-özel-reddit) · [Diller](#-10-yerleşik-dil) · [Kaynaktan Paketleme](#-kaynaktan-paketleme)
 
 </div>
 
@@ -50,21 +50,31 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
 - **OKLab baskın renk kümeleme ve 16 dilimli üst şerit analizi:** Açık ve koyu duvar kâğıtlarını ayrı bir süreçte (`palette-worker.js`) algısal karekök parlaklık histogramları, gamut-korumalı renk açısı dönüşümü ve minimal AMOLED neon vurgu algılamasıyla inceler.
 - **Yüzen cam kapsüller:** Hem açık hem koyu temada üst panel öğelerini ortam tonlu, zarif cam kapsüller içine alır. **Yüzen kapsül**, **Akıllı kapsül**, **Üst perde** ve **Sade mürekkep** stilleri ile **Hafif / Dengeli / Belirgin** yoğunluk canlı önizlemeyle anında değişir.
 - **User Themes olmadan da çalışır:** GNOME Shell stilini `St.Theme.load_stylesheet` üzerinden doğrudan uygular; User Themes veya Blur my Shell açıksa onlarla kusursuz uyumlu çalışır.
-- **10 renk karakteri & katmanlı uyum:** GNOME Shell, GTK 3/4, isteğe bağlı Libadwaita (`@media (prefers-color-scheme: dark)`), **yerel Antigravity App canlı tema desteği** ve isteğe bağlı Ghostty terminal temaları (`integrations/`).
-- **Sıfır titreşimli ve akıcı koyu/açık tema geçişi:** `color-scheme` değiştiğinde `gtk-theme` anahtarını `0 ms`’de senkron eşitler (Antigravity/Electron, Qt ve GTK uygulamalarında titremeyi ortadan kaldırır), Direct Shell sayfalarını önceden hazırlar, mod geçişinde sıfır disk I/O hızlı yolları ile `PRIORITY_HIGH_IDLE` zamanlaması kullanır ve vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` satırlarını gereksiz gri arka plan kutusu olmadan temiz tutar.
-- **Antigravity App için yerel OKLCH renk motoru:** **Renkler → Antigravity App’i renklendir** (`palette-antigravity`) anahtarı açıldığında `~/.gemini/config/config.json` içindeki `customThemeSeedsLight` ve `customThemeSeedsDark` tohumlarını arka plan servisi olmadan canlı eşitler. Antigravity’nin Onyx türetilmiş katmanlarını (`--sidebar`, `--card`, `--secondary`, `--muted-foreground`) simüle eden kapalı döngü WCAG AA/AAA kontrast çözücüsüyle **10 Duvar karakterinin tamamını** (normal ve yüksek kontrastta 7.220 palet) doğrular; `0600` izinli atomik yazımla diğer ayarları korur ve kapatıldığında eski tema tohumlarını geri yükler.
+- **10 renk karakteri ve katmanlı uyum:** GNOME Shell, GTK 3/4, isteğe bağlı Libadwaita (`@media (prefers-color-scheme: dark)`), **42 Linux web tarayıcısı**, yerel Ghostty terminal temaları (`palette-ghostty`) ve isteğe bağlı Antigravity canlı tema desteği (`palette-antigravity`).
+- **Sıfır titreşimli ve akıcı koyu/açık tema geçişi:** `color-scheme` değiştiğinde `gtk-theme` anahtarını `0 ms`’de senkron eşitler (Chromium/Helium, Firefox, Electron, Qt ve GTK uygulamalarında titremeyi ortadan kaldırır), Direct Shell sayfalarını önceden hazırlar, mod geçişinde sıfır disk I/O hızlı yolları ile `PRIORITY_HIGH_IDLE` zamanlaması kullanır ve vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` satırlarını gereksiz gri arka plan kutusu olmadan temiz tutar.
+
+### 🌐 Evrensel 42 Tarayıcılı OKLab Tema Motoru
+
+**Renkler → Tarayıcıları renklendir (42 tarayıcı)** (`palette-browsers`) anahtarını açarak açık ve koyu duvar kâğıdı paletlerinizi arka plan servisi olmadan ve **%100 kayıpsız geri yükleme** garantisiyle **42 Linux tarayıcısına** (Yerel, Flatpak ve Snap) canlı eşitleyin:
+
+- **Chromium ve Blink (20 tarayıcı):** Helium Browser, Brave, Chromium, Google Chrome, Ungoogled Chromium, Microsoft Edge, Opera, Thorium, Cromite, Iridium, SRWare Iron, Slimjet, Yandex Browser, Naver Whale, Ulaa, Sidekick, Wavebox, Supermium, Catsxp ve Tempest — genişletilmiş GTK4/GTK3 tarayıcı renk karışımı seçicileriyle (`notebook`, `headerbar`, `menubar`, `treeview`, `selection`, `scrollbar`) `< 50 ms` canlı geçiş alır; `xdg-data/themes` erişimi olmayan yalıtılmış Flatpak kurulumlarında otomatik olarak Material You `user_color2` + `color_variant2` moduna geçer, eski Web Store `Cached Theme.pak` kalıntılarını temizler ve `~/.local/share/duvar/browser-themes/` altında Manifest V3 temaları oluşturur.
+- **PID Ad Alanı ve Kilit Güvenli Geçiş:** `Preferences` (`0600`) dosyasını yazmadan önce hem yerel PID/UID (`/proc/<pid>`) hem Flatpak `bwrapinfo.json` (`child-pid`) doğrulaması yapar. Çalışan tarayıcıların kapanışta üzerine yazma yarışına girmesini önler — `SingletonLock` üzerindeki `Gio.FileMonitor`, tarayıcı kapanır kapanmaz bekleyen senkronizasyonu veya geri yüklemeyi otomatik tamamlar; değişmeyen tekrar çağrılar `O(1)` sıfır disk I/O hızlı yolundan döner.
+- **Vivaldi:** Çift modlu `@media (prefers-color-scheme)` CSS (`duvar-palette.css`, kullanıcının mevcut `custom_ui_css_dir` klasörünü korur) ve dışa aktarılabilir `Duvar-light.json` / `Duvar-dark.json` tema dosyaları.
+- **Firefox ve Gecko (13 tarayıcı):** Mozilla Firefox, Zen Browser (`--zen-primary-color` / `--zen-themed-toolbar-bg`), Floorp (`--floorp-tab-panel-bg`), LibreWolf, Waterfox, Mullvad Browser, Tor Browser (katı gizlilik yalıtımı: yalnızca `userChrome.css`, asla `user.js` veya `userContent.css` yazmaz), Firedragon, Mercury, GNU IceCat, Midori, Pale Moon ve Basilisk — BOM/`@charset`/`@namespace` uyumlu sırayla mevcut CSS’i korur.
+- **WebKitGTK, Libadwaita, QtWebEngine ve Klavye Odaklı (8 tarayıcı):** GNOME Web (Epiphany) ve Tangram (yerel + Flatpak GTK4 CSS), Qutebrowser (canlı GNOME `color-scheme` okuyan `duvar_theme.py` ve `autoconfig.yml` koruması), Vieb (`colors/duvar.css`), Nyxt (`duvar-theme.lisp`), Luakit (`rc.lua` gölgelemesi yapmadan yerel `theme.lua`), Falkon (`themes/Duvar`) ve Otter Browser (`duvar-style.css`).
+- **Tekil Anahtarlar ve Aranabilir Katalog:** Genişletilebilir satırdan algılanan tarayıcıları tek tek açıp kapatabilir, **Desteklenen tüm tarayıcılar (42)** penceresinde isim/motorla arayabilir veya `gjs -m integrations/browser-sync.js [--list | --status | --once | --restore]` CLI aracını kullanabilirsiniz.
 
 <br />
 
-### 🔍 Loupe Tarzı Pro Önizleme (Lightbox)
+### 🔍 GPU Hızlandırmalı Pro Canvas Lightbox ve Ekran Kadraj Stüdyosu
 
 <div align="center">
   <img src="docs/screenshots/tr/lightbox.png" alt="Duvar Pro Lightbox Önizleme" width="900" />
 </div>
 
-- **Anlık kademeli açılış:** Önbellekteki küçük resim sıfır gecikmeyle ekrana gelir, özgün piksel çözünürlüğü arka planda pürüzsüzce yerine oturur.
-- **Doğal inceleme deneyimi:** Fare tekerleğiyle doğrudan imlece yakınlaştırma, sol tıkla sürükle-kaydır, dokunmatik kıstırma, `%100` / ekrana sığdır, sağ tık menüsü, `←` / `→` gezinme ve açılır bilgi/etiket çekmecesi (`I`).
-- **Bağımsız açık/koyu hedefleme:** Tek tıkla yalnızca açık veya yalnızca koyu tema duvar kâğıdı olarak uygula; **Ayarlar → Son uygulamayı geri al** ile önceki çifti anında geri getir.
+- **GPU hızlandırmalı `DuvarProCanvas`:** İmleç odaklı VSync akıcı yakınlaştırma (`0.05×`–`12.0×`), eylemsiz kaydırma, Boşluk ile el aracı, çift tıkla Fit↔`%100`, `>=6×` piksel ızgarası, etkileşimli **Navigator mini harita**, `90°` döndürme (`R`/`Shift+R`), yatay/dikey çevirme (`H`/`V`), şeffaflık daması (`T`) ve açılır bilgi/monitör uyumluluk çekmecesi (`I`).
+- **Ekran Çözünürlüklü Kadraj Stüdyosu (`C` veya İkisi):** Çoklu monitör ve kesirli ölçeklemeyi tanıyan 8 tutamaçlı kırpma aracı, manyetik merkez/kenar yapışması, 4 akıllı hazır ayar (`Tam Sığdır`, `Ortala`, `Üst Odak`, `1:1 Piksel`), kompozisyon kılavuzları (`Üçler Kuralı`, `Altın Oran`, `Merkez ve Güvenli Alan`, `Çapraz`), canlı GNOME üst çubuk güvenli alan önizlemesi ve `~/.local/share/duvar/framed/` içine hızlı kayıpsız PNG/JPEG dışa aktarımı.
+- **Bağımsız Açık, Koyu ve İkisi Hedefleme:** Tek tıkla açık, koyu veya her iki temaya uygula; **Ayarlar → Son uygulamayı geri al** ile önceki çifti anında geri getir.
 
 <br />
 
@@ -155,7 +165,7 @@ curl -fsSL https://raw.githubusercontent.com/mo4tal/duvar/main/scripts/setup-rec
 
 ---
 
-## 🌐 199+ Resmi Kaynak ve Özel Reddit
+## 🌐 206+ Resmi Kaynak ve Özel Reddit
 
 Duvar yalnızca belgelenmiş açık API’lere ve seçkin masaüstü depolarına bağlanır; 12 paralel dalgalı arama kuyruğu, alan adı bazlı hız sınırlayıcı, MD5 ayna tekilleştirmesi, silinmiş Imgur görseli engellemesi ve donmayan kademeli önizleme yükleyicisiyle 199+ kaynak arasında akıcı biçimde ölçeklenir:
 
@@ -201,18 +211,17 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 | Belge | Amaç |
 | :--- | :--- |
-| [**AGENTS.md**](AGENTS.md) | Geliştiriciler ve yapay zekâ asistanları için tam mimari harita ve kurallar |
 | [**locales/CONTEXT.md**](locales/CONTEXT.md) | Her metnin ekran, dosya ve bileşen bağlamını gösteren çeviri haritası |
 | [**docs/DISTRIBUTION.md**](docs/DISTRIBUTION.md) | Ayrıntılı paketleme, doğrulama ve EGO mağaza rehberi (TR / EN) |
-| [**docs/SOURCES.md**](docs/SOURCES.md) | 199+ kaynak API sözleşmesi ve güvenlik politikası |
+| [**docs/SOURCES.md**](docs/SOURCES.md) | 206+ kaynak API sözleşmesi ve güvenlik politikası |
 | [**CHANGELOG.md**](CHANGELOG.md) | Sürüm geçmişi ve yenilikler |
-| [**integrations/**](integrations/) | İsteğe bağlı Antigravity CLI tohum aracı (`antigravity-sync.js`) ve Ghostty terminal palet senkronizasyonu (`ghostty-sync.py` + systemd servisi) |
+| [**integrations/**](integrations/) | İsteğe bağlı CLI köprüleri: 42 tarayıcı (`browser-sync.js`), Ghostty D-Bus/systemd (`ghostty-sync.py`) ve `antigravity-sync.js` |
 
 ---
 
 <div align="center">
 <sub>
-Duvar 0.14.0, tüm 5 sekmesi ve OKLab renk motoruyla %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
-<a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen, yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlanıp doğrulanmış bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
+Duvar 0.16.0; tüm 5 sekmesi, OKLab renk motoru ve 42 tarayıcı eşitlemesiyle %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+<a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>
