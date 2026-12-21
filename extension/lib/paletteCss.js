@@ -2,112 +2,9 @@ import {
     capsuleAlphas, contrast, layers, mix, normalizePanelOptions,
     opticalProfile, rgba,
 } from './paletteMath.js';
-
-function panelButtonInkRules(tokens, dark, scopes, important = '', opts = {}) {
-    const {capsuleStrength} = normalizePanelOptions(opts);
-    const {accent} = tokens;
-    const {hover, pressed} = layers(tokens, dark);
-    const {lightGlass, darkGlass, lightAlpha, darkAlpha} = capsuleAlphas(tokens, dark, capsuleStrength);
-    const lightInk = '#f5f5f5';
-    const darkInk = '#191919';
-    const lightTint = mix('#ffffff', accent, .22);
-    const darkTint = mix('#191919', accent, .24);
-    const lightGlassHover = dark ? mix(lightGlass, '#ffffff', .18) : mix(hover, accent, .08);
-    const darkGlassHover = dark ? mix(hover, accent, .10) : mix(darkGlass, '#ffffff', .10);
-    const lightGlassActive = dark ? mix(lightGlass, accent, .18) : mix(pressed, accent, .12);
-    const darkGlassActive = dark ? mix(pressed, accent, .16) : mix(darkGlass, accent, .18);
-
-    const buildPlain = (cls, inkColor, tint, hovA, actA, actHovA) => {
-        const j = parts => scopes.flatMap(s => parts.map(p => `${s} ${p}`)).join(', ');
-        const btn = `.panel-button.${cls}`;
-        const hov = rgba(tint, hovA);
-        const act = rgba(tint, actA);
-        const actHov = rgba(tint, actHovA);
-        const clockStates = ['', ':hover', ':focus', ':active', ':checked', ':active:hover', ':checked:hover']
-            .map(st => `${btn}.clock-display${st}`);
-        return `${j([btn, `${btn}.clock-display`, `${btn}.clock-display .clock`,
-            `${btn} .clock`, `${btn} .system-status-icon`,
-            `${btn} StIcon`, `${btn} .netSpeedLabel`])} { color: ${inkColor}${important}; text-shadow: none${important}; icon-shadow: none${important}; }\n` +
-            `${j([`${btn}#panelActivities .workspace-dot`,
-                `${btn}#panelActivities:active .workspace-dot`,
-                `${btn}#panelActivities:checked .workspace-dot`,
-                `${btn}#panelActivities:focus .workspace-dot`])} { background-color: ${inkColor}${important}; }\n` +
-            `${j([`${btn}:hover`, `${btn}:focus`, `${btn}.clock-display:hover .clock`,
-                `${btn}.clock-display:focus .clock`])} { background-color: transparent${important}; box-shadow: inset 0 0 0 100px ${hov}${important};
-                    color: ${inkColor}${important}; }\n` +
-            `${j([`${btn}.duvar-system-menu:active`, `${btn}:active`,
-                `${btn}:checked`, `${btn}.weatherpanel-button.active`,
-                `${btn}.clock-display:active .clock`, `${btn}.clock-display:checked .clock`])} { background-color: transparent${important};
-                    box-shadow: inset 0 0 0 100px ${act}${important}; color: ${inkColor}${important}; }\n` +
-            `${j([`${btn}:active:hover`, `${btn}:checked:hover`,
-                `${btn}.weatherpanel-button.active:hover`,
-                `${btn}.clock-display:active:hover .clock`,
-                `${btn}.clock-display:checked:hover .clock`])} { background-color: transparent${important};
-                    box-shadow: inset 0 0 0 100px ${actHov}${important}; color: ${inkColor}${important}; }\n` +
-            `${j(clockStates)} { background-color: transparent${important}; box-shadow: none${important}; }\n`;
-    };
-
-    const buildPill = (cls, inkColor, baseHex, hovHex, actHex, baseA) => {
-        const j = parts => scopes.flatMap(s => parts.map(p => `${s} ${p}`)).join(', ');
-        const btn = `.panel-button.${cls}`;
-        const base = rgba(baseHex, baseA);
-        const hov = rgba(hovHex, Math.min(0.92, baseA + 0.09));
-        const act = rgba(actHex, Math.min(0.95, baseA + 0.15));
-        const actHov = rgba(actHex, Math.min(0.97, baseA + 0.19));
-        const clockStates = ['', ':hover', ':focus', ':active', ':checked', ':active:hover', ':checked:hover']
-            .map(st => `${btn}.clock-display${st}`);
-        return `${j([btn, `${btn}.clock-display .clock`, `${btn}.clock-display StIcon`])} { background-color: transparent${important};
-            color: ${inkColor}${important}; box-shadow: inset 0 0 0 100px ${base}${important}; text-shadow: none${important};
-            icon-shadow: none${important}; transition-duration: 180ms; }\n` +
-            `${j([`${btn} .system-status-icon`, `${btn} StIcon`, `${btn} .netSpeedLabel`])} { color: ${inkColor}${important};
-                text-shadow: none${important}; icon-shadow: none${important};
-                }\n` +
-            `${j([`${btn}#panelActivities .workspace-dot`,
-                `${btn}#panelActivities:active .workspace-dot`,
-                `${btn}#panelActivities:checked .workspace-dot`,
-                `${btn}#panelActivities:focus .workspace-dot`])} { background-color: ${inkColor}${important}; }\n` +
-            `${j([`${btn}:hover`, `${btn}:focus`, `${btn}.clock-display:hover .clock`,
-                `${btn}.clock-display:focus .clock`])} { background-color: transparent${important}; box-shadow: inset 0 0 0 100px ${hov}${important};
-                    color: ${inkColor}${important}; }\n` +
-            `${j([`${btn}.duvar-system-menu:active`, `${btn}:active`,
-                `${btn}:checked`, `${btn}.weatherpanel-button.active`,
-                `${btn}.clock-display:active .clock`, `${btn}.clock-display:checked .clock`])} { background-color: transparent${important};
-                    box-shadow: inset 0 0 0 100px ${act}${important}; color: ${inkColor}${important}; }\n` +
-            `${j([`${btn}:active:hover`, `${btn}:checked:hover`,
-                `${btn}.weatherpanel-button.active:hover`,
-                `${btn}.clock-display:active:hover .clock`,
-                `${btn}.clock-display:checked:hover .clock`])} { background-color: transparent${important};
-                    box-shadow: inset 0 0 0 100px ${actHov}${important}; color: ${inkColor}${important}; }\n` +
-            `${j(clockStates)} { background-color: transparent${important}; box-shadow: none${important}; }\n`;
-    };
-
-    const allClasses = ['duvar-ink-light', 'duvar-ink-dark', 'duvar-ink-pill-light', 'duvar-ink-pill-dark'];
-    const ovStates = [':overview', '.unlock-screen', '.login-screen'];
-    const ovScopes = scopes.flatMap(s => ovStates.map(st => `${s}${st}`));
-    const ovReset = allClasses.map(cls => {
-        const j = parts => ovScopes.flatMap(s => parts.map(p => `${s} ${p}`)).join(', ');
-        const btn = `.panel-button.${cls}`;
-        return `${j([btn, `${btn}.clock-display`, `${btn}.clock-display .clock`,
-            `${btn} .system-status-icon`, `${btn} StIcon`,
-            `${btn} .netSpeedLabel`])} { color: #f5f5f5${important}; background-color: transparent${important};
-                box-shadow: inset 0 0 0 100px transparent${important}; text-shadow: none${important}; icon-shadow: none${important}; }\n` +
-            `${j([`${btn}#panelActivities .workspace-dot`])} { background-color: #f5f5f5${important}; }\n` +
-            `${j([`${btn}:hover`, `${btn}:focus`, `${btn}.clock-display:hover .clock`,
-                `${btn}.clock-display:focus .clock`])} { box-shadow: inset 0 0 0 100px rgba(255,255,255,0.14)${important}; color: #f5f5f5${important}; }\n` +
-            `${j([`${btn}.duvar-system-menu:active`, `${btn}:active`,
-                `${btn}:checked`, `${btn}.weatherpanel-button.active`,
-                `${btn}.clock-display:active .clock`, `${btn}.clock-display:checked .clock`])} {
-                    box-shadow: inset 0 0 0 100px rgba(255,255,255,0.22)${important}; color: #f5f5f5${important}; }\n` +
-            `${j([`${btn}.clock-display`, `${btn}.clock-display:hover`,
-                `${btn}.clock-display:active`, `${btn}.clock-display:checked`])} { box-shadow: none${important}; }\n`;
-    }).join('');
-
-    return buildPlain('duvar-ink-light', lightInk, lightTint, .15, .24, .30) +
-        buildPlain('duvar-ink-dark', darkInk, darkTint, .11, .18, .23) +
-        buildPill('duvar-ink-pill-light', darkInk, lightGlass, lightGlassHover, lightGlassActive, lightAlpha) +
-        buildPill('duvar-ink-pill-dark', lightInk, darkGlass, darkGlassHover, darkGlassActive, darkAlpha) +
-        ovReset;
-}
+import {
+    lightTextPanelMergeResetCss, panelButtonInkRules, panelScopeRule, panelStates,
+} from './panelCss.js';
 
 function toggleCss(scopes, fill, fg, important = '') {
     const toggles = scopes.flatMap(scope =>
@@ -172,36 +69,6 @@ function menuRoles(tokens, dark, roots = [''], priority = '', bmsOverride = fals
             '-barlevel-background-color': track}) +
         rule(quick, ['.quick-slider .slider-bin:focus'], ring(focus), ' !important') +
         toggleCss(quick, accentBg, accentFg, priority);
-}
-
-function panelScopeRule(prefixes, inkColor, hoverPill, activePill, activeHoverPill, {
-    important = ' !important',
-    textShadow = 'none',
-    iconShadow = 'none',
-} = {}) {
-    const j = parts => prefixes.flatMap(p => parts.map(part => `${p} ${part}`)).join(', ');
-    const clockStates = ['', ':hover', ':focus', ':active', ':checked', ':active:hover', ':checked:hover']
-        .map(s => `.panel-button.clock-display${s}`);
-    return `${j(['.panel-button', '.panel-button.clock-display',
-        '.panel-button.clock-display .clock', '.panel-button.clock-display StIcon',
-        '.netSpeedLabel'])} { color: ${inkColor}${important}; text-shadow: ${textShadow}${important}; icon-shadow: ${iconShadow}${important}; }\n` +
-        `${j(['.panel-button#panelActivities .workspace-dot',
-            '.panel-button#panelActivities:active .workspace-dot',
-            '.panel-button#panelActivities:checked .workspace-dot',
-            '.panel-button#panelActivities:focus .workspace-dot'])} { background-color: ${inkColor}${important}; }\n` +
-        `${j(['.panel-button:hover', '.panel-button:focus',
-            '.panel-button.clock-display:hover .clock', '.panel-button.clock-display:focus .clock'])} { background-color: transparent${important};
-                box-shadow: inset 0 0 0 100px ${hoverPill}${important}; color: ${inkColor}${important}; }\n` +
-        `${j(['.panel-button.duvar-system-menu:active', '.panel-button:active',
-            '.panel-button:checked', '.panel-button.weatherpanel-button.active',
-            '.panel-button.clock-display:active .clock', '.panel-button.clock-display:checked .clock'])} { background-color: transparent${important};
-                box-shadow: inset 0 0 0 100px ${activePill}${important}; color: ${inkColor}${important}; }\n` +
-        `${j(['.panel-button:active:hover', '.panel-button:checked:hover',
-            '.panel-button.weatherpanel-button.active:hover',
-            '.panel-button.clock-display:active:hover .clock',
-            '.panel-button.clock-display:checked:hover .clock'])} { background-color: transparent${important};
-                box-shadow: inset 0 0 0 100px ${activeHoverPill}${important}; color: ${inkColor}${important}; }\n` +
-        `${j(clockStates)} { background-color: transparent${important}; box-shadow: none${important}; }\n`;
 }
 
 export function shellCss(tokens, dark, opts = {}) {
@@ -414,85 +281,6 @@ export function shellCss(tokens, dark, opts = {}) {
         menuRoles(tokens, dark, [''], '', false, opt);
 }
 
-function panelStates(tokens, dark, scope = '#panel', important = '') {
-    // Use GNOME Shell's inset box-shadow pill model uniformly across hover and
-    // active states so panel buttons keep identical geometry and a translucent,
-    // theme-harmonized glass feel without opaque jumps or hitbox shrinking.
-    const {text, accent} = tokens;
-    const pillTint = dark ? mix('#ffffff', accent, .22) : mix('#191919', accent, .24);
-    const pillHover = rgba(pillTint, dark ? .14 : .10);
-    const pillActive = rgba(pillTint, dark ? .23 : .17);
-    const pillActiveHover = rgba(pillTint, dark ? .28 : .22);
-    const ovScopes = [':overview', '.unlock-screen', '.login-screen'].map(state => `${scope}${state}`);
-    const ovJoin = parts => ovScopes.flatMap(o => parts.map(part => `${o} ${part}`)).join(', ');
-    const clockReset = prefix => ['', ':hover', ':focus', ':active', ':checked', ':active:hover', ':checked:hover']
-        .map(state => `${prefix} .panel-button.clock-display${state}`).join(', ');
-    const alerts = [scope, ...ovScopes];
-    const alertRule = (cls, states, color, bgZero = false) =>
-        `${alerts.flatMap(p => states.map(s => `${p} .panel-button.${cls}${s}`)).join(', ')} { ` +
-        `${bgZero ? `background-color: transparent${important}; ` : ''}box-shadow: inset 0 0 0 100px ${color}${important};
-            color: #ffffff${important}; }\n`;
-    return `${scope} .panel-button, ${scope} .panel-button.clock-display,
-        ${scope} .panel-button.clock-display .clock, ${scope} .netSpeedLabel { color: ${text}${important}; text-shadow: none${important};
-            icon-shadow: none${important}; background-color: transparent${important}; box-shadow: inset 0 0 0 100px transparent${important};
-            transition-duration: 150ms; }\n` +
-        `${scope} .panel-button#panelActivities .workspace-dot,
-            ${scope} .panel-button#panelActivities:active .workspace-dot,
-            ${scope} .panel-button#panelActivities:checked .workspace-dot,
-            ${scope} .panel-button#panelActivities:focus .workspace-dot { background-color: ${text}${important};
-            }\n` +
-        `${scope} .panel-button:hover, ${scope} .panel-button:focus,
-            ${scope} .panel-button.clock-display:hover .clock,
-            ${scope} .panel-button.clock-display:focus .clock { background-color: transparent${important};
-            color: ${text}${important}; box-shadow: inset 0 0 0 100px ${pillHover}${important};
-            text-shadow: none${important}; }\n` +
-        `${scope} .panel-button.duvar-system-menu:active, ${scope} .panel-button:active,
-            ${scope} .panel-button:checked, ${scope} .panel-button.weatherpanel-button.active,
-            ${scope} .panel-button.clock-display:active .clock,
-            ${scope} .panel-button.clock-display:checked .clock { background-color: transparent${important};
-            color: ${text}${important}; box-shadow: inset 0 0 0 100px ${pillActive}${important};
-            text-shadow: none${important}; }\n` +
-        `${scope} .panel-button:active:hover, ${scope} .panel-button:checked:hover,
-            ${scope} .panel-button.weatherpanel-button.active:hover,
-            ${scope} .panel-button.clock-display:active:hover .clock,
-            ${scope} .panel-button.clock-display:checked:hover .clock { background-color: transparent${important};
-            color: ${text}${important}; box-shadow: inset 0 0 0 100px ${pillActiveHover}${important};
-            text-shadow: none${important}; }\n` +
-        `${clockReset(scope)} { background-color: transparent${important}; box-shadow: none${important}; }\n` +
-        // Overview, lock screen, and login screen sit over darkened wallpaper: keep crisp
-        // pill-free white ink with delicate frosted glass feedback rather than desktop pills.
-        `${ovJoin(['.panel-button', '.panel-button.clock-display',
-            '.panel-button.clock-display .clock', '.panel-button.clock-display StIcon',
-            '.netSpeedLabel'])} { color: #f5f5f5${important}; text-shadow: none${important}; icon-shadow: none${important};
-                background-color: transparent${important}; box-shadow: inset 0 0 0 100px transparent${important}; }\n` +
-        `${ovJoin(['.panel-button#panelActivities .workspace-dot',
-            '.panel-button#panelActivities:active .workspace-dot',
-            '.panel-button#panelActivities:checked .workspace-dot',
-            '.panel-button#panelActivities:focus .workspace-dot'])} { background-color: #f5f5f5${important}; }\n` +
-        `${ovJoin(['.panel-button:hover', '.panel-button:focus',
-            '.panel-button.clock-display:hover .clock', '.panel-button.clock-display:focus .clock'])} { background-color: transparent${important};
-                color: #f5f5f5${important}; box-shadow: inset 0 0 0 100px rgba(255,255,255,0.14)${important}; }\n` +
-        `${ovJoin(['.panel-button.duvar-system-menu:active',
-            '.panel-button:active', '.panel-button:checked',
-            '.panel-button.weatherpanel-button.active', '.panel-button.clock-display:active .clock',
-            '.panel-button.clock-display:checked .clock'])} { background-color: transparent${important}; color: #f5f5f5${important};
-                box-shadow: inset 0 0 0 100px rgba(255,255,255,0.22)${important}; }\n` +
-        `${ovJoin(['.panel-button:active:hover', '.panel-button:checked:hover',
-            '.panel-button.weatherpanel-button.active:hover',
-            '.panel-button.clock-display:active:hover .clock',
-            '.panel-button.clock-display:checked:hover .clock'])} { background-color: transparent${important}; color: #f5f5f5${important};
-                box-shadow: inset 0 0 0 100px rgba(255,255,255,0.27)${important}; }\n` +
-        `${ovScopes.map(clockReset).join(', ')} { background-color: transparent${important}; box-shadow: none${important}; }\n` +
-        alertRule('screen-recording-indicator', [''], '#c01c28', true) +
-        alertRule('screen-recording-indicator', [':hover', ':focus'], '#d61f2d') +
-        alertRule('screen-recording-indicator', [':active', ':checked'], '#e02a37') +
-        alertRule('screen-recording-indicator', [':active:hover', ':checked:hover'], '#e13340') +
-        alertRule('screen-sharing-indicator', [''], '#ff7800', true) +
-        alertRule('screen-sharing-indicator', [':hover', ':focus'], '#ff861a') +
-        alertRule('screen-sharing-indicator', [':active', ':checked'], '#ff902e') +
-        alertRule('screen-sharing-indicator', [':active:hover', ':checked:hover'], '#ff9638');
-}
-
 export function blurAccentCss(tokens, dark, opts = {}) {
     const panelOpts = normalizePanelOptions(opts);
     const {text} = tokens;
@@ -544,7 +332,7 @@ export function blurAccentCss(tokens, dark, opts = {}) {
             box-shadow: inset 0 0 0 100px transparent !important;
             }\n` +
         `.panel-light-text #panel.transparent-panel .panel-button.${cls}#panelActivities .workspace-dot { background-color: #f6f5f4 !important; }\n`
-    ).join('');
+    ).join('') + lightTextPanelMergeResetCss(lightTextOverrideClasses);
     const lightTextDarkPanel = dark ? '' :
         `.panel-light-text #panel.dark-panel { background-color: rgba(30,30,33,0.50) !important; }\n` +
         `.panel-light-text #panel.gradient-panel { background-color: transparent !important;

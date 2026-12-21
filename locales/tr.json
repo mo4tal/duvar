@@ -225,8 +225,8 @@
     "credits_title": "Esinlenme ve ekosistem",
     "ack_title": "Üretim notu",
     "ack_body": "Yapay zekâ destekli geliştirme (vibe coding) akışıyla tasarlandı ve doğrulandı",
-    "whats_new_intro": "Duvar 0.16.0; 42 tarayıcılı uyarlanabilir OKLab tema motorunu, canlı GTK3/GTK4 tarayıcı renk karışımını ve hızlandırılmış Kadraj Stüdyosunu getirir:",
-    "whats_new_1": "42 Linux web tarayıcısı (Helium, Vivaldi, Brave, Chromium, Chrome, Edge, Opera, Firefox, Zen, Floorp, Tor, GNOME Web, Qutebrowser, Vieb, Nyxt, Luakit, Falkon, Otter ve dahası) için Yerel/Flatpak/Snap senkronizasyonu.",
+    "whats_new_intro": "Duvar 0.17.0; daha dengeli üst panel kapsül sınırlarını, isteğe bağlı yan yana kapsül birleştirmeyi ve 42 tarayıcılı OKLab uyumunu sunar:",
+    "whats_new_1": "Üst panel kapsüllerinin dikey sınırları üstten ve alttan eşit ve minimal (+1 px) genişletildi; yan yana duran kapsüller tek birleşik kapsül grubu olarak bağlanabilir.",
     "whats_new_2": "Chromium ve Firefox GTK4/GTK3 renk seçicileriyle sıfır titremeli anlık açık/koyu tema geçişi.",
     "whats_new_3": "Flatpak bwrap PID ad alanı ve UID doğrulamalı SingletonLock koruması + Gio.FileMonitor ile kapanışta otomatik senkronizasyon ve geri yükleme.",
     "whats_new_4": "O(1) sıfır disk I/O özet hızlı yolu ve Renkler sekmesinde aramalı 42 tarayıcı kataloğu penceresi.",
@@ -341,7 +341,9 @@
     "browsers_status_pending": "Tarayıcı açık — kapatıldığında geçiş tamamlanacak",
     "browsers_status_synced": "Tema senkronize edildi",
     "browsers_not_installed": "Kurulu profil algılanmadı",
-    "browsers_detected_badge": "Algılandı"
+    "browsers_detected_badge": "Algılandı",
+    "capsule_merge_title": "Yan yana kapsülleri birleştir",
+    "capsule_merge_desc": "Aynı panel kutusunda yan yana duran cam kapsülleri tek bir birleşik kapsül grubu olarak bağlar."
   },
   "status": {
     "off": "Kapalı",

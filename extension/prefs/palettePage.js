@@ -39,6 +39,19 @@ function previewCard(modeClass, heading, t) {
         valign: Gtk.Align.CENTER,
         css_classes: ['duvar-preview-bar-item', 'duvar-preview-bar-clock'],
     });
+    const rightCluster = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 0,
+        valign: Gtk.Align.CENTER,
+        css_classes: ['duvar-preview-bar-cluster'],
+    });
+    const statusPill = new Gtk.Box({
+        orientation: Gtk.Orientation.HORIZONTAL,
+        spacing: 4,
+        valign: Gtk.Align.CENTER,
+        css_classes: ['duvar-preview-bar-item', 'duvar-preview-bar-status'],
+    });
+    statusPill.append(new Gtk.Box({css_classes: ['duvar-preview-tray-dot']}));
     const trayPill = new Gtk.Box({
         orientation: Gtk.Orientation.HORIZONTAL,
         spacing: 4,
@@ -47,10 +60,12 @@ function previewCard(modeClass, heading, t) {
     });
     trayPill.append(new Gtk.Box({css_classes: ['duvar-preview-tray-dot']}));
     trayPill.append(new Gtk.Box({css_classes: ['duvar-preview-tray-dot']}));
+    rightCluster.append(statusPill);
+    rightCluster.append(trayPill);
 
     topStrip.append(dotPill);
     topStrip.append(clockPill);
-    topStrip.append(trayPill);
+    topStrip.append(rightCluster);
 
     const head = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL, spacing: 8});
     head.append(new Gtk.Label({
@@ -108,11 +123,14 @@ function rgbaHex(hex, alpha) {
 }
 
 function previewCss(pair, panelOpts) {
-    const {panelStyle, capsuleStrength} = normalizePanelOptions(panelOpts);
+    const {panelStyle, capsuleStrength, capsuleMerge} = normalizePanelOptions(panelOpts);
+    const mergedPills = capsuleMerge && panelStyle === 'capsule';
     const base = `
 .duvar-preview-card { border-radius: 14px; padding: 12px; border: 1px solid transparent; }
-.duvar-preview-topbar { border-radius: 9px; padding: 4px 6px; min-height: 24px; }
-.duvar-preview-bar-item { border-radius: 999px; padding: 2px 8px; font-size: 0.78em; font-weight: 700; }
+.duvar-preview-topbar { border-radius: 9px; padding: 3px 6px; min-height: 24px; }
+.duvar-preview-bar-item { border-radius: 999px; padding: 3px 8px; font-size: 0.78em; font-weight: 700; }
+.duvar-preview-bar-status { margin-right: ${mergedPills ? '0' : '4px'}; border-radius: ${mergedPills ? '999px 0 0 999px' : '999px'}; }
+.duvar-preview-bar-tray { margin-left: 0; border-radius: ${mergedPills ? '0 999px 999px 0' : '999px'}; }
 .duvar-preview-ws-pill { min-width: 14px; min-height: 5px; border-radius: 999px; }
 .duvar-preview-ws-dot, .duvar-preview-tray-dot { min-width: 5px; min-height: 5px; border-radius: 999px; opacity: 0.75; }
 .duvar-preview-title { font-weight: 700; }
@@ -144,6 +162,7 @@ function previewCss(pair, panelOpts) {
         const itemInk = usePill ? pillInk : (panelStyle === 'scrim' ? (dark ? '#f5f5f5' : '#191919') : '#f5f5f5');
         const smartClockRule = useSmart
             ? `${cls} .duvar-preview-bar-clock { background-color: ${pillBg}; color: ${pillInk}; }\n` +
+              `${cls} .duvar-preview-bar-status .duvar-preview-tray-dot, ` +
               `${cls} .duvar-preview-bar-tray .duvar-preview-tray-dot { background-color: #191919; }\n`
             : '';
         return `${cls} { background-color: ${surface}; color: ${text}; border-color: ${frame}; }\n` +
@@ -198,6 +217,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
     const currentPanelOptions = () => normalizePanelOptions({
         panelStyle: settings.get_string('palette-panel-style'),
         capsuleStrength: settings.get_string('palette-panel-capsule-strength'),
+        capsuleMerge: settings.get_boolean('palette-panel-capsule-merge'),
     });
 
     const group = new Adw.PreferencesGroup({
@@ -249,8 +269,14 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
         model: Gtk.StringList.new(CAPSULE_STRENGTHS.map(([id]) => t(`colors.strength_${id}`))),
         subtitle_lines: 2,
     });
+    const capsuleMergeRow = new Adw.SwitchRow({
+        title: t('colors.capsule_merge_title'),
+        subtitle: t('colors.capsule_merge_desc'),
+    });
+    settings.bind('palette-panel-capsule-merge', capsuleMergeRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     panelGroup.add(panelStyleRow);
     panelGroup.add(capsuleStrengthRow);
+    panelGroup.add(capsuleMergeRow);
     page.add(panelGroup);
 
     const draft = new Adw.PreferencesGroup({
@@ -430,6 +456,7 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
                 `colors.strength_${CAPSULE_STRENGTHS[strengthIdx]?.[0] ?? 'balanced'}_desc`
             );
             capsuleStrengthRow.sensitive = panelStyle === 'capsule' || panelStyle === 'smart';
+            capsuleMergeRow.sensitive = panelStyle === 'capsule' || panelStyle === 'smart';
         } finally {
             syncingPanelUi = false;
         }
@@ -556,6 +583,10 @@ export function addPalettePage(window, settings, path, addWallpaperAction = null
         showPreview();
     });
     watch(settings, 'palette-panel-capsule-strength', () => {
+        syncPanelControls();
+        showPreview();
+    });
+    watch(settings, 'palette-panel-capsule-merge', () => {
         syncPanelControls();
         showPreview();
     });

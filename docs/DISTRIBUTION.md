@@ -45,7 +45,7 @@ bash distribution/pack-store.sh
 ### 4. Renk motoru katmanları
 
 - **GNOME Shell:** User Themes kurulu olmasa bile `St.Theme.load_stylesheet` ile doğrudan uygulanır; User Themes etkinse onunla uyumlu çalışır.
-- **Üst panel kapsülleri:** Açık ve koyu temada `capsule`, `smart`, `scrim` veya `plain` stiliyle duvar kâğıdına uyarlanan okunaklı üst panel sağlar. Blur My Shell açıksa bulanıklık ayarlarına dokunmaz.
+- **Üst panel kapsülleri:** Açık ve koyu temada `capsule`, `smart`, `scrim` veya `plain` stili, dengeli `2px` üst/alt kapsül sınırları ve isteğe bağlı `palette-panel-capsule-merge` yan yana birleştirme seçeneğiyle duvar kâğıdına uyarlanan okunaklı üst panel sağlar. Blur My Shell açıksa bulanıklık ayarlarına dokunmaz.
 - **GTK 3 / GTK 4:** Renkler açıldığında kullanıcı tema dizininde açık ve koyu paletleri üretir.
 - **Libadwaita (isteğe bağlı, varsayılan kapalı):** GTK 4.20+ kullanıcı CSS’sinin başına yalnızca Duvar’a ait yönetilen `@import` satırını ekler; kapatıldığında temizler. Sembolik bağlantılara veya üçüncü taraf tema kurallarına dokunmaz.
 - **Ghostty (isteğe bağlı):** `palette-ghostty` anahtarı veya `integrations/ghostty-sync.py` ve `integrations/duvar-ghostty.service` ile Duvar’ın kayıtlı açık/koyu paletini Ghostty temalarına yansıtabilirsin.

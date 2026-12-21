@@ -48,7 +48,7 @@ Ever switched to a pitch-black wallpaper in Light Mode (or a bright wallpaper in
 </div>
 
 - **Perceptual OKLab clustering & 16-slice luminance profiling:** Analyzes light and dark wallpapers independently in an isolated subprocess (`palette-worker.js`) using perceptual `sqrt`-luminance histograms, gamut-safe centroid hue mapping, and minimal AMOLED neon accent preservation.
-- **Floating glass top-bar capsules:** Wraps top-bar items in subtle, ambient-tinted glass pills in both Light and Dark modes. Switch live between **Floating Capsule**, **Smart Capsule**, **Top Scrim**, and **Plain Ink** — plus **Subtle**, **Balanced**, or **Crisp** glass density.
+- **Floating glass top-bar capsules:** Wraps top-bar items in subtle, ambient-tinted glass pills with balanced symmetric vertical bounds (`2px` top/bottom inset) in both Light and Dark modes. Switch live between **Floating Capsule**, **Smart Capsule**, **Top Scrim**, and **Plain Ink** — plus **Subtle**, **Balanced**, or **Crisp** glass density, and an optional **Merge Adjacent Capsules** toggle that seamlessly joins neighboring capsules in the same panel section (RTL-aware, Overview/Lock-safe).
 - **Works with or without User Themes:** Loads GNOME Shell CSS directly via `St.Theme.load_stylesheet`, and seamlessly cooperates when User Themes or Blur my Shell are active.
 - **10 curated palette characters & layered theming:** Styles GNOME Shell, GTK 3/4, optional Libadwaita (`@media (prefers-color-scheme: dark)`), **42 Linux web browsers**, native Ghostty terminal themes (`palette-ghostty`), and optional Antigravity App live themes (`palette-antigravity`).
 - **Flicker-free, low-latency Dark/Light switching:** Synchronizes `gtk-theme` synchronously at `0 ms` with `color-scheme` (eliminating Dark→Light flashes in Chromium/Helium, Firefox, Electron, Qt, and GTK apps), pre-stages Direct Shell stylesheets, uses zero-disk-I/O mode-switch fast paths, schedules Shell updates at `PRIORITY_HIGH_IDLE`, and keeps vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` rows free of stray background boxes.
@@ -229,7 +229,7 @@ python3 tests/run-gjs-smoke.py && DUVAR_STORE_ZIP=dist/store/duvar@mo4tal.github
 
 <div align="center">
 <sub>
-Duvar 0.16.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs, the OKLab color engine, and 42-browser sync.<br />
+Duvar 0.17.0 is packaged as 100% pure GJS (GTK 4 + Libadwaita + Soup 3) with zero compiled binaries across all 5 tabs, the OKLab color engine, and 42-browser sync.<br />
 Functionally inspired by <a href="https://github.com/Cookiiieee/WSelector">WSelector</a> · Licensed under <a href="LICENSE">GPL-3.0-or-later</a>.
 </sub>
 </div>

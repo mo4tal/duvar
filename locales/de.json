@@ -225,8 +225,8 @@
     "credits_title": "Inspiration und Ökosystem",
     "ack_title": "Entwicklungshinweis",
     "ack_body": "Entworfen und geprüft in einem KI-gestützten Entwicklungsworkflow (Vibe Coding)",
-    "whats_new_intro": "Duvar 0.16.0 bringt die adaptive OKLab-Engine für 42 Browser, Live-GTK3/GTK4-Selektoren und schnelleren PNG-Export:",
-    "whats_new_1": "Native, Flatpak- und Snap-Synchronisierung für 42 Linux-Browser darunter Helium, Vivaldi, Brave, Chromium, Chrome, Edge, Firefox, Zen, Floorp, Tor, GNOME Web, Qutebrowser, Vieb, Nyxt, Luakit, Falkon und Otter.",
+    "whats_new_intro": "Duvar 0.17.0 verfeinert die Kapselränder der oberen Leiste, ergänzt optionales Verbinden benachbarter Kapseln und bewahrt den OKLab-Abgleich für 42 Browser:",
+    "whats_new_1": "Symmetrisch minimal erweiterte vertikale Kapselränder (+1 px oben und unten) sowie eine Option zum Zusammenführen nebeneinanderliegender Kapseln.",
     "whats_new_2": "Flackerfreier Hell/Dunkel-Wechsel durch erweiterte GTK4/GTK3-Browser-Selektoren bei unveränderter Libadwaita-Darstellung.",
     "whats_new_3": "Flatpak-bwrap-PID- und UID-geprüfter SingletonLock-Schutz mit verzögertem Abschluss beim Beenden über Gio.FileMonitor.",
     "whats_new_4": "O(1)-Schnellpfad ohne Festplatten-I/O sowie durchsuchbarer 42-Browser-Katalog unter Farben.",
@@ -341,7 +341,9 @@
     "browsers_status_pending": "Browser läuft — Übergang wird beim Schließen abgeschlossen",
     "browsers_status_synced": "Design synchronisiert",
     "browsers_not_installed": "Kein installiertes Profil erkannt",
-    "browsers_detected_badge": "Erkannt"
+    "browsers_detected_badge": "Erkannt",
+    "capsule_merge_title": "Benachbarte Kapseln verbinden",
+    "capsule_merge_desc": "Verbindet nebeneinanderliegende Glaskapseln im selben Bereich der oberen Leiste zu einer gemeinsamen Kapsel."
   },
   "status": {
     "off": "Aus",

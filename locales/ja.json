@@ -225,8 +225,8 @@
     "credits_title": "インスピレーションとエコシステム",
     "ack_title": "開発ノート",
     "ack_body": "AI支援開発（vibe coding）ワークフローで設計・検証されました",
-    "whats_new_intro": "Duvar 0.16.0 は 42 ブラウザ対応の適応型 OKLab テーマエンジン、ライブ GTK3/GTK4 セレクタ、高速 PNG 書き出しを導入します:",
-    "whats_new_1": "Helium、Vivaldi、Brave、Chromium、Chrome、Edge、Firefox、Zen、Floorp、Tor、GNOME Web、Qutebrowser、Vieb、Nyxt、Luakit、Falkon、Otter など 42 ブラウザのネイティブ/Flatpak/Snap 同期。",
+    "whats_new_intro": "Duvar 0.17.0 はトップバーのカプセル境界を微調整し、隣接カプセルの結合オプションと 42 ブラウザ対応 OKLab 同期を提供します:",
+    "whats_new_1": "トップバーのカプセルを上下に最小限（各 +1 px）対称拡張し、隣り合うカプセルを統合グループに結合できる設定を追加しました。",
     "whats_new_2": "Libadwaita 行を崩さずに拡張 GTK4/GTK3 ブラウザセレクタでチラつきのないライト/ダーク切り替えを実現。",
     "whats_new_3": "Flatpak bwrap PID・UID 検証済み SingletonLock 保護と Gio.FileMonitor による終了時自動適用・復元。",
     "whats_new_4": "ディスク I/O ゼロの O(1) 高速パスと「カラー」タブ内の検索対応 42 ブラウザカタログ。",
@@ -341,7 +341,9 @@
     "browsers_status_pending": "起動中 — 終了後に切り替えを完了します",
     "browsers_status_synced": "テーマ同期済み",
     "browsers_not_installed": "プロファイル未検出",
-    "browsers_detected_badge": "検出済み"
+    "browsers_detected_badge": "検出済み",
+    "capsule_merge_title": "隣接するカプセルを結合",
+    "capsule_merge_desc": "トップバーの同じ領域で隣り合うガラスカプセルをひとつの統合カプセルとして結合します。"
   },
   "status": {
     "off": "オフ",

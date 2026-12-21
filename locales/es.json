@@ -225,8 +225,8 @@
     "credits_title": "Inspiración y ecosistema",
     "ack_title": "Nota de desarrollo",
     "ack_body": "Diseñado y verificado con un flujo de desarrollo asistido por IA (vibe coding)",
-    "whats_new_intro": "Duvar 0.16.0 presenta el motor OKLab adaptable para 42 navegadores, selectores GTK3/GTK4 en vivo y exportación PNG más rápida:",
-    "whats_new_1": "Sincronización nativa, Flatpak y Snap en 42 navegadores Linux como Helium, Vivaldi, Brave, Chromium, Chrome, Edge, Firefox, Zen, Floorp, Tor, GNOME Web, Qutebrowser, Vieb, Nyxt, Luakit, Falkon y Otter.",
+    "whats_new_intro": "Duvar 0.17.0 refina los bordes de las cápsulas del panel superior, añade la unión opcional de cápsulas contiguas y mantiene la sincronización OKLab de 42 navegadores:",
+    "whats_new_1": "Ampliación vertical simétrica mínima (+1 px arriba y abajo) de las cápsulas del panel superior, con opción para fusionar cápsulas adyacentes en un solo grupo.",
     "whats_new_2": "Transición claro/oscuro sin parpadeos mediante selectores GTK4/GTK3 ampliados sin alterar filas Libadwaita.",
     "whats_new_3": "Protección SingletonLock verificada por PID/UID y espacio Flatpak bwrap con aplicación y restauración diferidas mediante Gio.FileMonitor.",
     "whats_new_4": "Ruta rápida O(1) sin E/S de disco y catálogo buscable de 42 navegadores en Colores.",
@@ -341,7 +341,9 @@
     "browsers_status_pending": "Navegador abierto — la transición se completará al cerrarlo",
     "browsers_status_synced": "Tema sincronizado",
     "browsers_not_installed": "No se detectó perfil instalado",
-    "browsers_detected_badge": "Detectado"
+    "browsers_detected_badge": "Detectado",
+    "capsule_merge_title": "Unir cápsulas adyacentes",
+    "capsule_merge_desc": "Une las cápsulas de cristal contiguas dentro de la misma sección del panel superior en una sola cápsula."
   },
   "status": {
     "off": "Desactivado",

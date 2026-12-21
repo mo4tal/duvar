@@ -32,6 +32,7 @@ export const validCapsuleStrength = value => CAPSULE_STRENGTHS.some(([id]) => id
 export const normalizePanelOptions = (opts = {}) => ({
     panelStyle: validPanelStyle(opts?.panelStyle) ? opts.panelStyle : 'smart',
     capsuleStrength: validCapsuleStrength(opts?.capsuleStrength) ? opts.capsuleStrength : 'balanced',
+    capsuleMerge: Boolean(opts?.capsuleMerge),
 });
 export const wallpaperPair = (light, dark, fallbackColor = '') => {
     const a = light || dark;

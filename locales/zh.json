@@ -225,8 +225,8 @@
     "credits_title": "灵感与生态",
     "ack_title": "开发说明",
     "ack_body": "通过 AI 辅助开发（vibe coding）工作流设计与验证",
-    "whats_new_intro": "Duvar 0.16.0 带来支持 42 款浏览器的自适应 OKLab 主题引擎、实时 GTK3/GTK4 选择器与更快 PNG 导出:",
-    "whats_new_1": "为 Helium、Vivaldi、Brave、Chromium、Chrome、Edge、Firefox、Zen、Floorp、Tor、GNOME Web、Qutebrowser、Vieb、Nyxt、Luakit、Falkon、Otter 等 42 款浏览器提供原生、Flatpak 与 Snap 同步。",
+    "whats_new_intro": "Duvar 0.17.0 微调了顶栏胶囊上下边界，新增可选的相邻胶囊合并开关，并保留 42 款浏览器 OKLab 主题同步:",
+    "whats_new_1": "顶栏胶囊上下边界对称微扩 1 px，并新增将并排胶囊无缝合并为统一胶囊组的选项。",
     "whats_new_2": "通过扩展的 GTK4/GTK3 浏览器调色选择器实现无闪烁浅色/深色实时切换，同时保持 Libadwaita 控件纯净。",
     "whats_new_3": "支持 Flatpak bwrap PID 命名空间与 UID 校验的 SingletonLock 保护，并通过 Gio.FileMonitor 在关闭浏览器后自动完成同步或恢复。",
     "whats_new_4": "O(1) 零磁盘 I/O 摘要快速路径，以及颜色标签页下可搜索的 42 款浏览器目录。",
@@ -341,7 +341,9 @@
     "browsers_status_pending": "浏览器运行中 — 关闭后完成切换",
     "browsers_status_synced": "主题已同步",
     "browsers_not_installed": "未检测到已安装配置",
-    "browsers_detected_badge": "已检测到"
+    "browsers_detected_badge": "已检测到",
+    "capsule_merge_title": "合并相邻胶囊",
+    "capsule_merge_desc": "将顶栏同一区域内紧邻的玻璃胶囊水平合并为一个统一胶囊组。"
   },
   "status": {
     "off": "已关闭",

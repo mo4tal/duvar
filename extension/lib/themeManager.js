@@ -63,6 +63,7 @@ export class ThemeManager {
         this._panelInks = new PanelInks(() => ({
             enabled: Boolean(this._settings?.get_boolean('palette-enabled')),
             panelStyle: this._panelOptions().panelStyle,
+            capsuleMerge: Boolean(this._settings?.get_boolean('palette-panel-capsule-merge')),
             optical: this._activeOptical,
             dark: this._activeDark,
         }));
@@ -113,6 +114,7 @@ export class ThemeManager {
             [s, s.connect('changed::palette-browsers-disabled', () => schedule(false))],
             [s, s.connect('changed::palette-panel-style', () => schedule(false))],
             [s, s.connect('changed::palette-panel-capsule-strength', () => schedule(false))],
+            [s, s.connect('changed::palette-panel-capsule-merge', () => this._panelInks.sync())],
             [s, s.connect('changed::palette-colors', () => schedule(false))],
             [bg, bg.connect('changed::picture-uri', () => this._watcher.schedule())],
             [bg, bg.connect('changed::picture-uri-dark', () => this._watcher.schedule())],

@@ -1,6 +1,6 @@
 # Duvar Localization Context Map
 
-Complete reference of all **442 translation keys** across 10 languages (`tr` default + `en`, `es`, `de`, `fr`, `pt`, `ru`, `ja`, `zh`, `ar`).
+Complete reference of all **444 translation keys** across 10 languages (`tr` default + `en`, `es`, `de`, `fr`, `pt`, `ru`, `ja`, `zh`, `ar`).
 Never use raw `&` in values (GTK/Libadwaita rows parse Pango markup). Keep `{placeholder}` tokens unchanged.
 
 | Key | Section | Turkish (`tr`, default) | English (`en`) |
@@ -15,13 +15,13 @@ Never use raw `&` in values (GTK/Libadwaita rows parse Pango markup). Keep `{pla
 | `about.credits_title` | `about` | Esinlenme ve ekosistem | Inspiration and Ecosystem |
 | `about.row_subtitle` | `about` | Sürüm {version} · Sürüm notları ve lisans | Version {version} · Release notes and license |
 | `about.row_title` | `about` | Duvar hakkında | About Duvar |
-| `about.whats_new_1` | `about` | 42 Linux web tarayıcısı (Helium, Vivaldi, Brave, Chromium, Chrome, Edge, Opera, Firefox, Zen, Floorp, Tor, GNOME Web, Qutebrowser, Vieb, Nyxt, Luakit, Falkon, Otter ve dahası) için Yerel/Flatpak/Snap senkronizasyonu. | Native, Flatpak, and Snap theme syncing across 42 Linux browsers including Helium, Vivaldi, Brave, Chromium, Chrome, Edge, Firefox, Zen, Floorp, Tor, GNOME Web, Qutebrowser, Vieb, Nyxt, Luakit, Falkon, and Otter. |
+| `about.whats_new_1` | `about` | Üst panel kapsüllerinin dikey sınırları üstten ve alttan eşit ve minimal (+1 px) genişletildi; yan yana duran kapsüller tek birleşik kapsül grubu olarak bağlanabilir. | Symmetrically expanded top-bar capsules vertically by a minimal +1 px top and bottom, with an optional switch to merge side-by-side capsules into unified pill groups. |
 | `about.whats_new_2` | `about` | Chromium ve Firefox GTK4/GTK3 renk seçicileriyle sıfır titremeli anlık açık/koyu tema geçişi. | Zero-flicker live Light/Dark switching via expanded GTK4/GTK3 browser color-mixer selectors without altering Libadwaita rows. |
 | `about.whats_new_3` | `about` | Flatpak bwrap PID ad alanı ve UID doğrulamalı SingletonLock koruması + Gio.FileMonitor ile kapanışta otomatik senkronizasyon ve geri yükleme. | Flatpak bwrap PID-namespace and UID-verified SingletonLock protection with Gio.FileMonitor deferred apply/restore on browser exit. |
 | `about.whats_new_4` | `about` | O(1) sıfır disk I/O özet hızlı yolu ve Renkler sekmesinde aramalı 42 tarayıcı kataloğu penceresi. | O(1) zero-disk-I/O digest fast path plus a searchable 42-browser catalog dialog under Colors. |
 | `about.whats_new_5` | `about` | Tor Browser gizlilik yalıtımı, Vivaldi CSS mod koruması, Qutebrowser autoconfig ve Luakit theme.lua uyumuyla %100 kayıpsız geri yükleme. | Strict Tor privacy isolation, Vivaldi custom CSS dir preservation, Qutebrowser autoconfig safety, Luakit theme.lua injection, and 100% lossless restore. |
 | `about.whats_new_6` | `about` | Kadraj Stüdyosunda 10 kata kadar daha hızlı kayıpsız PNG dışa aktarma ve Ghostty/Antigravity uyumu. | Up to 10x faster lossless PNG encoding in Framing Studio alongside native Antigravity and Ghostty D-Bus sync. |
-| `about.whats_new_intro` | `about` | Duvar 0.16.0; 42 tarayıcılı uyarlanabilir OKLab tema motorunu, canlı GTK3/GTK4 tarayıcı renk karışımını ve hızlandırılmış Kadraj Stüdyosunu getirir: | Duvar 0.16.0 introduces the 42-browser adaptive OKLab theme engine, live GTK3/GTK4 browser color mixers, and faster Framing Studio exports: |
+| `about.whats_new_intro` | `about` | Duvar 0.17.0; daha dengeli üst panel kapsül sınırlarını, isteğe bağlı yan yana kapsül birleştirmeyi ve 42 tarayıcılı OKLab uyumunu sunar: | Duvar 0.17.0 refines top-bar capsule bounds, adds optional adjacent capsule merging, and keeps full 42-browser OKLab theme sync: |
 | `colors.adwaita_desc` | `colors` | GTK 4.20+ · Açık/Koyu geçişleri anında uygulanır; yeni duvar kâğıdı veya profil renkleri yeni açılan pencerelerde geçerli olur. | GTK 4.20+ · Light/Dark transitions apply immediately; new wallpaper or profile colors take effect in newly opened windows. |
 | `colors.adwaita_title` | `colors` | Libadwaita uygulamalarını renklendir | Theme Libadwaita Applications |
 | `colors.analyzing` | `colors` | Açık ve koyu görseller inceleniyor… | Analyzing light and dark wallpapers… |
@@ -46,6 +46,8 @@ Never use raw `&` in values (GTK/Libadwaita rows parse Pango markup). Keep `{pla
 | `colors.browsers_status_pending` | `colors` | Tarayıcı açık — kapatıldığında geçiş tamamlanacak | Browser running — transition finishes when closed |
 | `colors.browsers_status_synced` | `colors` | Tema senkronize edildi | Theme synchronized |
 | `colors.browsers_title` | `colors` | Tarayıcıları renklendir (42 tarayıcı) | Theme Web Browsers (42 browsers) |
+| `colors.capsule_merge_desc` | `colors` | Aynı panel kutusunda yan yana duran cam kapsülleri tek bir birleşik kapsül grubu olarak bağlar. | Joins side-by-side glass capsules within the same top-bar section into a single unified capsule. |
+| `colors.capsule_merge_title` | `colors` | Yan yana kapsülleri birleştir | Merge Adjacent Capsules |
 | `colors.capsule_strength_title` | `colors` | Kapsül cam yoğunluğu | Capsule Glass Density |
 | `colors.card_label` | `colors` | Kart | Card |
 | `colors.card_secondary` | `colors` | İkincil | Secondary |

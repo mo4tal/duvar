@@ -2,6 +2,23 @@
 
 All notable changes to **Duvar** are documented in this file.
 
+## [0.17.0] — 2026-12-21
+
+### Added
+- **Optional Horizontal Top-Bar Capsule Merging (`palette-panel-capsule-merge`):**
+  - Added a live **Merge Adjacent Capsules** switch under **Colors → Top Bar and Floating Capsules** (default `false`), wired to instant zero-disk-I/O `PanelInks.sync()` updates and reflected live in the Light & Dark preview cards.
+  - `PanelInks` (`extension/lib/panelInks.js`) inspects each panel box (`_leftBox`, `_centerBox`, `_rightBox`) independently, skips effectively hidden containers, respects RTL ordering (`Clutter.TextDirection.RTL`), breaks runs on alert indicators (`screen-recording-indicator`, `screen-sharing-indicator`), non-button widgets, plain-ink buttons in `smart` mode, mismatched pill polarities, or gaps `> 4px`, and assigns `duvar-pill-left`, `duvar-pill-mid`, and `duvar-pill-right` to contiguous runs of `>= 2` capsules.
+  - Merged `.panel-button.clock-display` items promote their pill fill onto the outer button with `border-style: solid !important; border-color: transparent !important;` and collapse inner `.clock` padding/shadows, eliminating the 12px horizontal gap so Clock and adjacent capsules (e.g., Weather) meet seamlessly edge-to-edge.
+  - Standalone capsules keep `border-radius: 999px` on all 4 corners, and `:overview`, `.unlock-screen`, `.login-screen`, and `.panel-light-text #panel.transparent-panel` cleanly reset merged geometry back to individual rounded hover pills.
+- **10-Language Localization & Version Alignment:**
+  - Added `colors.capsule_merge_title` and `colors.capsule_merge_desc` across all 10 built-in locales (`tr`, `en`, `es`, `de`, `fr`, `pt`, `ru`, `ja`, `zh`, `ar`), refreshed `about.whats_new_intro` / `about.whats_new_1`, regenerated `locales/CONTEXT.md` (444 keys), and aligned `metadata.json` / `APP_VERSION` with `0.17.0`.
+
+### Changed
+- **Minimal Symmetric Vertical Capsule Expansion (`extension/lib/panelCss.js`):**
+  - Reduced the transparent top and bottom border inset on `#panel .panel-button`, `#panel .panel-button.clock-display .clock`, `:overview`/lock/login buttons, and alert indicators from upstream `3px` to `2px` (`border-top-width: 2px; border-bottom-width: 2px`), expanding every capsule symmetrically by **+1px upward** and **+1px downward** without altering `#panel` height.
+- **Modular EGO-Compliant Top-Panel CSS (`extension/lib/panelCss.js`):**
+  - Extracted `panelButtonInkRules`, `panelScopeRule`, `panelStates`, and `lightTextPanelMergeResetCss` out of `extension/lib/paletteCss.js` into a dedicated pure-JS module `extension/lib/panelCss.js` (zero GI imports), keeping every extension module well below the 850-line `ego-audit.py` limit.
+
 ## [0.16.0] — 2026-12-12
 
 ### Added

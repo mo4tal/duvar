@@ -48,7 +48,7 @@ Açık temada kapkara bir duvar kâğıdı ya da koyu temada bembeyaz bir duvar 
 </div>
 
 - **OKLab baskın renk kümeleme ve 16 dilimli üst şerit analizi:** Açık ve koyu duvar kâğıtlarını ayrı bir süreçte (`palette-worker.js`) algısal karekök parlaklık histogramları, gamut-korumalı renk açısı dönüşümü ve minimal AMOLED neon vurgu algılamasıyla inceler.
-- **Yüzen cam kapsüller:** Hem açık hem koyu temada üst panel öğelerini ortam tonlu, zarif cam kapsüller içine alır. **Yüzen kapsül**, **Akıllı kapsül**, **Üst perde** ve **Sade mürekkep** stilleri ile **Hafif / Dengeli / Belirgin** yoğunluk canlı önizlemeyle anında değişir.
+- **Yüzen cam kapsüller:** Hem açık hem koyu temada üst panel öğelerini dengeli simetrik dikey sınırlara (`2px` üst/alt boşluk) sahip ortam tonlu, zarif cam kapsüller içine alır. **Yüzen kapsül**, **Akıllı kapsül**, **Üst perde** ve **Sade mürekkep** stilleri, **Hafif / Dengeli / Belirgin** yoğunluk ve isteğe bağlı **Yan yana kapsülleri birleştir** anahtarı (RTL uyumlu, Genel Bakış/Kilit ekranı korumalı) canlı önizlemeyle anında değişir.
 - **User Themes olmadan da çalışır:** GNOME Shell stilini `St.Theme.load_stylesheet` üzerinden doğrudan uygular; User Themes veya Blur my Shell açıksa onlarla kusursuz uyumlu çalışır.
 - **10 renk karakteri ve katmanlı uyum:** GNOME Shell, GTK 3/4, isteğe bağlı Libadwaita (`@media (prefers-color-scheme: dark)`), **42 Linux web tarayıcısı**, yerel Ghostty terminal temaları (`palette-ghostty`) ve isteğe bağlı Antigravity canlı tema desteği (`palette-antigravity`).
 - **Sıfır titreşimli ve akıcı koyu/açık tema geçişi:** `color-scheme` değiştiğinde `gtk-theme` anahtarını `0 ms`’de senkron eşitler (Chromium/Helium, Firefox, Electron, Qt ve GTK uygulamalarında titremeyi ortadan kaldırır), Direct Shell sayfalarını önceden hazırlar, mod geçişinde sıfır disk I/O hızlı yolları ile `PRIORITY_HIGH_IDLE` zamanlaması kullanır ve vanilla Libadwaita `AdwSpinRow`/`AdwEntryRow` satırlarını gereksiz gri arka plan kutusu olmadan temiz tutar.
@@ -221,7 +221,7 @@ gnome-extensions install --force dist/duvar@mo4tal.github.io.shell-extension.zip
 
 <div align="center">
 <sub>
-Duvar 0.16.0; tüm 5 sekmesi, OKLab renk motoru ve 42 tarayıcı eşitlemesiyle %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
+Duvar 0.17.0; tüm 5 sekmesi, OKLab renk motoru ve 42 tarayıcı eşitlemesiyle %100 saf GJS (GTK 4 + Libadwaita + Soup 3) olarak paketlenir; derlenmiş ikili dosya içermez.<br />
 <a href="https://github.com/Cookiiieee/WSelector">WSelector</a>’dan işlevsel olarak esinlenen bağımsız bir <a href="LICENSE">GPL-3.0-or-later</a> projesidir.
 </sub>
 </div>

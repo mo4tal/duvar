@@ -1,6 +1,6 @@
 import {
     CAPSULE_STRENGTHS, PANEL_STYLES, antigravityDerived, antigravitySeeds,
-    capsuleAlphas, colors, contrast, layers, nativeAccent, opticalProfile,
+    capsuleAlphas, colors, contrast, layers, nativeAccent, normalizePanelOptions, opticalProfile,
     panelSliceMode, profiles, validAnalysis, validHues,
 } from '../extension/lib/paletteMath.js';
 import {
@@ -187,9 +187,27 @@ for (const dark of [false, true]) {
                 throw new Error(`Unsupported :not() in ${style}/${strength} (dark=${dark})`);
             if (!sCss.includes('#panel.duvar-panel-capsule') || !bCss.includes('#panel.duvar-panel-scrim'))
                 throw new Error(`Missing host panel style rules in ${style}/${strength}`);
+            if (!sCss.includes('border-top-width: 2px') || !sCss.includes('border-bottom-width: 2px'))
+                throw new Error(`Missing symmetric 2px vertical capsule inset in ${style}/${strength} (dark=${dark})`);
+            for (const mergeCls of ['.duvar-pill-left', '.duvar-pill-mid', '.duvar-pill-right']) {
+                if (!sCss.includes(mergeCls) || !bCss.includes(mergeCls))
+                    throw new Error(`Missing merged capsule class ${mergeCls} in ${style}/${strength} (dark=${dark})`);
+            }
+            if (!sCss.includes('.clock-display.duvar-pill-left') || !bCss.includes('.clock-display.duvar-pill-right'))
+                throw new Error(`Missing merged clock-display promotion rules in ${style}/${strength} (dark=${dark})`);
+            if (!/\.panel-button\.duvar-ink-pill-(?:light|dark)\.duvar-pill-left[^}]*border-radius: 999px 0 0 999px !important;/.test(bCss) ||
+                !/\.panel-button\.duvar-ink-pill-(?:light|dark)\.duvar-pill-mid[^}]*border-radius: 0 !important;/.test(bCss) ||
+                !/\.panel-button\.duvar-ink-pill-(?:light|dark)\.duvar-pill-right[^}]*border-radius: 0 999px 999px 0 !important;/.test(bCss))
+                throw new Error(`Missing merged capsule border-radius geometry in ${style}/${strength} (dark=${dark})`);
+            if (!/\.duvar-pill-left[^{]*\{ border-left-width: 3px !important; border-right-width: 3px !important; border-radius: 999px !important; \}/.test(sCss))
+                throw new Error(`Missing overview/lock-screen reset for merged capsules in ${style}/${strength} (dark=${dark})`);
         }
     }
 }
+if (normalizePanelOptions({capsuleMerge: true}).capsuleMerge !== true ||
+    normalizePanelOptions({capsuleMerge: false}).capsuleMerge !== false ||
+    normalizePanelOptions({}).capsuleMerge !== false)
+    throw new Error('normalizePanelOptions must normalize capsuleMerge boolean cleanly');
 
 const lightBlackBms = blurAccentCss(lightOnBlack, false);
 if (!/#panel\.transparent-panel \.panel-button[^}]*color: #f5f5f5 !important;/.test(lightBlackBms))

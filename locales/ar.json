@@ -225,8 +225,8 @@
     "credits_title": "الإلهام والمنظومة",
     "ack_title": "ملاحظة التطوير",
     "ack_body": "صُمّم وجرى التحقق منه عبر مسار تطوير مدعوم بالذكاء الاصطناعي (vibe coding)",
-    "whats_new_intro": "يقدم Duvar 0.16.0 محرك OKLab تكيفي لـ 42 متصفحا ومحددات GTK3/GTK4 فورية وتصدير PNG أسرع:",
-    "whats_new_1": "مزامنة أصلية وFlatpak وSnap عبر 42 متصفح لينكس تشمل Helium وVivaldi وBrave وChromium وChrome وEdge وFirefox وZen وFloorp وTor وGNOME Web وQutebrowser وVieb وNyxt وLuakit وFalkon وOtter.",
+    "whats_new_intro": "يحسّن Duvar 0.17.0 حدود كبسولات الشريط العلوي، ويضيف خيار دمج الكبسولات المتجاورة، مع استمرار مزامنة OKLab لـ 42 متصفحا:",
+    "whats_new_1": "توسيع عمودي متماثل وطفيف (+1 بكسل أعلى وأسفل) لكبسولات الشريط العلوي مع مفتاح اختياري لدمج الكبسولات المتجاورة في مجموعة موحدة.",
     "whats_new_2": "انتقال فوري بين الفاتح والداكن دون وميض عبر محددات GTK4/GTK3 الموسعة دون التأثير على صفوف Libadwaita.",
     "whats_new_3": "حماية SingletonLock بالتحقق من UID ونطاق Flatpak bwrap مع استكمال التطبيق أو الاستعادة تلقائيا عند الإغلاق عبر Gio.FileMonitor.",
     "whats_new_4": "مسار سريع O(1) بدون قراءة أو كتابة على القرص وقائمة قابلة للبحث تضم 42 متصفحا ضمن تبويب الألوان.",
@@ -341,7 +341,9 @@
     "browsers_status_pending": "المتصفح قيد التشغيل — سيكتمل الانتقال عند إغلاقه",
     "browsers_status_synced": "تمت مزامنة السمة",
     "browsers_not_installed": "لم يتم اكتشاف ملف شخصي مثبت",
-    "browsers_detected_badge": "تم الاكتشاف"
+    "browsers_detected_badge": "تم الاكتشاف",
+    "capsule_merge_title": "دمج الكبسولات المتجاورة",
+    "capsule_merge_desc": "يصل الكبسولات الزجاجية المتجاورة ضمن نفس قسم الشريط العلوي في كبسولة واحدة موحدة."
   },
   "status": {
     "off": "متوقف",
